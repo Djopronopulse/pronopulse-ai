@@ -424,6 +424,7 @@ def cleanup_old_predictions_in_supabase(active_fixture_ids: List[int]) -> None:
 
 if __name__ == "__main__":
     active_ids = []
+    live_fixture_ids = set()
 
     # 1. Mise à jour rapide des matchs en direct avec leurs statistiques live
     live_now = fetch_live_fixtures_snapshot()
@@ -431,17 +432,17 @@ if __name__ == "__main__":
     for idx_live, lfx in enumerate(live_now):
         lfid = lfx["fixture"]["id"]
         active_ids.append(lfid)
-        lres = compute_final_prediction(lfx, fetch_injuries=False, fetch_live_stats=(idx_live < 15))
+        live_fixture_ids.add(lfid)
+        lres = compute_final_prediction(lfx, fetch_injuries=False, fetch_live_stats=(idx_live < 20))
         sync_prediction_to_supabase(fixture_id=lfid, prediction=lres)
 
-    # 2. Analyse des matchs du jour et de demain
+    # 2. Analyse des matchs du jour et de demain (sans écraser les matchs déjà traités en Live)
     today_fixtures = fetch_today_real_fixtures(max_matches=80)
-    total = len(today_fixtures)
-    print(f"[{datetime.now().strftime('%H:%M')}] {total} match(s) réel(s) trouvé(s) aujourd'hui.")
+    pending_fixtures = [fx for fx in today_fixtures if fx["fixture"]["id"] not in live_fixture_ids]
+    total = len(pending_fixtures)
+    print(f"[{datetime.now().strftime('%H:%M')}] {total} match(s) à venir trouvé(s).")
 
-    # Si beaucoup de matchs (> 25), on économise le quota gratuit API-Football (100 req/jour)
-    # en interrogeant les blessures détaillées sur les 25 premières affiches
-    for idx, fx in enumerate(today_fixtures):
+    for idx, fx in enumerate(pending_fixtures):
         fid = fx["fixture"]["id"]
         if fid not in active_ids:
             active_ids.append(fid)
