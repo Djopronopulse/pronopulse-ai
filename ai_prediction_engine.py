@@ -20,7 +20,7 @@ import requests
 # ==============================================================================
 API_FOOTBALL_KEY = os.getenv("API_FOOTBALL_KEY", "").strip()
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "").strip()
-SUPABASE_URL = os.getenv("SUPABASE_URL", "").strip()
+SUPABASE_URL = (os.getenv("SUPABASE_URL") or "https://ydjqybqpgwdahfymydzp.supabase.co").strip()
 SUPABASE_SERVICE_ROLE_KEY = (
     os.getenv("SUPABASE_SERVICE_ROLE_KEY")
     or os.getenv("SUPABASE_KEY")
@@ -611,11 +611,24 @@ Réponds UNIQUEMENT avec un objet JSON valide dont les clés sont les "fixture_i
   }}
 }}
 """
-        response = client.models.generate_content(
-            model="gemini-3.8-flash",
-            contents=prompt,
-            config=types.GenerateContentConfig(temperature=0.2),
-        )
+        response = None
+        for attempt in range(2):
+            try:
+                response = client.models.generate_content(
+                    model="gemini-3.8-flash",
+                    contents=prompt,
+                    config=types.GenerateContentConfig(temperature=0.2),
+                )
+                break
+            except Exception as api_err:
+                if "503" in str(api_err) or "UNAVAILABLE" in str(api_err):
+                    time.sleep(4.0)
+                    continue
+                raise api_err
+
+        if not response:
+            return results_map
+
         raw_text = (response.text or "").strip()
         json_match = re.search(r"\{.*\}", raw_text, re.DOTALL)
         if not json_match:
