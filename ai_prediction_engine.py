@@ -295,202 +295,44 @@ def fetch_espn_event_details(slug: str, event_id: str) -> Tuple[List[Dict[str, s
 
 
 def fetch_espn_fallback_fixtures(max_matches: int = 80) -> List[Dict]:
-    """Récupère les matchs en direct et à venir dans les 24h via l'API publique ESPN."""
+    """Récupère en priorité les matchs en direct et ceux à venir dans les 24h via ESPN."""
     collected: List[Dict] = []
     now_utc = datetime.now(timezone.utc)
-    cutoff_24h = now_utc + timedelta(hours=26)
-    start_us = now_utc - timedelta(hours=6)
-    dates_str = f"{start_us.strftime('%Y%m%d')}-{(now_utc + timedelta(days=2)).strftime('%Y%m%d')}"
+    cutoff_24h = now_utc + timedelta(hours=24)
+    tomorrow_str = (now_utc + timedelta(days=1)).strftime("%Y%m%d")
 
     for slug, league_label in ESPN_LEAGUES:
         if len(collected) >= max_matches:
             break
-        try:
-            url = f"{ESPN_SOCCER_BASE}/{slug}/scoreboard"
-            resp = requests.get(url, params={"dates": dates_str}, headers=BROWSER_HEADERS, timeout=8)
-            if resp.status_code != 200:
-                continue
-
-            events = (resp.json() or {}).get("events") or []
-            for ev in events:
-                if len(collected) >= max_matches:
-                    break
-
-                status_obj = ev.get("status", {})
-                st_type = (status_obj.get("type") or {})
-                state = st_type.get("state", "pre")  # pre, in, post
-                if state == "post":
+        # On interroge le scoreboard actif (live + aujourd'hui) puis demain pour couvrir les 24h
+        for query_params in [None, {"dates": tomorrow_str}]:
+            if len(collected) >= max_matches:
+                break
+            try:
+                url = f"{ESPN_SOCCER_BASE}/{slug}/scoreboard"
+                resp = requests.get(url, params=query_params, headers=BROWSER_HEADERS, timeout=8)
+                if resp.status_code != 200:
                     continue
 
-                kickoff_str = ev.get("date", "")
-                if state == "pre" and kickoff_str:
-                    try:
-                        ko_dt = datetime.fromisoformat(kickoff_str.replace("Z", "+00:00"))
-                        if ko_dt > cutoff_24h or ko_dt < (now_utc - timedelta(minutes=15)):
-                            continue
-                    except Exception:
-                        pass
-
-                competitions = ev.get("competitions") or []
-                if not competitions:
-                    continue
-                comp = competitions[0]
-                competitors = comp.get("competitors") or []
-                if len(competitors) < 2:
-                    continue
-
-                home_c = next((c for c in competitors if c.get("homeAway") == "home"), competitors[0])
-                away_c = next((c for c in competitors if c.get("homeAway") == "away"), competitors[1])
-
-                home_team = (home_c.get("team") or {}).get("displayName", "Domicile")
-                away_team = (away_c.get("team") or {}).get("displayName", "Extérieur")
-
-                goals_home = int(home_c.get("score") or 0) if state == "in" else None
-                goals_away = int(away_c.get("score") or 0) if state == "in" else None
-
-                # Extraction minute live
-                elapsed = None
-                status_short = "NS"
-                if state == "in":
-                    status_short = "HT" if st_type.get("name") == "STATUS_HALFTIME" else "LIVE"
-                    clock_str = status_obj.get("displayClock", "")
-                    digits = re.findall(r"\d+", str(clock_str))
-                    if digits:
-                        elapsed = int(digits[0])
-
-                # Cotes éventuelles ESPN
-                odds_list = comp.get("odds") or []
-                book_odds = {"home": 2.15, "draw": 3.30, "away": 3.25}
-                if odds_list and isinstance(odds_list[0], dict):
-                    ml = (odds_list[0].get("moneyline") or {})
-                    try:
-                        h_dec = float((ml.get("home") or {}).get("close", {}).get("odds") or 0)
-                        d_dec = float((ml.get("draw") or {}).get("close", {}).get("odds") or 0)
-                        a_dec = float((ml.get("away") or {}).get("close", {}).get("odds") or 0)
-                        if h_dec > 1.0 and d_dec > 1.0 and a_dec > 1.0:
-                            book_odds = {"home": round(h_dec, 2), "draw": round(d_dec, 2), "away": round(a_dec, 2)}
-                    except Exception:
-                        pass
-
-                venue_obj = comp.get("venue") or {}
-                venue_name = venue_obj.get("fullName") or "Stade officiel"
-                venue_city = ((venue_obj.get("address") or {}).get("city")) or venue_name
-
-                ev_id_str = str(ev.get("id", "0"))
-                fixture_id = int(re.sub(r"\D", "", ev_id_str) or "0")
-                if fixture_id == 0:
-                    continue
-
-                inj_list, lineups_dict, ref_name = fetch_espn_event_details(slug, ev_id_str)
-
-                collected.append({
-                    "fixture_id": fixture_id,
-                    "league": league_label,
-                    "home_team": home_team,
-                    "away_team": away_team,
-                    "kickoff": ev.get("date", ""),
-                    "venue": venue_name,
-                    "city": venue_city,
-                    "status_short": status_short,
-                    "elapsed": elapsed,
-                    "goals_home": goals_home,
-                    "goals_away": goals_away,
-                    "bookmaker_odds": book_odds,
-                    "injuries_raw": inj_list,
-                    "lineups": lineups_dict,
-                    "referee_name": ref_name,
-                    "live_stats": {},
-                })
-        except Exception:
-            continue
-
-    print(f"[Secours ESPN Illimité] {len(collected)} match(s) en direct ou à venir récupérés.")
-    return collected
-
-
-def fetch_all_matches() -> Tuple[List[Dict], List[Dict]]:
-    """Interroge API-Football (Live + J/J+1) avec bascule automatique ESPN si quota atteint."""
-    live_fixtures: List[Dict] = []
-    upcoming_fixtures: List[Dict] = []
-    quota_exceeded = False
-
-    if API_FOOTBALL_KEY:
-        try:
-            # 1. Matchs en direct
-            r_live = requests.get(
-                f"{API_FOOTBALL_BASE}/fixtures",
-                headers=_api_football_headers(),
-                params={"live": "all"},
-                timeout=10,
-            )
-            data_live = r_live.json() if r_live.status_code == 200 else {}
-            if data_live.get("errors"):
-                quota_exceeded = True
-            else:
-                for item in (data_live.get("response") or []):
-                    lg = item.get("league") or {}
-                    if lg.get("id") not in TOP_LEAGUE_IDS:
-                        continue
-                    fx = item.get("fixture") or {}
-                    tm = item.get("teams") or {}
-                    gl = item.get("goals") or {}
-                    st = fx.get("status") or {}
-                    vn = fx.get("venue") or {}
-                    live_fixtures.append({
-                        "fixture_id": fx.get("id"),
-                        "league": f"{lg.get('name')} • {lg.get('country')}",
-                        "home_team": (tm.get("home") or {}).get("name"),
-                        "away_team": (tm.get("away") or {}).get("name"),
-                        "kickoff": fx.get("date"),
-                        "venue": vn.get("name") or "Stade officiel",
-                        "city": vn.get("city") or vn.get("name") or "",
-                        "status_short": st.get("short") or "LIVE",
-                        "elapsed": st.get("elapsed"),
-                        "goals_home": gl.get("home"),
-                        "goals_away": gl.get("away"),
-                        "bookmaker_odds": {"home": 2.10, "draw": 3.30, "away": 3.20},
-                        "injuries_raw": [],
-                        "lineups": {},
-                        "referee_name": fx.get("referee") or "",
-                        "live_stats": {},
-                    })
-        except Exception:
-            quota_exceeded = True
-
-        # 2. Matchs du jour et de demain (strictement dans les 24 prochaines heures)
-        if not quota_exceeded:
-            now_utc = datetime.now(timezone.utc)
-            cutoff_24h = now_utc + timedelta(hours=24)
-            for offset in [0, 1]:
-                date_str = (now_utc + timedelta(days=offset)).strftime("%Y-%m-%d")
-                try:
-                    r_day = requests.get(
-                        f"{API_FOOTBALL_BASE}/fixtures",
-                        headers=_api_football_headers(),
-                        params={"date": date_str},
-                        timeout=10,
-                    )
-                    data_day = r_day.json() if r_day.status_code == 200 else {}
-                    if data_day.get("errors"):
-                        print(f"[Info API-Football {date_str}] {data_day.get('errors')}")
-                        quota_exceeded = True
+                events = (resp.json() or {}).get("events") or []
+                for ev in events:
+                    if len(collected) >= max_matches:
                         break
-                    for item in (data_day.get("response") or []):
-                        lg = item.get("league") or {}
-                        if lg.get("id") not in TOP_LEAGUE_IDS:
-                            continue
-                        fx = item.get("fixture") or {}
-                        st = (fx.get("status") or {}).get("short") or "NS"
-                        if st in {"FT", "AET", "PEN", "CANC", "PST", "ABD", "AWD", "WO"}:
-                            continue
-                        kickoff_str = fx.get("date", "")
-                        if kickoff_str:
-                            try:
-                                ko_dt = datetime.fromisoformat(kickoff_str.replace("Z", "+00:00"))
-                                if ko_dt > cutoff_24h:
-                                    continue
-                            except Exception:
-                                pass
+
+                    status_obj = ev.get("status", {})
+                    st_type = (status_obj.get("type") or {})
+                    state = st_type.get("state", "pre")  # pre, in, post
+                    if state == "post":
+                        continue
+
+                    kickoff_str = ev.get("date", "")
+                    if state == "pre" and kickoff_str:
+                        try:
+                            ko_dt = datetime.fromisoformat(kickoff_str.replace("Z", "+00:00"))
+                            if ko_dt > cutoff_24h or ko_dt < (now_utc - timedelta(minutes=20)):
+                                continue
+                        except Exception:
+                            pass
                         tm = item.get("teams") or {}
                         gl = item.get("goals") or {}
                         vn = fx.get("venue") or {}
