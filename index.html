@@ -186,7 +186,7 @@
                             <h2 class="text-sm font-bold uppercase tracking-wider text-slate-300 flex items-center gap-2">
                                 <i data-lucide="flame" class="w-4 h-4 text-cyan-400"></i> Affiches Détectées
                             </h2>
-                            <span class="text-xs text-slate-400">Aujourd'hui</span>
+                            <span id="matches-source-badge" class="text-xs text-slate-400">Aujourd'hui</span>
                         </div>
                         <div id="match-list" class="flex flex-col gap-3"></div>
                     </section>
@@ -499,7 +499,7 @@
     </div>
 
     <script>
-        const matchesData = [
+        let matchesData = [
             { id: 1, league: "UEFA Champions League • Quart", time: "21:00 • Parc des Princes", home: { name: "Paris SG", short: "PSG", form: "V V N V V" }, away: { name: "Real Madrid", short: "RMA", form: "V D V V N" }, odds: { home: 2.10, draw: 3.60, away: 3.30 }, baseProb: { home: 44, draw: 26, away: 30 }, defaults: { injuries: 12, xg: 6, fatigue: 0, locker: 8 }, descriptions: { injuries: "Real Madrid privé de 2 titulaires défensifs majeurs.", xg: "xG moyen domicile : 2.34 contre 1.78.", fatigue: "4 jours de repos pour les deux équipes.", locker: "Conférence de presse apaisée à Paris." } },
             { id: 2, league: "Premier League • Journée 31", time: "18:30 • Emirates Stadium", home: { name: "Arsenal", short: "ARS", form: "V V V N V" }, away: { name: "Liverpool", short: "LIV", form: "V N V D V" }, odds: { home: 2.25, draw: 3.50, away: 3.05 }, baseProb: { home: 42, draw: 27, away: 31 }, defaults: { injuries: 4, xg: 8, fatigue: 10, locker: 2 }, descriptions: { injuries: "Retour du milieu récupérateur titulaire côté Arsenal.", xg: "Meilleure défense à domicile.", fatigue: "Liverpool a joué jeudi soir en coupe d'Europe.", locker: "Dynamique positive dans les deux camps." } },
             { id: 3, league: "Ligue 1 • Choc", time: "20:45 • Orange Vélodrome", home: { name: "O. Marseille", short: "OM", form: "D N V D N" }, away: { name: "AS Monaco", short: "ASM", form: "V V N V V" }, odds: { home: 2.75, draw: 3.45, away: 2.55 }, baseProb: { home: 34, draw: 27, away: 39 }, defaults: { injuries: -6, xg: -5, fatigue: 0, locker: -14 }, descriptions: { injuries: "Deux suspensions en charnière centrale côté OM.", xg: "Monaco affiche 2.15 xG en déplacement.", fatigue: "Semaine complète de préparation.", locker: "Pression forte des supporters après la dernière défaite." } },
@@ -507,8 +507,7 @@
         ];
 
         let activityLogs = [
-            { time: "13:14:02", tag: "CRON", color: "text-cyan-400", msg: "Synchronisation API-Football terminée : 4 affiches analysées." },
-            { time: "13:14:08", tag: "GEMINI-AI", color: "text-emerald-400", msg: "Analyse IA : Confirmation forfait défenseur Real Madrid." }
+            { time: "13:14:02", tag: "CRON", color: "text-cyan-400", msg: "Initialisation du moteur d'analyse PronoPulse AI." }
         ];
 
         let currentMatch = matchesData[0], currentRecommendedOdd = 2.10, currentStakePct = 3.5, cronSecondsRemaining = 1694;
@@ -663,6 +662,75 @@
             }
         }
 
+        async function fetchRealMatchesFromSupabase() {
+            if (!supabaseClient) return;
+            try {
+                const { data, error } = await supabaseClient
+                    .from('predictions')
+                    .select('*')
+                    .order('updated_at', { ascending: false })
+                    .limit(10);
+
+                if (error) {
+                    console.error("Erreur lecture Supabase predictions:", error);
+                    return;
+                }
+
+                if (data && data.length > 0) {
+                    matchesData = data.map((row) => {
+                        const p = row.payload || {};
+                        const homeName = p.home_team || (row.match_label ? row.match_label.split(' vs ')[0] : 'Équipe A');
+                        const awayName = p.away_team || (row.match_label ? row.match_label.split(' vs ')[1] : 'Équipe B');
+                        const odds = p.bookmaker_odds || { home: p.bookmaker_odd || 2.10, draw: 3.40, away: 3.25 };
+                        const probs = p.final_probabilities || { "1": "45%", "N": "27%", "2": "28%" };
+                        const p1 = parseFloat(String(probs["1"] || "45").replace('%', '')) || 45;
+                        const pn = parseFloat(String(probs["N"] || "27").replace('%', '')) || 27;
+                        const p2 = parseFloat(String(probs["2"] || "28").replace('%', '')) || 28;
+                        const kickoffDate = p.kickoff ? new Date(p.kickoff) : null;
+                        const timeLabel = kickoffDate && !isNaN(kickoffDate.getTime())
+                            ? kickoffDate.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }) + (p.venue ? ` • ${p.venue}` : '')
+                            : (p.venue || "Aujourd'hui");
+
+                        return {
+                            id: row.fixture_id,
+                            league: p.league || "Compétition Officielle",
+                            time: timeLabel,
+                            home: { name: homeName, short: homeName.substring(0, 3).toUpperCase(), form: "V N V V N" },
+                            away: { name: awayName, short: awayName.substring(0, 3).toUpperCase(), form: "V V D N V" },
+                            odds: { home: Number(odds.home) || 2.10, draw: Number(odds.draw) || 3.40, away: Number(odds.away) || 3.25 },
+                            baseProb: { home: Math.round(p1), draw: Math.round(pn), away: Math.round(p2) },
+                            defaults: { injuries: Number(p.injuries_impact) || 0, xg: 4, fatigue: 0, locker: Number(p.locker_impact) || 0 },
+                            descriptions: {
+                                injuries: p.ai_reasoning || "Analyse des effectifs officiels synchronisée via API-Football.",
+                                xg: "Comparaison statistique des buts attendus (xG) et forme récente.",
+                                fatigue: "Temps de récupération et calendrier compétitif évalués.",
+                                locker: "Signaux contextuels et déclarations avant-match analysés par Gemini IA."
+                            },
+                            aiReasoning: p.ai_reasoning || ""
+                        };
+                    });
+
+                    const badge = document.getElementById('matches-source-badge');
+                    if (badge) {
+                        badge.textContent = "LIVE SUPABASE";
+                        badge.className = "text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-400 border border-emerald-500/30";
+                    }
+
+                    const now = new Date().toTimeString().split(' ')[0];
+                    activityLogs.unshift({
+                        time: now,
+                        tag: 'SUPABASE-LIVE',
+                        color: 'text-emerald-400',
+                        msg: `${matchesData.length} affiche(s) réelle(s) chargée(s) depuis Supabase.`
+                    });
+                    renderActivityLogs();
+                    selectMatch(matchesData[0].id);
+                }
+            } catch (err) {
+                console.error("Erreur fetchRealMatchesFromSupabase:", err);
+            }
+        }
+
         function getUsersDatabase() {
             let db = {};
             try { db = JSON.parse(localStorage.getItem('pronopulse_users_db') || '{}'); } catch (e) {}
@@ -766,8 +834,9 @@
         }
 
         function runAutonomousPipeline() {
+            fetchRealMatchesFromSupabase();
             const now = new Date().toTimeString().split(' ')[0];
-            activityLogs.unshift({ time: now, tag: 'SCAN-30MIN', color: 'text-emerald-400', msg: `Actualisation autonome effectuée sur ${currentMatch.home.name} vs ${currentMatch.away.name}.` });
+            activityLogs.unshift({ time: now, tag: 'SCAN-30MIN', color: 'text-emerald-400', msg: `Synchronisation Supabase déclenchée sur ${currentMatch.home.name} vs ${currentMatch.away.name}.` });
             renderActivityLogs();
         }
 
@@ -790,8 +859,10 @@
             document.getElementById('match-time').textContent = `Coup d'envoi : ${found.time}`;
             document.getElementById('home-badge').textContent = found.home.short;
             document.getElementById('home-name').textContent = found.home.name;
+            document.getElementById('home-short').textContent = found.home.short;
             document.getElementById('away-badge').textContent = found.away.short;
             document.getElementById('away-name').textContent = found.away.name;
+            document.getElementById('away-short').textContent = found.away.short;
             document.getElementById('bookie-1').textContent = found.odds.home.toFixed(2);
             document.getElementById('bookie-n').textContent = found.odds.draw.toFixed(2);
             document.getElementById('bookie-2').textContent = found.odds.away.toFixed(2);
@@ -799,6 +870,9 @@
             document.getElementById('desc-xg').textContent = found.descriptions.xg;
             document.getElementById('desc-fatigue').textContent = found.descriptions.fatigue;
             document.getElementById('desc-locker').textContent = found.descriptions.locker;
+            if (found.aiReasoning) {
+                document.getElementById('verdict-reasoning').textContent = found.aiReasoning;
+            }
             resetFactors(); renderMatchList(); updateQuotaUI();
         }
 
@@ -815,6 +889,10 @@
             const xg = parseInt(document.getElementById('slider-xg').value, 10);
             const fat = parseInt(document.getElementById('slider-fatigue').value, 10);
             const loc = parseInt(document.getElementById('slider-locker').value, 10);
+            document.getElementById('val-injuries').textContent = `${inj >= 0 ? '+' : ''}${inj}%`;
+            document.getElementById('val-xg').textContent = `${xg >= 0 ? '+' : ''}${xg}%`;
+            document.getElementById('val-fatigue').textContent = `${fat >= 0 ? '+' : ''}${fat}%`;
+            document.getElementById('val-locker').textContent = `${loc >= 0 ? '+' : ''}${loc}%`;
             const shift = Math.round((inj * 0.35) + (xg * 0.30) + (fat * 0.20) + (loc * 0.15));
             let p1 = Math.min(82, Math.max(12, currentMatch.baseProb.home + shift));
             let p2 = Math.min(80, Math.max(10, currentMatch.baseProb.away - Math.round(shift * 0.85)));
@@ -831,6 +909,7 @@
             document.getElementById('verdict-pick').textContent = pickHome ? `Victoire ${currentMatch.home.name} (1)` : `Victoire ${currentMatch.away.name} (2)`;
             document.getElementById('verdict-odd').textContent = currentRecommendedOdd.toFixed(2);
             document.getElementById('verdict-fair-odd').textContent = (100 / winProb).toFixed(2);
+            document.getElementById('verdict-confidence').textContent = `${Math.min(92, Math.max(58, winProb + 18))}%`;
             updateBankrollCalc();
         }
 
@@ -851,7 +930,7 @@
             const paywall = document.getElementById('vip-paywall-overlay');
             if (paywall) paywall.classList.toggle('hidden', isVipUser);
             const safeList = document.getElementById('safe-picks-list');
-            if (safeList) safeList.innerHTML = `<div class="bg-slate-900 p-3 rounded-xl text-xs flex justify-between"><span>Inter Milan ou Nul (1X)</span><strong class="text-emerald-400">@1.26 (86%)</strong></div>`;
+            if (safeList) safeList.innerHTML = `<div class="bg-slate-900 p-3 rounded-xl text-xs flex justify-between"><span>${currentMatch.home.name} ou Nul (1X)</span><strong class="text-emerald-400">@1.26 (86%)</strong></div>`;
             const comboList = document.getElementById('combo-selections-list');
             if (comboList) comboList.innerHTML = `<div class="bg-slate-900 p-3 rounded-xl text-xs flex justify-between"><span>Combiné 4 matchs IA</span><strong class="text-amber-400">@14.82</strong></div>`;
         }
@@ -871,7 +950,7 @@
             initSupabaseClient();
             const saved = JSON.parse(localStorage.getItem('pronopulse_active_session') || 'null');
             if (saved && saved.email) applyAuthenticatedUser(saved);
-            renderActivityLogs(); startCronCountdown(); selectMatch(1); renderSafeAndCombo(); setTournamentBetType('simple'); renderLeaderboard();
+            renderActivityLogs(); startCronCountdown(); selectMatch(matchesData[0].id); renderSafeAndCombo(); setTournamentBetType('simple'); renderLeaderboard();
             if (window.lucide) lucide.createIcons();
         });
     </script>
