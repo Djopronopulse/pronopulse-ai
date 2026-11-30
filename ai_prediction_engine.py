@@ -9,6 +9,7 @@ import time
 import requests
 from datetime import datetime
 from typing import List, Dict
+from urllib.parse import urlparse
 from pydantic import BaseModel, Field
 from google import genai
 from google.genai import types
@@ -16,14 +17,37 @@ from google.genai import types
 # Configuration des clés API (définies dans les Secrets GitHub Actions)
 API_FOOTBALL_KEY = os.getenv("API_FOOTBALL_KEY", "VOTRE_CLE_API_FOOTBALL").strip()
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "VOTRE_CLE_API_GEMINI").strip()
-SUPABASE_URL = os.getenv("SUPABASE_URL", "https://votre-projet.supabase.co").strip().rstrip("/")
+_RAW_SB_URL = os.getenv("SUPABASE_URL", "https://votre-projet.supabase.co").strip()
+_PARSED_SB = urlparse(_RAW_SB_URL if _RAW_SB_URL.startswith("http") else f"https://{_RAW_SB_URL}")
+SUPABASE_URL = f"{_PARSED_SB.scheme}://{_PARSED_SB.netloc}".rstrip("/")
 SUPABASE_SERVICE_KEY = os.getenv("SUPABASE_SERVICE_KEY", "VOTRE_CLE_SERVICE_ROLE_SUPABASE").strip()
 
 # Initialisation du client officiel Google GenAI
 client = genai.Client(api_key=GEMINI_API_KEY)
 
-# IDs des grandes compétitions prioritaires (LDC, Europa, Premier League, Ligue 1, Liga, Serie A, Bundesliga)
-TOP_LEAGUE_IDS = {2, 3, 39, 61, 140, 135, 78}
+# IDs des compétitions couvertes (Coupes d'Europe, Top 5, Ligue 2, Championship, Serie B, etc.)
+TOP_LEAGUE_IDS = {
+    2,    # UEFA Champions League
+    3,    # UEFA Europa League
+    848,  # UEFA Conference League
+    39,   # Premier League (Angleterre)
+    40,   # Championship (Angleterre D2)
+    61,   # Ligue 1 (France)
+    62,   # Ligue 2 (France D2)
+    140,  # La Liga (Espagne)
+    141,  # La Liga 2 (Espagne D2)
+    135,  # Serie A (Italie)
+    136,  # Serie B (Italie D2)
+    78,   # Bundesliga (Allemagne)
+    79,   # 2. Bundesliga (Allemagne D2)
+    94,   # Primeira Liga (Portugal)
+    88,   # Eredivisie (Pays-Bas)
+    144,  # Jupiler Pro League (Belgique)
+    203,  # Süper Lig (Turquie)
+    253,  # MLS (États-Unis)
+    71,   # Serie A (Brésil)
+    307,  # Saudi Pro League (Arabie Saoudite)
+}
 
 
 class ContextAnalysisResult(BaseModel):
@@ -35,10 +59,10 @@ class ContextAnalysisResult(BaseModel):
     key_signals_summary: str = Field(description="Résumé concis en français des facteurs clés du match")
 
 
-def fetch_today_real_fixtures(max_matches: int = 3) -> List[Dict]:
+def fetch_today_real_fixtures(max_matches: int = 6) -> List[Dict]:
     """
     Récupère les vrais matchs du jour depuis API-Football en priorisant
-    les grands championnats européens (3 matchs max = 90 requêtes/jour max).
+    les compétitions sélectionnées (Ligue 1, Ligue 2, Premier League, Championship, Serie A, Serie B, etc.).
     """
     if "VOTRE_CLE" in API_FOOTBALL_KEY or not API_FOOTBALL_KEY:
         print("[Avertissement] API_FOOTBALL_KEY manquante ou invalide.")
@@ -54,7 +78,7 @@ def fetch_today_real_fixtures(max_matches: int = 3) -> List[Dict]:
         resp = requests.get(url, headers=headers, timeout=15).json()
         fixtures = resp.get("response", [])
 
-        # Prioriser les grandes ligues européennes, sinon prendre les premiers matchs du jour
+        # Prioriser les ligues sélectionnées, sinon prendre les premiers matchs du jour
         top_fixtures = [f for f in fixtures if f.get("league", {}).get("id") in TOP_LEAGUE_IDS]
         selected = top_fixtures[:max_matches] if top_fixtures else fixtures[:max_matches]
         return selected
@@ -85,7 +109,6 @@ def fetch_match_quantitative_data(fixture_obj: Dict) -> Dict:
     bookmaker_odds = {"home": 2.15, "draw": 3.40, "away": 3.25}
 
     try:
-        # Appel API-Football : blessés officiels du match (1 requête)
         inj_url = f"https://v3.football.api-sports.io/injuries?fixture={fixture_id}"
         inj_resp = requests.get(inj_url, headers=headers, timeout=10).json()
         for item in inj_resp.get("response", [])[:8]:
@@ -113,8 +136,7 @@ def fetch_match_quantitative_data(fixture_obj: Dict) -> Dict:
 def analyze_context_with_gemini(home_team: str, away_team: str, injuries: List[Dict]) -> ContextAnalysisResult:
     """
     Utilise Gemini (forfait gratuit AI Studio) en un seul appel structuré
-    pour évaluer l'impact réel des blessures et du contexte avant-match,
-    avec bascule automatique sur un calcul de secours en cas de limite de quota.
+    pour évaluer l'impact réel des blessures et du contexte avant-match.
     """
     prompt = f"""
     Tu es un analyste sportif expert spécialisé dans la détection de signaux faibles avant-match.
@@ -160,14 +182,12 @@ def compute_final_prediction(fixture_obj: Dict) -> Dict:
     if not quant_data:
         return {"error": "Impossible de récupérer les données du match."}
 
-    # 1. Analyse qualitative autonome par IA
     context = analyze_context_with_gemini(
         home_team=quant_data["home_team"],
         away_team=quant_data["away_team"],
         injuries=quant_data["injuries_raw"],
     )
 
-    # 2. Pondération des facteurs sur les probabilités brutes
     injury_diff = (abs(context.away_injury_impact) - abs(context.home_injury_impact)) * 0.0035
     locker_diff = (context.home_locker_room_score - context.away_locker_room_score) * 0.0025
 
@@ -175,7 +195,6 @@ def compute_final_prediction(fixture_obj: Dict) -> Dict:
     prob_away = round(min(0.85, max(0.10, quant_data["base_prob"]["away"] - (injury_diff + locker_diff) * 0.85)), 3)
     prob_draw = round(max(0.05, 1.0 - prob_home - prob_away), 3)
 
-    # 3. Calcul du Value Bet
     odds_home = quant_data["bookmaker_odds"]["home"]
     implied_prob_home = 1 / odds_home
     value_edge_home = round((prob_home - implied_prob_home) * 100, 2)
@@ -241,7 +260,7 @@ def sync_prediction_to_supabase(fixture_id: int, prediction: Dict) -> bool:
 
 
 if __name__ == "__main__":
-    today_fixtures = fetch_today_real_fixtures(max_matches=3)
+    today_fixtures = fetch_today_real_fixtures(max_matches=6)
     print(f"[{datetime.now().strftime('%H:%M')}] {len(today_fixtures)} match(s) réel(s) trouvé(s) aujourd'hui.")
 
     for fx in today_fixtures:
