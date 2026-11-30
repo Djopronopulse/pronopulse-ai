@@ -83,7 +83,7 @@ def fetch_match_quantitative_data(fixture_id: int) -> Dict:
 
 def analyze_context_with_gemini(home_team: str, away_team: str, injuries: List[Dict]) -> ContextAnalysisResult:
     """
-    Utilise Gemini 2.5 Flash avec Google Search Grounding en direct pour rechercher
+    Utilise Gemini 3.8 Flash avec Google Search Grounding en direct pour rechercher
     automatiquement les dernières actualités (forfaits, conférences de presse, tensions vestiaires)
     sans avoir besoin de fournir manuellement les articles.
     """
@@ -101,7 +101,7 @@ def analyze_context_with_gemini(home_team: str, away_team: str, injuries: List[D
 
     # 1. Étape de recherche Web autonome via Google Search Grounding
     search_response = client.models.generate_content(
-        model="gemini-2.5-flash",
+        model="gemini-3.8-flash",
         contents=prompt,
         config=types.GenerateContentConfig(
             tools=[{"google_search": {}}],
@@ -111,7 +111,7 @@ def analyze_context_with_gemini(home_team: str, away_team: str, injuries: List[D
 
     # 2. Extraction structurée au format JSON strict
     structured_response = client.models.generate_content(
-        model="gemini-2.5-flash",
+        model="gemini-3.8-flash",
         contents=f"Convertis cette analyse en JSON structuré :\n\n{search_response.text}",
         config=types.GenerateContentConfig(
             response_mime_type="application/json",
@@ -348,6 +348,7 @@ def admin_set_user_vip_status(user_id: str, is_vip: bool, plan_name: str = "VIP 
 
 
 if __name__ == "__main__":
-    # Exécution d'un cycle unique de démonstration
+    # Exécution d'un cycle autonome et synchronisation vers Supabase
     result = compute_final_prediction(fixture_id=104829)
+    sync_prediction_to_supabase(fixture_id=104829, prediction=result)
     print(json.dumps(result, indent=2, ensure_ascii=False))
