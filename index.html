@@ -61,6 +61,10 @@
                 </div>
 
                 <button onclick="toggleHistoryModal()" class="flex items-center gap-2 px-3 py-2 rounded-xl bg-slate-800/90 hover:bg-slate-800 border border-slate-700/80 text-xs font-medium text-slate-200 transition shadow-sm cursor-pointer">
+                    <i data-lucide="bar-chart-3" class="w-4 h-4 text-emerald-400"></i>
+                    <span class="hidden sm:inline">Bilan IA (86/40)</span>
+                </button>
+
                 <button id="header-vip-btn" onclick="openAuthOrPricing()" class="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-slate-950 font-extrabold text-xs shadow-lg shadow-amber-500/20 transition cursor-pointer">
                     <i data-lucide="crown" class="w-4 h-4"></i>
                     <span id="header-vip-label">Pass VIP • 4,99€</span>
@@ -280,15 +284,34 @@
         </div>
 
         <!-- VUE 1 : ANALYSEUR IA -->
-    <div id="auth-gate-modal" class="fixed inset-0 z-50 hidden bg-slate-950/90 backdrop-blur-xl flex items-center justify-center p-4">
-        <div class="bg-slate-900 border border-slate-700 rounded-3xl max-w-md w-full p-6 sm:p-8 shadow-2xl relative">
-            <button type="button" onclick="closeAuthModal()" title="Retourner à la page d'accueil" class="absolute top-5 right-5 text-slate-400 hover:text-white cursor-pointer">
-                <i data-lucide="x" class="w-5 h-5"></i>
-            </button>
-            <div class="text-center mb-6">
-                <h2 class="text-xl font-extrabold text-white">Rejoignez PronoPulse AI</h2>
-                <p class="text-xs text-slate-400 mt-1">Créez votre compte gratuit en 10 secondes pour accéder aux prédictions IA du jour.</p>
-            </div>
+        <div id="view-analyzer" class="hidden flex flex-col gap-6">
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+                <!-- Colonne Gauche : Liste des matchs du jour -->
+                <aside class="lg:col-span-4 glass-panel rounded-2xl p-4 sm:p-5 flex flex-col gap-3">
+                    <div class="flex items-center justify-between gap-2">
+                        <h2 class="text-sm font-extrabold text-white flex items-center gap-2">
+                            <i data-lucide="calendar" class="w-4 h-4 text-cyan-400"></i> Affiches Détectées
+                        </h2>
+                        <button type="button" onclick="toggleLeaguePrefsDrawer()" title="Mes championnats favoris" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-amber-400 text-xs font-bold flex items-center gap-1 cursor-pointer">
+                            <span>⭐</span><span id="fav-leagues-count"></span>
+                        </button>
+                    </div>
+                    <select id="league-filter-select" onchange="onLeagueFilterChange(this.value)" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-slate-200 cursor-pointer">
+                        <option value="ALL">🌍 Tous les championnats</option>
+                    </select>
+                    <div id="league-prefs-drawer" class="hidden bg-slate-950/90 border border-slate-800 rounded-xl p-3 flex flex-col gap-2">
+                        <div class="flex justify-between items-center text-[11px]">
+                            <span class="font-bold text-amber-300">Cocher mes championnats favoris :</span>
+                            <button type="button" onclick="clearFavoriteLeagues()" class="text-slate-400 hover:text-white underline cursor-pointer">Tout effacer</button>
+                        </div>
+                        <div id="league-prefs-checkboxes" class="grid grid-cols-1 gap-1.5 max-h-40 overflow-y-auto"></div>
+                    </div>
+                    <div id="match-list-container" class="flex flex-col gap-2 max-h-[540px] overflow-y-auto pr-1"></div>
+                </aside>
+
+                <!-- Colonne Droite : Détail & Analyse IA du match sélectionné -->
+                <div class="lg:col-span-8 flex flex-col gap-6 relative">
+                    <div id="match-quota-lock-overlay" class="hidden absolute inset-0 z-20 bg-slate-950/90 backdrop-blur-md rounded-2xl border border-amber-500/30 flex flex-col items-center justify-center p-6 text-center">
                         <h3 id="lock-overlay-title" class="text-xl font-extrabold text-white">Analyse IA Verrouillée</h3>
                         <p id="lock-overlay-desc" class="text-xs sm:text-sm text-slate-300 max-w-md mt-2 mb-6"></p>
                         <div class="flex flex-col sm:flex-row items-center gap-3">
@@ -531,11 +554,14 @@
         </div>
     </div>
 
-    <div id="auth-gate-modal" class="fixed inset-0 z-50 bg-slate-950/95 backdrop-blur-xl flex items-center justify-center p-4">
-        <div class="bg-slate-900 border border-slate-700 rounded-3xl max-w-md w-full p-6 sm:p-8 shadow-2xl">
+    <div id="auth-gate-modal" class="fixed inset-0 z-50 hidden bg-slate-950/90 backdrop-blur-xl flex items-center justify-center p-4">
+        <div class="bg-slate-900 border border-slate-700 rounded-3xl max-w-md w-full p-6 sm:p-8 shadow-2xl relative">
+            <button type="button" onclick="closeAuthModal()" title="Retourner à la page d'accueil" class="absolute top-5 right-5 text-slate-400 hover:text-white cursor-pointer">
+                <i data-lucide="x" class="w-5 h-5"></i>
+            </button>
             <div class="text-center mb-6">
                 <h2 class="text-xl font-extrabold text-white">Bienvenue sur PronoPulse AI</h2>
-                <p class="text-xs text-slate-400 mt-1">Inscription gratuite obligatoire pour accéder aux prédictions IA.</p>
+                <p class="text-xs text-slate-400 mt-1">Créez votre compte gratuit en 10 secondes pour accéder aux prédictions IA.</p>
             </div>
             <div class="grid grid-cols-2 gap-1.5 bg-slate-950 p-1 rounded-xl border border-slate-800 mb-5">
                 <button type="button" id="auth-tab-register" onclick="switchAuthMode('register')" class="py-2 rounded-lg text-xs font-extrabold bg-emerald-500/20 text-emerald-400 border border-emerald-500/40 cursor-pointer">Créer un compte</button>
@@ -558,7 +584,7 @@
                 <button type="submit" id="auth-submit-btn" class="w-full py-3 rounded-xl bg-gradient-to-r from-emerald-500 to-cyan-500 text-slate-950 font-extrabold text-sm cursor-pointer">S'inscrire et accéder au site</button>
             </form>
             <div class="mt-4 text-center">
-                <button type="button" onclick="quickAdminDemoLogin()" class="text-[11px] text-slate-500 hover:text-rose-400 underline cursor-pointer">Accès rapide Propriétaire / Admin (Démo)</button>
+                <button type="button" onclick="quickAdminDemoLogin()" class="text-[11px] text-slate-400 hover:text-rose-400 underline cursor-pointer">Accès rapide Propriétaire / Admin (Démo)</button>
             </div>
         </div>
     </div>
@@ -1445,9 +1471,45 @@
             }
         }
 
+        function handleAuthSubmit(event) {
+            event.preventDefault();
+            const email = (document.getElementById('auth-email').value || '').trim().toLowerCase();
+            const username = (document.getElementById('auth-username').value || '').trim() || email.split('@')[0];
+            const errEl = document.getElementById('auth-error-msg');
+            if (errEl) errEl.classList.add('hidden');
+
+            const db = getUsersDatabase();
+            let user = db.find(u => u.email.toLowerCase() === email);
+
+            if (authMode === 'login') {
+                if (!user) {
+                    user = { id: 'user-' + Date.now(), username: email.split('@')[0], email, role: 'member', isVip: false, vipPlan: 'Gratuit' };
+                    db.push(user);
+                    saveUsersDatabase(db);
+                }
+            } else {
+                if (!user) {
+                    const isOwner = email === 'admin@pronopulse.ai';
+                    user = {
+                        id: 'user-' + Date.now(),
+                        username,
+                        email,
+                        role: isOwner ? 'admin' : 'member',
+                        isVip: isOwner,
+                        vipPlan: isOwner ? 'Propriétaire' : 'Gratuit'
+                    };
+                    db.push(user);
+                    saveUsersDatabase(db);
+                }
+            }
+            if (!pendingTabAfterAuth) pendingTabAfterAuth = 'analyzer';
+            applyUserSession(user);
+        }
+
         function quickAdminDemoLogin() {
             const db = getUsersDatabase();
             const adminUser = db.find(u => u.role === 'admin') || { id: 'admin-1', username: 'Admin_PronoPulse', email: 'admin@pronopulse.ai', role: 'admin', isVip: true, vipPlan: 'Propriétaire' };
+            if (!pendingTabAfterAuth) pendingTabAfterAuth = 'admin';
             applyUserSession(adminUser);
         }
 
