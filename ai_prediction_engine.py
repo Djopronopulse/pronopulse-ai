@@ -3,8 +3,8 @@
 PRONOPULSE AI — MOTEUR BACKEND IA, ANALYSE CONTEXTUELLE & SYNCHRONISATION LIVE
 ================================================================================
 Fonctionnalités :
-1. Récupération des matchs en direct & du calendrier (API-Football avec secours
-   automatique et illimité via API Publique ESPN Soccer).
+1. Récupération des matchs en direct & du calendrier sur 24h (API-Football avec
+   secours automatique et illimité via API Publique ESPN Soccer).
 2. Filtrage strict sur les compétitions sélectionnées par l'administrateur.
 3. Extraction des blessures/absences et compositions officielles ou probables.
 4. Météo précise au stade via Open-Meteo API (température, vent, humidité/pluie).
@@ -157,6 +157,7 @@ class ContextAnalysisResult:
 # ==============================================================================
 _GEO_CACHE: Dict[str, Optional[Tuple[float, float]]] = {}
 
+
 def fetch_stadium_weather(city: str, kickoff_iso: str) -> Dict:
     """Récupère température (°C), vent (km/h), humidité et précipitations au stade."""
     clean_city = (city or "").split(",")[0].strip()
@@ -297,6 +298,7 @@ def fetch_espn_event_details(slug: str, event_id: str) -> Tuple[List[Dict[str, s
 def fetch_espn_fallback_fixtures(max_matches: int = 80) -> List[Dict]:
     """Récupère en priorité les matchs en direct et ceux à venir dans les 24h via ESPN."""
     collected: List[Dict] = []
+    seen_ids = set()
     now_utc = datetime.now(timezone.utc)
     cutoff_24h = now_utc + timedelta(hours=24)
     tomorrow_str = (now_utc + timedelta(days=1)).strftime("%Y%m%d")
@@ -304,7 +306,6 @@ def fetch_espn_fallback_fixtures(max_matches: int = 80) -> List[Dict]:
     for slug, league_label in ESPN_LEAGUES:
         if len(collected) >= max_matches:
             break
-        # On interroge le scoreboard actif (live + aujourd'hui) puis demain pour couvrir les 24h
         for query_params in [None, {"dates": tomorrow_str}]:
             if len(collected) >= max_matches:
                 break
@@ -318,6 +319,10 @@ def fetch_espn_fallback_fixtures(max_matches: int = 80) -> List[Dict]:
                 for ev in events:
                     if len(collected) >= max_matches:
                         break
+
+                    ev_id_raw = str(ev.get("id", ""))
+                    if not ev_id_raw or ev_id_raw in seen_ids:
+                        continue
 
                     status_obj = ev.get("status", {})
                     st_type = (status_obj.get("type") or {})
@@ -333,6 +338,162 @@ def fetch_espn_fallback_fixtures(max_matches: int = 80) -> List[Dict]:
                                 continue
                         except Exception:
                             pass
+
+                    comps = (ev.get("competitions") or [{}])[0]
+                    competitors = comps.get("competitors") or []
+                    if len(competitors) < 2:
+                        continue
+
+                    home_c = next((c for c in competitors if c.get("homeAway") == "home"), competitors[0])
+                    away_c = next((c for c in competitors if c.get("homeAway") == "away"), competitors[1])
+
+                    home_name = (home_c.get("team") or {}).get("displayName") or "Équipe Domicile"
+                    away_name = (away_c.get("team") or {}).get("displayName") or "Équipe Extérieur"
+
+                    try:
+                        goals_home = int(home_c.get("score")) if state == "in" and home_c.get("score") not in (None, "") else None
+                        goals_away = int(away_c.get("score")) if state == "in" and away_c.get("score") not in (None, "") else None
+                    except Exception:
+                        goals_home, goals_away = None, None
+
+                    clock_str = str(status_obj.get("displayClock") or "")
+                    elapsed_min = None
+                    if state == "in" and clock_str:
+                        m_digits = re.findall(r"\d+", clock_str)
+                        if m_digits:
+                            elapsed_min = int(m_digits[0])
+
+                    short_detail = (st_type.get("shortDetail") or "").upper()
+                    if state == "in":
+                        status_short = "HT" if "HT" in short_detail else "LIVE"
+                    else:
+                        status_short = "NS"
+
+                    venue_obj = comps.get("venue") or {}
+                    venue_name = venue_obj.get("fullName") or "Stade officiel"
+                    city_name = (venue_obj.get("address") or {}).get("city") or venue_name
+
+                    # Récupération des détails (blessés, compos, arbitre) depuis ESPN summary
+                    inj_list, lineups_dict, ref_name = fetch_espn_event_details(slug, ev_id_raw)
+
+                    try:
+                        fid_int = int(ev_id_raw)
+                    except Exception:
+                        fid_int = abs(hash(ev_id_raw)) % 100000000
+
+                    seen_ids.add(ev_id_raw)
+                    collected.append({
+                        "fixture_id": fid_int,
+                        "league": league_label,
+                        "home_team": home_name,
+                        "away_team": away_name,
+                        "kickoff": kickoff_str,
+                        "venue": venue_name,
+                        "city": city_name,
+                        "status_short": status_short,
+                        "elapsed": elapsed_min,
+                        "goals_home": goals_home,
+                        "goals_away": goals_away,
+                        "bookmaker_odds": {"home": 2.10, "draw": 3.30, "away": 3.20},
+                        "injuries_raw": inj_list,
+                        "lineups": lineups_dict,
+                        "referee_name": ref_name,
+                        "live_stats": {},
+                    })
+            except Exception:
+                continue
+
+    print(f"[Secours ESPN Illimité] {len(collected)} match(s) en direct ou à venir récupérés.")
+    return collected
+
+
+def fetch_all_matches() -> Tuple[List[Dict], List[Dict]]:
+    """Collecte les matchs en direct et ceux à venir sur 24h (API-Football puis secours ESPN)."""
+    live_fixtures: List[Dict] = []
+    upcoming_fixtures: List[Dict] = []
+    quota_exceeded = False
+
+    now_utc = datetime.now(timezone.utc)
+    cutoff_24h = now_utc + timedelta(hours=24)
+
+    if API_FOOTBALL_KEY:
+        # 1. Matchs en direct via API-Football
+        try:
+            r_live = requests.get(
+                f"{API_FOOTBALL_BASE}/fixtures",
+                headers=_api_football_headers(),
+                params={"live": "all"},
+                timeout=10,
+            )
+            data_live = r_live.json() if r_live.status_code == 200 else {}
+            if data_live.get("errors"):
+                print(f"[Info API-Football Live] {data_live.get('errors')}")
+                quota_exceeded = True
+            else:
+                for item in (data_live.get("response") or []):
+                    lg = item.get("league") or {}
+                    if lg.get("id") not in TOP_LEAGUE_IDS:
+                        continue
+                    fx = item.get("fixture") or {}
+                    tm = item.get("teams") or {}
+                    gl = item.get("goals") or {}
+                    vn = fx.get("venue") or {}
+                    live_fixtures.append({
+                        "fixture_id": fx.get("id"),
+                        "league": f"{lg.get('name')} • {lg.get('country')}",
+                        "home_team": (tm.get("home") or {}).get("name"),
+                        "away_team": (tm.get("away") or {}).get("name"),
+                        "kickoff": fx.get("date"),
+                        "venue": vn.get("name") or "Stade officiel",
+                        "city": vn.get("city") or vn.get("name") or "",
+                        "status_short": (fx.get("status") or {}).get("short") or "LIVE",
+                        "elapsed": (fx.get("status") or {}).get("elapsed"),
+                        "goals_home": gl.get("home"),
+                        "goals_away": gl.get("away"),
+                        "bookmaker_odds": {"home": 2.10, "draw": 3.30, "away": 3.20},
+                        "injuries_raw": [],
+                        "lineups": {},
+                        "referee_name": fx.get("referee") or "",
+                        "live_stats": {},
+                    })
+        except Exception:
+            quota_exceeded = True
+
+        # 2. Matchs à venir sur les prochaines 24h via API-Football
+        if not quota_exceeded:
+            for day_offset in [0, 1]:
+                date_str = (now_utc + timedelta(days=day_offset)).strftime("%Y-%m-%d")
+                try:
+                    r_day = requests.get(
+                        f"{API_FOOTBALL_BASE}/fixtures",
+                        headers=_api_football_headers(),
+                        params={"date": date_str},
+                        timeout=10,
+                    )
+                    data_day = r_day.json() if r_day.status_code == 200 else {}
+                    if data_day.get("errors"):
+                        print(f"[Info API-Football {date_str}] {data_day.get('errors')}")
+                        quota_exceeded = True
+                        break
+
+                    for item in (data_day.get("response") or []):
+                        lg = item.get("league") or {}
+                        if lg.get("id") not in TOP_LEAGUE_IDS:
+                            continue
+                        fx = item.get("fixture") or {}
+                        st = ((fx.get("status") or {}).get("short") or "NS").upper()
+                        if st in {"FT", "AET", "PEN", "CANC", "PST", "ABD", "AWD", "WO"}:
+                            continue
+
+                        ko_str = fx.get("date") or ""
+                        if ko_str:
+                            try:
+                                ko_dt = datetime.fromisoformat(ko_str.replace("Z", "+00:00"))
+                                if ko_dt > cutoff_24h or ko_dt < (now_utc - timedelta(minutes=125)):
+                                    continue
+                            except Exception:
+                                pass
+
                         tm = item.get("teams") or {}
                         gl = item.get("goals") or {}
                         vn = fx.get("venue") or {}
@@ -341,7 +502,7 @@ def fetch_espn_fallback_fixtures(max_matches: int = 80) -> List[Dict]:
                             "league": f"{lg.get('name')} • {lg.get('country')}",
                             "home_team": (tm.get("home") or {}).get("name"),
                             "away_team": (tm.get("away") or {}).get("name"),
-                            "kickoff": fx.get("date"),
+                            "kickoff": ko_str,
                             "venue": vn.get("name") or "Stade officiel",
                             "city": vn.get("city") or vn.get("name") or "",
                             "status_short": st,
@@ -358,7 +519,7 @@ def fetch_espn_fallback_fixtures(max_matches: int = 80) -> List[Dict]:
                     quota_exceeded = True
                     break
 
-    # Secours automatique ESPN si API-Football a atteint ses 100 requêtes/jour
+    # 3. Secours automatique illimité ESPN si API-Football a atteint ses 100 requêtes/jour
     if quota_exceeded or (len(live_fixtures) == 0 and len(upcoming_fixtures) == 0):
         espn_all = fetch_espn_fallback_fixtures(max_matches=65)
         for m in espn_all:
