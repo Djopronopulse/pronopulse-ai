@@ -1087,6 +1087,9 @@
                 liveMatchesData = liveRows;
                 matchesData.sort((a, b) => (a.kickoffTs || Number.MAX_SAFE_INTEGER) - (b.kickoffTs || Number.MAX_SAFE_INTEGER));
 
+                // Synchronisation instantanée des scores & chronos réels depuis ESPN Live
+                await syncRealTimeScoresFromESPN();
+
                 if (matchesData.length === 0) {
                     loadFallbackDemoMatches();
                     if (!silent) showToast("Synchronisation des prochains matchs en cours...");
@@ -1104,6 +1107,77 @@
             } catch (e) {
                 console.warn("Lecture Supabase impossible, bascule mode démo :", e);
                 loadFallbackDemoMatches();
+            }
+        }
+
+        // Récupère les scores & minutes exactes en direct depuis le flux public ESPN
+        async function syncRealTimeScoresFromESPN() {
+            const slugs = [
+                'fra.1', 'fra.2', 'fra.coupe_de_france', 'eng.1', 'eng.2', 'eng.3', 'eng.fa', 'eng.league_cup',
+                'esp.1', 'esp.2', 'esp.copa_del_rey', 'ita.1', 'ita.2', 'ita.coppa_italia',
+                'ger.1', 'ger.2', 'ger.dfb_pokal', 'por.1', 'ned.1', 'bel.1', 'sco.1', 'tur.1',
+                'uefa.champions', 'uefa.europa', 'uefa.europa.conf', 'fifa.world', 'uefa.euro', 'uefa.nations'
+            ];
+            const normalize = (s) => (s || '').toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]/g, "");
+
+            try {
+                const results = await Promise.allSettled(
+                    slugs.map(slug => fetch(`https://site.api.espn.com/apis/site/v2/sports/soccer/${slug}/scoreboard`).then(r => r.ok ? r.json() : null))
+                );
+
+                const liveEspnMap = new Map();
+                results.forEach(res => {
+                    if (res.status !== 'fulfilled' || !res.value || !res.value.events) return;
+                    res.value.events.forEach(ev => {
+                        const comp = ev.competitions?.[0];
+                        if (!comp) return;
+                        const homeC = comp.competitors?.find(c => c.homeAway === 'home');
+                        const awayC = comp.competitors?.find(c => c.homeAway === 'away');
+                        if (!homeC || !awayC) return;
+
+                        const key = `${normalize(homeC.team?.displayName)}_${normalize(awayC.team?.displayName)}`;
+                        const st = ev.status?.type?.state || '';
+                        const detail = ev.status?.type?.shortDetail || '';
+                        const clock = ev.status?.displayClock || '';
+                        liveEspnMap.set(key, {
+                            state: st,
+                            detail: detail,
+                            clock: clock,
+                            homeScore: parseInt(homeC.score || '0', 10),
+                            awayScore: parseInt(awayC.score || '0', 10)
+                        });
+                    });
+                });
+
+                if (liveEspnMap.size === 0) return;
+
+                // Mettre à jour matchesData et liveMatchesData avec le score exact à la seconde
+                matchesData = matchesData.filter(m => {
+                    const key = `${normalize(m.home)}_${normalize(m.away)}`;
+                    const real = liveEspnMap.get(key);
+                    if (!real) return true;
+                    if (real.state === 'post') return false; // Masquer immédiatement si le match vient de se terminer
+                    if (real.state === 'in') {
+                        m.isLive = true;
+                        m.scoreLabel = `${real.homeScore}-${real.awayScore}`;
+                    }
+                    return true;
+                });
+
+                liveMatchesData = liveMatchesData.filter(lm => {
+                    const key = `${normalize(lm.home.name)}_${normalize(lm.away.name)}`;
+                    const real = liveEspnMap.get(key);
+                    if (!real) return true;
+                    if (real.state === 'post') return false;
+                    if (real.state === 'in') {
+                        lm.home.score = real.homeScore;
+                        lm.away.score = real.awayScore;
+                        lm.statusLabel = real.detail.toLowerCase().includes('half') ? 'MI-TEMPS' : `DIRECT ${real.clock || real.detail}`;
+                    }
+                    return true;
+                });
+            } catch (err) {
+                console.warn("Synchro score live ESPN ignorée :", err);
             }
         }
 
