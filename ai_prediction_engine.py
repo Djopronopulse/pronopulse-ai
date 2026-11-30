@@ -129,6 +129,85 @@ class ContextAnalysisResult(BaseModel):
     key_signals_summary: str = Field(default="Analyse tactique et contextuelle calculée.")
 
 
+def fetch_real_stadium_weather(city_or_venue: str, kickoff_iso: str) -> Dict:
+    """
+    Interroge Open-Meteo (100% gratuit, sans clé API, illimité) pour obtenir
+    la température (°C), le vent (km/h), les précipitations et l'état du ciel
+    exactement sur la ville/stade du match.
+    """
+    default_weather = {
+        "temp_c": None,
+        "wind_kmh": None,
+        "precip_mm": 0.0,
+        "condition": "Conditions climatiques standards",
+        "formatted": f"Météo standard prévue à {city_or_venue or 'au stade'} au coup d'envoi.",
+    }
+    if not city_or_venue or city_or_venue == "Stade officiel":
+        return default_weather
+
+    try:
+        clean_city = city_or_venue.split(",")[0].strip()
+        geo_url = f"https://geocoding-api.open-meteo.com/v1/search?name={requests.utils.quote(clean_city)}&count=1&language=fr&format=json"
+        geo_resp = requests.get(geo_url, timeout=6).json()
+        results = geo_resp.get("results") or []
+        if not results:
+            return default_weather
+
+        lat = results[0]["latitude"]
+        lon = results[0]["longitude"]
+        resolved_city = results[0].get("name", clean_city)
+
+        wx_url = (
+            f"https://api.open-meteo.com/v1/forecast?latitude={lat}&longitude={lon}"
+            f"&current=temperature_2m,relative_humidity_2m,precipitation,weather_code,wind_speed_10m"
+            f"&wind_speed_unit=kmh&timezone=Europe%2FParis"
+        )
+        wx_resp = requests.get(wx_url, timeout=6).json()
+        curr = wx_resp.get("current", {})
+        if not curr:
+            return default_weather
+
+        temp = curr.get("temperature_2m")
+        wind = curr.get("wind_speed_10m")
+        precip = curr.get("precipitation", 0.0)
+        humidity = curr.get("relative_humidity_2m")
+        wcode = curr.get("weather_code", 0)
+
+        code_labels = {
+            0: "Ciel dégagé",
+            1: "Plutôt dégagé",
+            2: "Partiellement nuageux",
+            3: "Ciel couvert",
+            45: "Brouillard",
+            48: "Brouillard givrant",
+            51: "Bruine légère",
+            53: "Bruine modérée",
+            61: "Pluie faible",
+            63: "Pluie modérée",
+            65: "Forte pluie",
+            71: "Chutes de neige légères",
+            80: "Averses éparses",
+            95: "Orage",
+        }
+        cond_txt = code_labels.get(wcode, "Temps variable")
+        impact_txt = (
+            "Pelouse glissante favorisant les frappes lointaines et le jeu direct."
+            if (precip and precip > 0.2) or wcode in {51, 53, 61, 63, 65, 80}
+            else ("Vent soutenu pouvant gêner le jeu long aérien." if (wind and wind >= 25) else "Conditions idéales pour un jeu technique et rapide.")
+        )
+        formatted = f"{resolved_city} : {temp}°C • {cond_txt} • Vent {wind} km/h • Humidité {humidity}% ({precip} mm). {impact_txt}"
+        return {
+            "temp_c": temp,
+            "wind_kmh": wind,
+            "precip_mm": precip,
+            "humidity": humidity,
+            "condition": cond_txt,
+            "formatted": formatted,
+        }
+    except Exception:
+        return default_weather
+
+
 def analyze_context_with_gemini(
     home_team: str,
     away_team: str,
@@ -139,27 +218,30 @@ def analyze_context_with_gemini(
     venue: str = "",
     kickoff: str = "",
     official_referee: str = "",
+    weather_info: Dict = None,
 ) -> ContextAnalysisResult:
     """
     Utilise Gemini 2.5 Flash avec recherche web intégrée pour récupérer :
     - les derniers blessés/suspendus annoncés avant le match,
-    - les conditions météo prévues au stade,
+    - l'analyse météo détaillée (température, vent, pluie),
     - l'arbitre désigné, sa sévérité (cartons) et son historique avec les deux équipes,
     - une vraie analyse tactique détaillée.
     """
+    wx_text = (weather_info or {}).get("formatted", "Météo standard")
     prompt = f"""
     Tu es un analyste sportif expert spécialisé dans les paris football et la détection de signaux faibles.
     Analyse la rencontre de {league} : {home_team} (Domicile) vs {away_team} (Extérieur).
-    Stade : {venue} | Coup d'envoi : {kickoff} | Arbitre officiel flux API : {official_referee or 'À vérifier sur le web'}.
+    Stade / Ville : {venue} | Coup d'envoi : {kickoff} | Arbitre flux API : {official_referee or 'À rechercher sur le web'}.
+    Relevé météo station locale : {wx_text}.
 
     Liste officielle connue des absents via flux API :
     {json.dumps(injuries, ensure_ascii=False)}
 
-    1. Recherche sur le web les informations récentes d'avant-match (blessures, suspensions, forfaits de dernière minute, état de forme récent) pour {home_team} et {away_team}.
-    2. Liste tous les joueurs réellement absents ou très incertains dans `reported_absences` (sans inventer de faux joueurs).
-    3. Recherche la météo prévue au stade ({venue}) à l'heure du match et résume son impact sur le jeu dans `weather_summary` (1 à 2 phrases : température, pluie/vent, impact sur le rythme ou les buts).
+    1. Effectue une recherche web précise sur les blessés, suspendus et forfaits d'avant-match pour "{home_team}" et "{away_team}" (presse sportive, conférences de presse).
+    2. Liste TOUS les joueurs réellement blessés, suspendus ou forfaits dans `reported_absences` avec le nom de leur équipe (`team`), le nom du joueur (`player`) et le motif (`reason`, ex: "Blessure musculaire", "Suspendu (cartons)"). N'invente jamais de faux noms.
+    3. Complète et affine `weather_summary` en incluant obligatoirement la température (°C), le vent (km/h), les précipitations/humidité et l'impact tactique sur le match.
     4. Recherche l'arbitre désigné pour ce match (s'il est connu), précise son nom dans `referee_name`, son profil de sévérité dans `referee_strictness` ("Sévère", "Équilibré" ou "Permissif"), et résume dans `referee_summary` (2 phrases) sa moyenne de cartons ainsi que le bilan/comportement habituel de {home_team} et {away_team} sous son arbitrage.
-    5. Rédige dans `key_signals_summary` une analyse tactique claire, précise et argumentée en français (3 à 4 phrases : dynamique des deux équipes, impact des absents, météo/arbitrage et justification du pronostic).
+    5. Rédige dans `key_signals_summary` une analyse tactique claire, précise et argumentée en français (3 à 4 phrases).
 
     Réponds UNIQUEMENT avec un objet JSON valide respectant exactement cette structure :
     {{
@@ -170,7 +252,7 @@ def analyze_context_with_gemini(
       "reported_absences": [
         {{"team": "Nom équipe", "player": "Nom joueur", "reason": "Blessé / Suspendu"}}
       ],
-      "weather_summary": "11°C, ciel dégagé et vent faible : pelouse idéale favorisant un jeu rapide.",
+      "weather_summary": "11°C • Ciel dégagé • Vent 14 km/h • Humidité 62% : pelouse rapide favorisant le jeu au sol.",
       "referee_name": "Nom de l'arbitre",
       "referee_strictness": "Équilibré",
       "referee_summary": "Moyenne de 4,1 cartons jaunes/match. Bilan équilibré lors de ses précédentes rencontres avec les deux clubs.",
@@ -186,7 +268,7 @@ def analyze_context_with_gemini(
             contents=prompt,
             config=types.GenerateContentConfig(
                 tools=[{"google_search": {}}],
-                temperature=0.3,
+                temperature=0.2,
             ),
         )
         raw_text = (response.text or "").strip()
@@ -222,7 +304,7 @@ def analyze_context_with_gemini(
             home_locker_room_score=3,
             away_locker_room_score=0,
             reported_absences=[AbsenceItem(**i) for i in injuries if "player" in i],
-            weather_summary=f"Conditions climatiques standards prévues à {venue or 'au stade'} au coup d'envoi, sans perturbation majeure attendue.",
+            weather_summary=wx_text,
             referee_name=official_referee or "Arbitre fédéral désigné",
             referee_strictness="Équilibré",
             referee_summary=f"Arbitrage calibré pour {league} (~4,0 cartons/match), sans historique défavorable marqué envers {home_team} ou {away_team}.",
@@ -230,24 +312,32 @@ def analyze_context_with_gemini(
         )
 
 
-def compute_final_prediction(fixture_obj: Dict, fetch_injuries: bool = True, fetch_live_stats: bool = False) -> Dict:
-    quant_data = fetch_match_quantitative_data(
-        fixture_obj,
-        fetch_injuries=fetch_injuries,
-        fetch_live_stats=fetch_live_stats,
-    )
-    if not quant_data:
-        return {"error": "Impossible de récupérer les données du match."}
-
-    context = analyze_context_with_gemini(
-        home_team=quant_data["home_team"],
-        away_team=quant_data["away_team"],
-        injuries=quant_data["injuries_raw"],
-        prob_home=quant_data["base_prob"]["home"],
-        prob_away=quant_data["base_prob"]["away"],
-        league=quant_data["league"],
-    )
-    key_signals_summary: str = Field(description="Résumé concis en français des facteurs clés du match")
+def fetch_espn_event_injuries(slug: str, event_id: int) -> List[Dict]:
+    """
+    Récupère gratuitement et sans limite de quota la liste officielle des joueurs
+    blessés/suspendus depuis l'endpoint ESPN /summary?event={id}.
+    """
+    if not slug:
+        return []
+    found = []
+    try:
+        url = f"https://site.api.espn.com/apis/site/v2/sports/soccer/{slug}/summary?event={event_id}"
+        resp = requests.get(url, timeout=8).json()
+        for team_block in resp.get("injuries", []):
+            t_name = team_block.get("team", {}).get("displayName", "")
+            for inj in team_block.get("injuries", []):
+                athlete = inj.get("athlete", {})
+                p_name = athlete.get("displayName") or athlete.get("fullName") or ""
+                status_txt = inj.get("status") or inj.get("type", {}).get("description") or "Blessé / Forfait"
+                if p_name:
+                    found.append({
+                        "team": t_name,
+                        "player": p_name,
+                        "reason": status_txt,
+                    })
+    except Exception:
+        pass
+    return found
 
 
 def fetch_espn_fallback_fixtures(max_matches: int = 45) -> List[Dict]:
@@ -298,12 +388,19 @@ def fetch_espn_fallback_fixtures(max_matches: int = 45) -> List[Dict]:
                     else:
                         status_short = "NS"
 
+                    venue_obj = comp.get("venue", {})
+                    venue_full = venue_obj.get("fullName") or "Stade officiel"
+                    venue_city = venue_obj.get("address", {}).get("city") or ""
+                    venue_label = f"{venue_full}, {venue_city}" if venue_city else venue_full
+
+                    espn_injuries = fetch_espn_event_injuries(slug, fid)
+
                     seen_ids.add(fid)
                     all_fixtures.append({
                         "fixture": {
                             "id": fid,
                             "date": ev.get("date"),
-                            "venue": {"name": comp.get("venue", {}).get("fullName") or "Stade officiel"},
+                            "venue": {"name": venue_label, "city": venue_city},
                             "status": {"short": status_short, "elapsed": elapsed_min},
                         },
                         "league": {
@@ -319,6 +416,7 @@ def fetch_espn_fallback_fixtures(max_matches: int = 45) -> List[Dict]:
                             "home": int(home_comp.get("score") or 0),
                             "away": int(away_comp.get("score") or 0),
                         },
+                        "preloaded_injuries": espn_injuries,
                     })
             except Exception:
                 continue
@@ -450,6 +548,7 @@ def fetch_match_quantitative_data(fixture_obj: Dict, fetch_injuries: bool = True
     league_name = f"{fixture_obj['league']['name']} • {fixture_obj['league']['country']}"
     kickoff_iso = fixture_obj["fixture"]["date"]
     venue_name = fixture_obj["fixture"].get("venue", {}).get("name") or "Stade officiel"
+    venue_city = fixture_obj["fixture"].get("venue", {}).get("city") or venue_name
     official_referee = fixture_obj["fixture"].get("referee") or ""
     status_short = fixture_obj["fixture"].get("status", {}).get("short", "NS")
     elapsed_min = fixture_obj["fixture"].get("status", {}).get("elapsed") or 0
@@ -461,18 +560,18 @@ def fetch_match_quantitative_data(fixture_obj: Dict, fetch_injuries: bool = True
         "x-rapidapi-key": API_FOOTBALL_KEY,
     }
 
-    injuries_raw = []
+    injuries_raw = list(fixture_obj.get("preloaded_injuries") or [])
     base_prob = {"home": 0.42, "draw": 0.28, "away": 0.30}
     bookmaker_odds = {"home": 2.15, "draw": 3.40, "away": 3.25}
 
-    if fetch_injuries and API_FOOTBALL_KEY:
+    if fetch_injuries and API_FOOTBALL_KEY and not injuries_raw:
         try:
             inj_url = f"https://v3.football.api-sports.io/injuries?fixture={fixture_id}"
             inj_resp = requests.get(inj_url, headers=headers, timeout=10).json()
             raw_items = inj_resp.get("response", [])
 
             seen_players = set()
-            for item in raw_items[:10]:
+            for item in raw_items[:12]:
                 p_name = item.get("player", {}).get("name", "")
                 if p_name and p_name not in seen_players:
                     seen_players.add(p_name)
@@ -484,6 +583,7 @@ def fetch_match_quantitative_data(fixture_obj: Dict, fetch_injuries: bool = True
         except Exception as e:
             print(f"[Info blessures API-Football] {e}")
 
+    weather_info = fetch_real_stadium_weather(venue_city, kickoff_iso)
     live_stats = fetch_live_match_statistics(fixture_id) if fetch_live_stats else None
 
     return {
@@ -491,6 +591,7 @@ def fetch_match_quantitative_data(fixture_obj: Dict, fetch_injuries: bool = True
         "league": league_name,
         "kickoff": kickoff_iso,
         "venue": venue_name,
+        "weather_info": weather_info,
         "referee": official_referee,
         "status_short": status_short,
         "elapsed": elapsed_min,
@@ -510,6 +611,21 @@ def compute_final_prediction(fixture_obj: Dict, fetch_injuries: bool = True, fet
         fixture_obj,
         fetch_injuries=fetch_injuries,
         fetch_live_stats=fetch_live_stats,
+    )
+    if not quant_data:
+        return {"error": "Impossible de récupérer les données du match."}
+
+    context = analyze_context_with_gemini(
+        home_team=quant_data["home_team"],
+        away_team=quant_data["away_team"],
+        injuries=quant_data["injuries_raw"],
+        prob_home=quant_data["base_prob"]["home"],
+        prob_away=quant_data["base_prob"]["away"],
+        league=quant_data["league"],
+        venue=quant_data["venue"],
+        kickoff=quant_data["kickoff"],
+        official_referee=quant_data.get("referee", ""),
+        weather_info=quant_data.get("weather_info"),
     )
     if not quant_data:
         return {"error": "Impossible de récupérer les données du match."}
@@ -575,6 +691,7 @@ def compute_final_prediction(fixture_obj: Dict, fetch_injuries: bool = True, fet
         "injuries_impact": context.away_injury_impact - context.home_injury_impact,
         "locker_impact": context.home_locker_room_score - context.away_locker_room_score,
         "injuries_list": merged_injuries,
+        "weather_details": quant_data.get("weather_info") or {},
         "weather_summary": context.weather_summary,
         "referee_name": context.referee_name,
         "referee_strictness": context.referee_strictness,
