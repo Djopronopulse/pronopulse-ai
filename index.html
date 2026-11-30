@@ -547,6 +547,50 @@
             <div class="flex justify-between items-center pb-3 border-b border-slate-800 sticky top-0 bg-slate-900">
                 <h3 id="legal-modal-title" class="text-lg font-extrabold text-white">Mentions Légales & Réglementation</h3>
                 <button onclick="closeLegalModal()" class="text-slate-400 hover:text-white cursor-pointer"><i data-lucide="x" class="w-5 h-5"></i></button>
+            </div>
+            <div id="legal-modal-body" class="mt-4 space-y-4 text-xs sm:text-sm text-slate-300 leading-relaxed"></div>
+        </div>
+    </div>
+
+    <!-- PIED DE PAGE RÉGLEMENTAIRE FRANCE (JEUX D'ARGENT & MENTIONS LÉGALES) -->
+    <footer class="mt-12 border-t border-slate-800/90 bg-slate-950/95 px-4 sm:px-6 py-8">
+        <div class="max-w-7xl mx-auto flex flex-col gap-6">
+            <!-- Bandeau Obligatoire ANJ / Prévention Addiction -->
+            <div class="bg-slate-900/90 border border-amber-500/30 rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row items-center gap-4">
+                <div class="w-12 h-12 rounded-full bg-rose-600/20 border-2 border-rose-500 flex items-center justify-center text-rose-400 font-black text-base shrink-0">
+                    -18
+                </div>
+                <div class="text-xs text-slate-300 leading-relaxed text-center sm:text-left">
+                    <p class="font-extrabold text-white uppercase tracking-wide mb-1">
+                        Les jeux d'argent et de hasard sont interdits aux mineurs.
+                    </p>
+                    <p>
+                        Les jeux d'argent et de hasard peuvent être dangereux : pertes d'argent, conflits familiaux, addiction...
+                        Retrouvez nos conseils sur <a href="https://www.joueurs-info-service.fr" target="_blank" rel="noopener noreferrer" class="text-amber-400 underline font-bold">joueurs-info-service.fr</a>
+                        (<strong>09 74 75 13 13</strong> — appel non surtaxé).
+                    </p>
+                </div>
+            </div>
+
+            <!-- Clause de non-garantie & nature statistique -->
+            <div class="text-[11px] text-slate-400 leading-relaxed border-b border-slate-800/80 pb-5">
+                <strong class="text-slate-300">Avertissement légal :</strong> PronoPulse AI est une plateforme indépendante d'analyse statistique et d'aide à la décision sportive basée sur l'intelligence artificielle. PronoPulse AI n'est pas un opérateur de paris sportifs et n'encaisse aucune mise. Les probabilités, cotes théoriques et analyses fournies ont une valeur purement informative et ne constituent en aucun cas une garantie de gain. Jouez de manière responsable et ne misez jamais plus que ce que vous pouvez vous permettre de perdre.
+            </div>
+
+            <!-- Liens Mentions Légales, CGV, Confidentialité & Copyright -->
+            <div class="flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-slate-400">
+                <div>© 2026 <strong>PronoPulse AI</strong> — Tous droits réservés.</div>
+                <div class="flex flex-wrap items-center justify-center gap-4">
+                    <button type="button" onclick="openLegalModal('mentions')" class="hover:text-white underline cursor-pointer">Mentions Légales</button>
+                    <button type="button" onclick="openLegalModal('cgv')" class="hover:text-white underline cursor-pointer">CGV / CGU</button>
+                    <button type="button" onclick="openLegalModal('rgpd')" class="hover:text-white underline cursor-pointer">Confidentialité (RGPD)</button>
+                    <button type="button" onclick="openLegalModal('responsable')" class="hover:text-amber-400 underline cursor-pointer">Jeu Responsable</button>
+                </div>
+            </div>
+        </div>
+    </footer>
+
+    <script>
         function logoutUser() {
             currentUser = null;
             isVipUser = false;
@@ -620,14 +664,52 @@
             if (icon) icon.classList.remove('animate-spin');
         }
 
-        function adminToggleUserVip(email) {
-            const db = getUsersDatabase();
-            if (!db[email]) return;
-            db[email].isVip = !db[email].isVip;
-            db[email].plan = db[email].isVip ? 'VIP Offert Admin' : 'Gratuit';
-            try { localStorage.setItem('pronopulse_users_db', JSON.stringify(db)); } catch (e) {}
-            renderAdminMembers();
-        }
+        function openLegalModal(section) {
+            const modal = document.getElementById('legal-modal');
+            const title = document.getElementById('legal-modal-title');
+            const body = document.getElementById('legal-modal-body');
+            if (!modal || !title || !body) return;
+
+            const contentMap = {
+                mentions: {
+                    title: "Mentions Légales (Loi n°2004-575 du 21 juin 2004 - LCEN)",
+                    html: `
+                        <p><strong>Éditeur du site :</strong> PronoPulse AI — Service d'édition de logiciels d'analyse statistique sportive.</p>
+                        <p><strong>Contact :</strong> contact@pronopulse.ai</p>
+                        <p><strong>Hébergement :</strong> Vercel Inc., 440 N Barranca Ave #4133, Covina, CA 91723, États-Unis.</p>
+                        <p><strong>Statut réglementaire :</strong> Conformément à la loi n°2010-476 du 12 mai 2010 relative à l'ouverture à la concurrence et à la régulation du secteur des jeux d'argent et de hasard en ligne, PronoPulse AI agit exclusivement en qualité de fournisseur d'informations statistiques et ne propose aucune prise de pari.</p>
+                    `
+                },
+                cgv: {
+                    title: "Conditions Générales de Vente et d'Utilisation (CGV / CGU)",
+                    html: `
+                        <p><strong>1. Objet :</strong> Les présentes CGV régissent l'accès aux services gratuits (1 analyse IA par jour) et aux abonnements VIP payants (4,99 €/mois ou 39,99 €/an TTC) proposés sur PronoPulse AI.</p>
+                        <p><strong>2. Condition d'âge (-18 ans) :</strong> L'inscription et l'utilisation du service sont strictement réservées aux personnes majeures (18 ans révolus).</p>
+                        <p><strong>3. Résiliation :</strong> L'abonnement mensuel est sans engagement et résiliable à tout moment en un clic avant la date d'échéance mensuelle.</p>
+                        <p><strong>4. Limitation de responsabilité :</strong> Les pronostics et indicateurs statistiques sont générés par des modèles mathématiques et ne garantissent aucun résultat financier.</p>
+                    `
+                },
+                rgpd: {
+                    title: "Politique de Confidentialité & Protection des Données (RGPD)",
+                    html: `
+                        <p><strong>Responsable du traitement :</strong> PronoPulse AI.</p>
+                        <p><strong>Données collectées :</strong> Adresse e-mail, pseudonyme et statut d'abonnement nécessaires à la gestion de votre compte membre.</p>
+                        <p><strong>Vos droits :</strong> Conformément au Règlement Général sur la Protection des Données (UE 2016/679), vous disposez d'un droit d'accès, de rectification et de suppression de vos données sur simple demande à <strong>contact@pronopulse.ai</strong>.</p>
+                    `
+                },
+                responsable: {
+                    title: "Charte Jeu Responsable & Prévention",
+                    html: `
+                        <p class="text-amber-300 font-bold">Le jeu doit rester un divertissement, jamais une source de revenus.</p>
+                        <p><strong>Interdiction aux mineurs :</strong> L'accès aux sites de paris sportifs est strictement interdit aux personnes de moins de 18 ans.</p>
+                        <p><strong>Aide et écoute :</strong> Si vous ou l'un de vos proches rencontrez des difficultés liées aux jeux d'argent, contactez gratuitement et anonymement <strong>Joueurs Info Service</strong> au <strong>09 74 75 13 13</strong> (appel non surtaxé, 7j/7 de 8h à 2h) ou sur <a href="https://www.joueurs-info-service.fr" target="_blank" rel="noopener noreferrer" class="underline text-amber-400">www.joueurs-info-service.fr</a>.</p>
+                    `
+                }
+            };
+
+            const selected = contentMap[section] || contentMap.mentions;
+            title.textContent = selected.title;
+            body.innerHTML = selected.html;
             modal.classList.remove('hidden');
         }
 
@@ -945,6 +1027,14 @@
         }
 
         function adminToggleUserVip(email) {
+            const db = getUsersDatabase();
+            if (!db[email]) return;
+            db[email].isVip = !db[email].isVip;
+            db[email].plan = db[email].isVip ? 'VIP Offert Admin' : 'Gratuit';
+            try { localStorage.setItem('pronopulse_users_db', JSON.stringify(db)); } catch (e) {}
+            renderAdminMembers();
+        }
+
         function updateLeagueFilterOptions() {
             const select = document.getElementById('league-filter-select');
             if (!select) return;
