@@ -3,145 +3,113 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>PronoPulse AI — Analyse Prédictive & Moteur Autonome</title>
+    <title>PronoPulse AI — Prédictions Sportives Hybrides & Gestion Bankroll</title>
     <script src="https://cdn.tailwindcss.com"></script>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
     <script src="https://unpkg.com/lucide@latest"></script>
-    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-    <script>
-        tailwind.config = {
-            darkMode: 'class',
-            theme: {
-                extend: {
-                    fontFamily: { sans: ['Inter', 'sans-serif'] },
-                    colors: { slate: { 850: '#151e32', 900: '#0f172a', 950: '#090d16' } }
-                }
-            }
-        }
-    </script>
     <style>
-        input[type=range] { -webkit-appearance: none; background: transparent; }
-        input[type=range]::-webkit-slider-thumb {
-            -webkit-appearance: none; height: 18px; width: 18px; border-radius: 50%;
-            background: #10b981; border: 2px solid #090d16; cursor: pointer; margin-top: -6px;
-            box-shadow: 0 0 10px rgba(16, 185, 129, 0.6); transition: transform 0.15s ease;
-        }
-        input[type=range]::-webkit-slider-thumb:hover { transform: scale(1.15); background: #34d399; }
-        input[type=range]::-webkit-slider-runnable-track { width: 100%; height: 6px; cursor: pointer; background: #1e293b; border-radius: 999px; }
-        .glass-panel { background: rgba(15, 23, 42, 0.75); backdrop-filter: blur(12px); border: 1px solid rgba(51, 65, 85, 0.5); }
-        .neon-border { box-shadow: 0 0 20px rgba(16, 185, 129, 0.12); }
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap');
+        body { font-family: 'Inter', sans-serif; background-color: #020617; color: #f8fafc; }
+        .glass-panel { background: rgba(15, 23, 42, 0.78); backdrop-filter: blur(12px); border: 1px solid rgba(51, 65, 85, 0.7); }
     </style>
 </head>
-<body class="bg-slate-950 text-slate-100 min-h-screen flex flex-col antialiased selection:bg-emerald-500/30 selection:text-emerald-300">
+<body class="min-h-screen flex flex-col justify-between selection:bg-emerald-500/30 selection:text-emerald-200">
 
-    <!-- Barre de navigation supérieure -->
-    <header class="sticky top-0 z-40 glass-panel border-b border-slate-800/80 px-4 sm:px-6 py-3.5">
-        <div class="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-4">
-            <div class="flex items-center gap-3">
-                <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-emerald-400 to-cyan-500 flex items-center justify-center text-slate-950 font-extrabold text-xl shadow-lg shadow-emerald-500/20">
-                    <i data-lucide="brain-circuit" class="w-6 h-6"></i>
+    <!-- BANDEAU LÉGAL ANJ PERMANENT (OBLIGATOIRE EN FRANCE) -->
+    <div class="bg-slate-950 border-b border-slate-800 px-4 py-2 text-[11px] text-slate-300">
+        <div class="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-2 text-center sm:text-left">
+            <div class="flex items-center gap-2">
+                <span class="inline-flex items-center justify-center w-6 h-6 rounded-full bg-rose-600 text-white font-black text-[10px] shrink-0">-18</span>
+                <span><strong>INTERDIT AUX MINEURS.</strong> Les jeux d'argent et de hasard peuvent être dangereux : pertes d'argent, conflits familiaux, addiction.</span>
+            </div>
+            <div class="text-slate-400 shrink-0">
+                Conseils : <a href="https://www.joueurs-info-service.fr" target="_blank" rel="noopener noreferrer" class="underline text-cyan-400 hover:text-cyan-300">joueurs-info-service.fr</a> • <strong>09 74 75 13 13</strong> (appel non surtaxé)
+            </div>
+        </div>
+    </div>
+
+    <!-- BARRE DE NAVIGATION -->
+    <header class="sticky top-0 z-40 glass-panel border-b border-slate-800/90 px-4 py-3">
+        <div class="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-3">
+            <div class="flex items-center gap-3 cursor-pointer" onclick="switchMainTab('home')">
+                <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-emerald-500 to-cyan-500 flex items-center justify-center text-slate-950 font-black text-lg shadow-lg shadow-emerald-500/20">
+                    PP
                 </div>
                 <div>
                     <div class="flex items-center gap-2">
-                        <span class="font-extrabold text-lg tracking-tight bg-gradient-to-r from-white via-slate-200 to-cyan-300 bg-clip-text text-transparent">PronoPulse AI</span>
-                        <span class="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">Autonomous v3.0</span>
+                        <span class="font-black text-white tracking-tight text-lg">PronoPulse <span class="text-emerald-400">AI</span></span>
+                        <span class="px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 text-[10px] font-bold">LIVE SYNC</span>
                     </div>
-                    <p class="text-xs text-slate-400 hidden sm:block">Veille Web Continue, Analyse Prédictive & NLP Vestiaire</p>
+                    <p class="text-[11px] text-slate-400">Algorithme Prédictif & Détection Value Bet</p>
                 </div>
             </div>
 
-            <div class="flex items-center gap-3 sm:gap-5">
-                <div class="hidden xl:flex items-center gap-4 text-xs bg-slate-900/90 px-3.5 py-1.5 rounded-xl border border-slate-800">
-                    <div class="flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-emerald-400"></span><span class="text-slate-400">Bons :</span><span class="font-extrabold text-emerald-400 text-sm">86</span></div>
-                    <div class="h-4 w-px bg-slate-800"></div>
-                    <div class="flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-rose-500"></span><span class="text-slate-400">Mauvais :</span><span class="font-extrabold text-rose-400 text-sm">40</span></div>
-                    <div class="h-4 w-px bg-slate-800"></div>
-                    <div class="flex items-center gap-1.5"><span class="text-slate-400">ROI :</span><span class="font-bold text-cyan-400 text-sm">+18.4%</span></div>
+            <!-- Onglets principaux -->
+            <nav class="flex flex-wrap items-center gap-1.5 text-xs font-bold">
+                <button id="tab-home" onclick="switchMainTab('home')" class="px-3 py-2 rounded-xl bg-emerald-500/20 text-emerald-400 border border-emerald-500/40 cursor-pointer">
+                    Accueil & Méthode IA
+                </button>
+                <button id="tab-matches" onclick="switchMainTab('matches')" class="px-3 py-2 rounded-xl text-slate-300 hover:bg-slate-800/80 cursor-pointer">
+                    Matchs du Jour
+                </button>
+                <button id="tab-live" onclick="switchMainTab('live')" class="px-3 py-2 rounded-xl text-slate-300 hover:bg-slate-800/80 flex items-center gap-1.5 cursor-pointer">
+                    <span class="w-2 h-2 rounded-full bg-rose-500 animate-ping"></span>
+                    Matchs en Live
+                </button>
+                <button id="tab-safe" onclick="switchMainTab('safe')" class="px-3 py-2 rounded-xl text-slate-300 hover:bg-slate-800/80 cursor-pointer">
+                    Pronos Sûrs & Combiné
+                </button>
+                <button id="tab-tournament" onclick="switchMainTab('tournament')" class="px-3 py-2 rounded-xl text-slate-300 hover:bg-slate-800/80 cursor-pointer">
+                    Tournoi
+                </button>
+                <button id="tab-vip" onclick="switchMainTab('vip')" class="px-3 py-2 rounded-xl bg-amber-500/15 text-amber-300 border border-amber-500/30 hover:bg-amber-500/25 cursor-pointer">
+                    Pass VIP
+                </button>
+                <button id="tab-admin" onclick="switchMainTab('admin')" class="hidden px-3 py-2 rounded-xl bg-rose-500/20 text-rose-300 border border-rose-500/40 cursor-pointer">
+                    Admin
+                </button>
+            </nav>
+
+            <!-- Zone Compte Utilisateur -->
+            <div class="flex items-center gap-2">
+                <div id="user-badge-area" class="hidden items-center gap-2 bg-slate-900 border border-slate-700 px-3 py-1.5 rounded-xl text-xs">
+                    <span id="user-display-name" class="font-bold text-white">Membre</span>
+                    <span id="user-role-badge" class="px-2 py-0.5 rounded-md bg-slate-800 text-slate-300 text-[10px] font-bold">Gratuit</span>
+                    <button onclick="logoutUser()" class="text-slate-400 hover:text-rose-400 ml-1 cursor-pointer" title="Déconnexion">✕</button>
                 </div>
-
-                <button onclick="toggleHistoryModal()" class="flex items-center gap-2 px-3 py-2 rounded-xl bg-slate-800/90 hover:bg-slate-800 border border-slate-700/80 text-xs font-medium text-slate-200 transition shadow-sm cursor-pointer">
-                    <i data-lucide="bar-chart-3" class="w-4 h-4 text-emerald-400"></i>
-                    <span class="hidden sm:inline">Bilan IA (86/40)</span>
+                <button id="btn-open-auth" onclick="openAuthModal()" class="px-3.5 py-2 rounded-xl bg-gradient-to-r from-emerald-500 to-cyan-500 text-slate-950 font-extrabold text-xs shadow-md hover:opacity-95 cursor-pointer">
+                    Inscription / Connexion
                 </button>
-
-                <button id="header-vip-btn" onclick="openAuthOrPricing()" class="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-slate-950 font-extrabold text-xs shadow-lg shadow-amber-500/20 transition cursor-pointer">
-                    <i data-lucide="crown" class="w-4 h-4"></i>
-                    <span id="header-vip-label">Pass VIP • 4,99€</span>
-                </button>
-
-                <button id="header-login-btn" onclick="openAuthModal('register')" class="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/40 text-emerald-300 font-bold text-xs transition cursor-pointer">
-                    <i data-lucide="user-plus" class="w-4 h-4"></i>
-                    <span>Inscription / Connexion</span>
-                </button>
-
-                <div id="user-account-pill" class="hidden flex items-center gap-2 bg-slate-900 border border-slate-700/80 px-3 py-1.5 rounded-xl text-xs">
-                    <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
-                    <span id="header-username" class="font-bold text-slate-200 max-w-[100px] truncate">Membre</span>
-                    <button onclick="logoutUser()" title="Se déconnecter" class="text-slate-400 hover:text-rose-400 transition ml-1 cursor-pointer">
-                        <i data-lucide="log-out" class="w-3.5 h-3.5"></i>
-                    </button>
-                </div>
             </div>
         </div>
     </header>
 
-    <!-- Barre d'onglets -->
-    <div class="bg-slate-900/60 border-b border-slate-800/80 px-4 sm:px-6">
-        <div class="max-w-7xl mx-auto flex items-center gap-2 overflow-x-auto py-2.5">
-            <button onclick="switchMainTab('home')" id="tab-btn-home" class="main-tab-btn px-4 py-2 rounded-xl text-xs sm:text-sm font-bold flex items-center gap-2 bg-emerald-500/15 text-emerald-400 border border-emerald-500/40 shrink-0 transition cursor-pointer">
-                <i data-lucide="home" class="w-4 h-4"></i> Accueil & Méthode IA
-            </button>
-            <button onclick="switchMainTab('analyzer')" id="tab-btn-analyzer" class="main-tab-btn px-4 py-2 rounded-xl text-xs sm:text-sm font-bold flex items-center gap-2 bg-slate-900 text-slate-300 border border-slate-800 hover:border-slate-700 shrink-0 transition cursor-pointer">
-                <i data-lucide="cpu" class="w-4 h-4"></i> Analyse IA & Matchs du Jour
-            </button>
-            <button onclick="switchMainTab('live')" id="tab-btn-live" class="main-tab-btn px-4 py-2 rounded-xl text-xs sm:text-sm font-bold flex items-center gap-2 bg-slate-900 text-slate-300 border border-slate-800 hover:border-slate-700 shrink-0 transition cursor-pointer">
-                <span class="w-2 h-2 rounded-full bg-rose-500 animate-ping"></span> Matchs en Live (Score & IA)
-            </button>
-            <button onclick="switchMainTab('safe-combo')" id="tab-btn-safe-combo" class="main-tab-btn px-4 py-2 rounded-xl text-xs sm:text-sm font-bold flex items-center gap-2 bg-slate-900 text-slate-300 border border-slate-800 hover:border-slate-700 shrink-0 transition cursor-pointer">
-                <i data-lucide="sparkles" class="w-4 h-4 text-amber-400"></i> Pronos Sûrs & Combiné 10-20
-                <span class="text-[10px] px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30">VIP</span>
-            </button>
-            <button onclick="switchMainTab('tournament')" id="tab-btn-tournament" class="main-tab-btn px-4 py-2 rounded-xl text-xs sm:text-sm font-bold flex items-center gap-2 bg-slate-900 text-slate-300 border border-slate-800 hover:border-slate-700 shrink-0 transition cursor-pointer">
-                <i data-lucide="trophy" class="w-4 h-4 text-cyan-400"></i> Tournoi & Classement Joueurs
-            </button>
-            <button onclick="switchMainTab('admin')" id="tab-btn-admin" class="hidden main-tab-btn px-4 py-2 rounded-xl text-xs sm:text-sm font-bold flex items-center gap-2 bg-rose-500/15 text-rose-400 border border-rose-500/40 shrink-0 transition cursor-pointer">
-                <i data-lucide="shield-alert" class="w-4 h-4"></i> Administration (Membres & VIP)
-            </button>
-        </div>
-    </div>
+    <!-- CONTENU PRINCIPAL -->
+    <main class="max-w-7xl w-full mx-auto px-4 py-6 flex-1">
 
-    <!-- Contenu Principal -->
-    <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-6 flex flex-col gap-6">
-
-        <!-- VUE 0 : PAGE D'ACCUEIL COMMERCIALE & MÉTHODOLOGIE IA -->
+        <!-- ================================================================ -->
+        <!-- 1. VUE ACCUEIL COMMERCIALE & MÉTHODOLOGIE (LIBRE D'ACCÈS)        -->
+        <!-- ================================================================ -->
         <div id="view-home" class="flex flex-col gap-8">
-            <!-- Hero Principal -->
-            <section class="glass-panel neon-border rounded-3xl p-6 sm:p-10 border-emerald-500/30 relative overflow-hidden">
+            <!-- Hero Commercial -->
+            <section class="glass-panel rounded-3xl p-6 sm:p-10 border-emerald-500/30 relative overflow-hidden">
                 <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
                     <div class="lg:col-span-7 flex flex-col gap-4">
-                        <div class="flex flex-wrap items-center gap-2">
-                            <span class="px-3 py-1 rounded-full text-[11px] font-extrabold uppercase tracking-wider bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
-                                Algorithme Prédictif Hybride • 20 Championnats
-                            </span>
-                            <span class="px-3 py-1 rounded-full text-[11px] font-bold bg-slate-900 text-cyan-300 border border-slate-700">
-                                Mise à jour autonome toutes les 30 min
-                            </span>
+                        <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 text-xs font-bold w-fit">
+                            Intelligence Artificielle Prédictive • Mise à jour toutes les 30 min
                         </div>
-                        <h1 class="text-3xl sm:text-4xl lg:text-5xl font-extrabold text-white leading-tight">
-                            L'Intelligence Artificielle au service de vos <span class="bg-gradient-to-r from-emerald-400 to-cyan-400 bg-clip-text text-transparent">analyses sportives</span>
+                        <h1 class="text-3xl sm:text-5xl font-black text-white leading-tight">
+                            Prenez une longueur d'avance grâce à l'analyse <span class="text-transparent bg-clip-text bg-gradient-to-r from-emerald-400 to-cyan-400">mathématique & IA</span>.
                         </h1>
                         <p class="text-sm sm:text-base text-slate-300 leading-relaxed">
-                            Fini les paris au hasard ou à l'instinct. <strong>PronoPulse AI</strong> croise en continu les données statistiques avancées (xG, forme, calendrier) avec l'analyse sémantique des conférences de presse et des listes officielles de blessés pour isoler les véritables <em>Value Bets</em>.
+                            PronoPulse AI scanne en continu plus de <strong>20 championnats européens et internationaux</strong> (Ligue 1, Ligue 2, Premier League, Championship, Serie A, Serie B, Liga, Bundesliga, Portugal, Turquie...) pour détecter les écarts entre les probabilités réelles et les cotes des bookmakers.
                         </p>
                         <div class="flex flex-wrap items-center gap-3 pt-2">
-                            <button onclick="openAuthModal('register')" class="px-6 py-3.5 rounded-xl bg-gradient-to-r from-emerald-500 to-cyan-500 hover:from-emerald-400 hover:to-cyan-400 text-slate-950 font-extrabold text-xs sm:text-sm shadow-lg shadow-emerald-500/20 transition cursor-pointer flex items-center gap-2">
-                                <i data-lucide="zap" class="w-4 h-4"></i>
-                                <span>Créer mon compte & Tester 1 Prono Gratuit</span>
+                            <button onclick="openAuthModal('register')" class="px-6 py-3.5 rounded-2xl bg-gradient-to-r from-emerald-500 to-cyan-500 text-slate-950 font-black text-sm shadow-lg shadow-emerald-500/20 hover:opacity-95 cursor-pointer">
+                                Créer mon compte & Tester 1 Prono Gratuit
                             </button>
-                            <button onclick="openAuthOrPricing()" class="px-6 py-3.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-amber-500/40 text-amber-300 font-bold text-xs sm:text-sm transition cursor-pointer flex items-center gap-2">
-                                <i data-lucide="crown" class="w-4 h-4"></i>
-                                <span>Pass VIP Illimité • 4,99 €/mois</span>
+                            <button onclick="switchMainTab('matches')" class="px-5 py-3.5 rounded-2xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-white font-bold text-sm cursor-pointer">
+                                Voir les affiches du jour
                             </button>
                         </div>
                     </div>
@@ -185,968 +153,619 @@
                         <div class="w-10 h-10 rounded-xl bg-cyan-500/15 border border-cyan-500/30 text-cyan-400 font-black flex items-center justify-center">01</div>
                         <h3 class="text-base font-extrabold text-white">Collecte Officielle & xG</h3>
                         <p class="text-xs text-slate-400 leading-relaxed">
-                            Agrégation en temps réel des <strong>flux statistiques officiels</strong> de 20 ligues : calendriers, buts attendus (<em>Expected Goals</em>), forme domicile/extérieur et temps de récupération entre deux matchs.
+                            Agrégation en temps réel des <strong>flux statistiques officiels</strong> de 20 ligues : calendriers, buts attendus (<em>Expected Goals</em>), forme domicile/extérieur et temps de récupération.
                         </p>
                     </div>
                     <div class="glass-panel rounded-2xl p-5 border-slate-800 flex flex-col gap-3">
                         <div class="w-10 h-10 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 font-black flex items-center justify-center">02</div>
                         <h3 class="text-base font-extrabold text-white">Analyse NLP & Infirmerie</h3>
                         <p class="text-xs text-slate-400 leading-relaxed">
-                            Notre <strong>algorithme propriétaire d'analyse sémantique</strong> évalue l'impact tactique réel des joueurs blessés ou suspendus (poids de 35 % dans le modèle) ainsi que la dynamique du vestiaire avant le coup d'envoi.
-                        </p>
-                    </div>
-                    <div class="glass-panel rounded-2xl p-5 border-slate-800 flex flex-col gap-3">
-                        <div class="w-10 h-10 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 font-black flex items-center justify-center">02</div>
-                        <h3 class="text-base font-extrabold text-white">Analyse NLP & Infirmerie</h3>
-                        <p class="text-xs text-slate-400 leading-relaxed">
-                            Notre moteur <strong>Gemini IA</strong> évalue l'impact tactique réel des joueurs blessés ou suspendus (poids de 35 % dans l'algorithme) ainsi que le climat psychologique du vestiaire avant le coup d'envoi.
+                            Notre <strong>algorithme propriétaire d'analyse sémantique</strong> évalue l'impact tactique réel des joueurs blessés ou suspendus (poids de 35 % dans le modèle) ainsi que le contexte avant-match.
                         </p>
                     </div>
                     <div class="glass-panel rounded-2xl p-5 border-slate-800 flex flex-col gap-3">
                         <div class="w-10 h-10 rounded-xl bg-amber-500/15 border border-amber-500/30 text-amber-400 font-black flex items-center justify-center">03</div>
                         <h3 class="text-base font-extrabold text-white">Détection de Value Bet</h3>
                         <p class="text-xs text-slate-400 leading-relaxed">
-                            L'IA calcule la probabilité réelle de chaque issue (1, N, 2) et la compare aux cotes des bookmakers. Dès qu'un écart mathématique positif apparaît (<em>Cote bookmaker &gt; Cote juste IA</em>), un signal est émis.
+                            L'IA calcule la probabilité réelle de chaque issue (1, N, 2) et la compare aux cotes du marché. Dès qu'un écart mathématique positif apparaît (<em>Cote marché &gt; Cote juste IA</em>), un signal est émis.
                         </p>
                     </div>
                     <div class="glass-panel rounded-2xl p-5 border-slate-800 flex flex-col gap-3">
                         <div class="w-10 h-10 rounded-xl bg-purple-500/15 border border-purple-500/30 text-purple-400 font-black flex items-center justify-center">04</div>
                         <h3 class="text-base font-extrabold text-white">Gestion de Capital (Kelly)</h3>
                         <p class="text-xs text-slate-400 leading-relaxed">
-                            Chaque prédiction est accompagnée d'un indice de confiance et d'un calculateur de mise fractionnée (<strong>critère de Kelly sécurisé à 3,5 %</strong>) pour protéger votre bankroll sur le long terme.
+                            Chaque prédiction est accompagnée d'un indice de confiance et d'un calculateur de mise fractionnée (<strong>critère de Kelly sécurisé à 3,5 %</strong>) pour protéger votre capital.
                         </p>
                     </div>
                 </div>
             </section>
 
-            <!-- Section 3 : Bilan par Championnat & Comparatif Offres -->
-            <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
-                <section class="lg:col-span-6 glass-panel rounded-2xl p-6 border-slate-800 flex flex-col justify-between gap-4">
+            <!-- Section 3 : Offres Commerciales -->
+            <section class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                <div class="glass-panel rounded-2xl p-6 border-slate-800 flex flex-col justify-between gap-4">
                     <div>
-                        <span class="text-xs font-extrabold uppercase text-emerald-400">Transparence Totale</span>
-                        <h3 class="text-xl font-extrabold text-white mt-1">Performances par Compétition</h3>
-                        <p class="text-xs text-slate-400 mt-1">Historique consolidé sur les 126 dernières analyses validées par notre moteur.</p>
+                        <span class="px-2.5 py-1 rounded-full bg-slate-800 text-slate-300 text-[11px] font-bold">DÉCOUVERTE</span>
+                        <h3 class="text-xl font-extrabold text-white mt-3">Compte Membre Gratuit</h3>
+                        <p class="text-3xl font-black text-white mt-2">0 € <span class="text-xs font-normal text-slate-400">/ pour toujours</span></p>
+                        <ul class="mt-4 space-y-2 text-xs text-slate-300">
+                            <li>✓ Consultation libre de la liste complète des matchs et horaires</li>
+                            <li>✓ <strong>1 analyse IA complète débloquée gratuitement chaque jour</strong></li>
+                            <li>✓ Filtres personnalisés par championnats et matchs favoris</li>
+                            <li>✓ Participation gratuite au tournoi mensuel</li>
+                        </ul>
                     </div>
-                    <div class="space-y-3 text-xs">
-                        <div>
-                            <div class="flex justify-between font-bold mb-1"><span class="text-slate-200">UEFA Champions League & Europa</span><span class="text-emerald-400">72.4% de réussite (21/29)</span></div>
-                            <div class="w-full h-2 bg-slate-900 rounded-full overflow-hidden"><div class="bg-emerald-500 h-full" style="width: 72.4%"></div></div>
-                        </div>
-                        <div>
-                            <div class="flex justify-between font-bold mb-1"><span class="text-slate-200">Ligue 1 & Ligue 2 (France)</span><span class="text-emerald-400">69.0% de réussite (29/42)</span></div>
-                            <div class="w-full h-2 bg-slate-900 rounded-full overflow-hidden"><div class="bg-emerald-500 h-full" style="width: 69%"></div></div>
-                        </div>
-                        <div>
-                            <div class="flex justify-between font-bold mb-1"><span class="text-slate-200">Premier League & Championship</span><span class="text-cyan-400">66.7% de réussite (20/30)</span></div>
-                            <div class="w-full h-2 bg-slate-900 rounded-full overflow-hidden"><div class="bg-cyan-500 h-full" style="width: 66.7%"></div></div>
-                        </div>
-                        <div>
-                            <div class="flex justify-between font-bold mb-1"><span class="text-slate-200">Serie A, Serie B, Liga & Süper Lig</span><span class="text-cyan-400">64.0% de réussite (16/25)</span></div>
-                            <div class="w-full h-2 bg-slate-900 rounded-full overflow-hidden"><div class="bg-cyan-500 h-full" style="width: 64%"></div></div>
-                        </div>
-                    </div>
-                    <button onclick="toggleHistoryModal()" class="w-full py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-xs font-bold text-slate-200 transition cursor-pointer">
-                        Consulter la courbe de progression ROI
+                    <button onclick="openAuthModal('register')" class="w-full py-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-bold text-xs cursor-pointer">
+                        Créer mon compte gratuit
                     </button>
-                </section>
+                </div>
 
-                <section class="lg:col-span-6 glass-panel rounded-2xl p-6 border-amber-500/30 flex flex-col justify-between gap-4">
+                <div class="glass-panel rounded-2xl p-6 border-amber-500/40 bg-gradient-to-br from-slate-900 to-amber-950/20 flex flex-col justify-between gap-4">
                     <div>
-                        <span class="text-xs font-extrabold uppercase text-amber-400">Accès Flexible & Sans Engagement</span>
-                        <h3 class="text-xl font-extrabold text-white mt-1">Choisissez votre formule</h3>
-                        <p class="text-xs text-slate-400 mt-1">Testez gratuitement la précision de l'algorithme avant de passer en illimité.</p>
+                        <span class="px-2.5 py-1 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/40 text-[11px] font-bold">ACCÈS ILLIMITÉ</span>
+                        <h3 class="text-xl font-extrabold text-white mt-3">Pass VIP PronoPulse AI</h3>
+                        <p class="text-3xl font-black text-amber-400 mt-2">4,99 € <span class="text-xs font-normal text-slate-400">/ mois • Sans engagement</span></p>
+                        <ul class="mt-4 space-y-2 text-xs text-slate-200">
+                            <li>✓ <strong>Déblocage illimité de tous les matchs</strong> (jusqu'à 80 affiches/jour)</li>
+                            <li>✓ Accès complet aux Pronos Sûrs (&gt;70%) & Combiné IA du jour</li>
+                            <li>✓ Suivi des matchs en Live et recalcul dynamique des probabilités</li>
+                            <li>✓ Calculateur de mise Kelly et signaux Value Bet en temps réel</li>
+                        </ul>
                     </div>
-                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                        <div class="bg-slate-950/90 border border-slate-800 rounded-2xl p-4 flex flex-col justify-between gap-3">
-                            <div>
-                                <span class="text-xs font-bold text-slate-400">Découverte</span>
-                                <div class="text-2xl font-black text-white mt-1">0,00 € <span class="text-xs font-normal text-slate-400">/ jour</span></div>
-                                <ul class="mt-3 space-y-1.5 text-[11px] text-slate-300">
-                                    <li>✓ <strong>1 analyse IA complète</strong> au choix / jour</li>
-                                    <li>✓ Filtre par championnats & favoris</li>
-                                    <li>✓ Calculateur de mise Kelly</li>
-                                </ul>
-                            </div>
-                            <button onclick="openAuthModal('register')" class="w-full py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-bold text-xs transition cursor-pointer">
-                                Choisir mon match gratuit
-                            </button>
-                        </div>
-                        <div class="bg-slate-950/90 border-2 border-amber-500/60 rounded-2xl p-4 flex flex-col justify-between gap-3">
-                            <div>
-                                <span class="text-xs font-bold text-amber-400">Pass VIP Illimité</span>
-                                <div class="text-2xl font-black text-white mt-1">4,99 € <span class="text-xs font-normal text-slate-400">/ mois</span></div>
-                                <ul class="mt-3 space-y-1.5 text-[11px] text-slate-300">
-                                    <li>✓ <strong>Tous les matchs du jour</strong> débloqués</li>
-                                    <li>✓ Pronos Sûrs (&gt;82%) & Combiné 10-20</li>
-                                    <li>✓ Résiliation en 1 clic sans engagement</li>
-                                </ul>
-                            </div>
-                            <button onclick="openAuthOrPricing()" class="w-full py-2 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 text-slate-950 font-extrabold text-xs transition cursor-pointer">
-                                Activer le Pass VIP
-                            </button>
-                        </div>
-                    </div>
-                </section>
-            </div>
+                    <button onclick="openAuthModal('register')" class="w-full py-3 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 text-slate-950 font-black text-xs shadow-lg cursor-pointer">
+                        Activer mon Pass VIP (4,99 €/mois)
+                    </button>
+                </div>
+            </section>
         </div>
 
-        <!-- VUE 1 : ANALYSEUR IA -->
-        <div id="view-analyzer" class="hidden flex flex-col gap-6">
-            <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
-                <!-- Colonne Gauche : Liste des matchs du jour -->
-                <aside class="lg:col-span-4 glass-panel rounded-2xl p-4 sm:p-5 flex flex-col gap-3">
-                    <div class="flex items-center justify-between gap-2">
-                        <h2 class="text-sm font-extrabold text-white flex items-center gap-2">
-                            <i data-lucide="calendar" class="w-4 h-4 text-cyan-400"></i> Affiches Détectées
-                        </h2>
-                        <button type="button" onclick="toggleLeaguePrefsDrawer()" title="Mes championnats favoris" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-amber-400 text-xs font-bold flex items-center gap-1 cursor-pointer">
-                            <span>⭐</span><span id="fav-leagues-count"></span>
+        <!-- ================================================================ -->
+        <!-- 2. VUE MATCHS DU JOUR & ANALYSE IA                               -->
+        <!-- ================================================================ -->
+        <div id="view-matches" class="hidden grid grid-cols-1 lg:grid-cols-12 gap-6">
+            <!-- Colonne Gauche : Liste des affiches + Filtres -->
+            <div class="lg:col-span-5 glass-panel rounded-2xl p-5 border-slate-800 flex flex-col gap-4">
+                <div class="flex items-center justify-between gap-2">
+                    <div>
+                        <h2 class="text-base font-extrabold text-white">Affiches Détectées</h2>
+                        <p id="matches-count-subtitle" class="text-[11px] text-slate-400">Triées par heure de coup d'envoi</p>
+                    </div>
+                    <div class="flex items-center gap-1.5">
+                        <button onclick="toggleFavoriteLeaguesPanel()" class="px-2.5 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-amber-400 text-xs font-bold cursor-pointer" title="Configurer mes championnats favoris">
+                            ⭐ Ligues
+                        </button>
+                        <button onclick="fetchRealMatchesFromSupabase()" class="px-2.5 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-cyan-400 text-xs font-bold cursor-pointer" title="Rafraîchir">
+                            ↻
                         </button>
                     </div>
-                    <select id="league-filter-select" onchange="onLeagueFilterChange(this.value)" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-slate-200 cursor-pointer">
-                        <option value="ALL">🌍 Tous les championnats</option>
-                    </select>
-                    <div id="league-prefs-drawer" class="hidden bg-slate-950/90 border border-slate-800 rounded-xl p-3 flex flex-col gap-2">
-                        <div class="flex justify-between items-center text-[11px]">
-                            <span class="font-bold text-amber-300">Cocher mes championnats favoris :</span>
-                            <button type="button" onclick="clearFavoriteLeagues()" class="text-slate-400 hover:text-white underline cursor-pointer">Tout effacer</button>
-                        </div>
-                        <div id="league-prefs-checkboxes" class="grid grid-cols-1 gap-1.5 max-h-40 overflow-y-auto"></div>
+                </div>
+
+                <!-- Sélecteur de filtre -->
+                <select id="league-filter-select" onchange="applyLeagueFilter()" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-emerald-500">
+                    <option value="ALL">🌍 Tous les championnats</option>
+                    <option value="FAV_MATCHES">❤️ Mes matchs favoris</option>
+                    <option value="FAV_LEAGUES">⭐ Mes championnats favoris</option>
+                </select>
+
+                <!-- Panneau de configuration des championnats favoris -->
+                <div id="favorite-leagues-panel" class="hidden bg-slate-950 border border-amber-500/30 rounded-xl p-3 flex flex-col gap-2">
+                    <div class="flex items-center justify-between text-[11px]">
+                        <span class="font-bold text-amber-300">Cochez vos championnats favoris :</span>
+                        <button onclick="clearFavoriteLeagues()" class="text-slate-400 hover:text-white underline cursor-pointer">Tout effacer</button>
                     </div>
-                    <div id="match-list-container" class="flex flex-col gap-2 max-h-[540px] overflow-y-auto pr-1"></div>
-                </aside>
+                    <div id="favorite-leagues-checkboxes" class="grid grid-cols-1 gap-1.5 max-h-36 overflow-y-auto text-xs"></div>
+                </div>
 
-                <!-- Colonne Droite : Détail & Analyse IA du match sélectionné -->
-                <div class="lg:col-span-8 flex flex-col gap-6 relative">
-                    <div id="match-quota-lock-overlay" class="hidden absolute inset-0 z-20 bg-slate-950/90 backdrop-blur-md rounded-2xl border border-amber-500/30 flex flex-col items-center justify-center p-6 text-center">
-                        <h3 id="lock-overlay-title" class="text-xl font-extrabold text-white">Analyse IA Verrouillée</h3>
-                        <p id="lock-overlay-desc" class="text-xs sm:text-sm text-slate-300 max-w-md mt-2 mb-6"></p>
-                        <div class="flex flex-col sm:flex-row items-center gap-3">
-                            <button id="btn-claim-free-match" onclick="claimFreeMatchOfTheDay()" class="px-5 py-3 rounded-xl bg-gradient-to-r from-cyan-500 to-emerald-500 text-slate-950 font-extrabold text-xs sm:text-sm cursor-pointer">
-                                Débloquer ce match (Gratuit 1/jour)
-                            </button>
-                            <button onclick="togglePricingModal()" class="px-5 py-3 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 text-slate-950 font-extrabold text-xs sm:text-sm cursor-pointer">
-                                Pass VIP Illimité • 4,99€
-                            </button>
+                <!-- Liste des matchs déroulante -->
+                <div id="matches-list-container" class="flex flex-col gap-2.5 max-h-[540px] overflow-y-auto pr-1"></div>
+            </div>
+
+            <!-- Colonne Droite : Détail Analyse IA & Calculateur Kelly -->
+            <div class="lg:col-span-7 flex flex-col gap-5">
+                <div id="match-detail-card" class="glass-panel rounded-2xl p-6 border-slate-800 flex flex-col gap-5">
+                    <!-- En-tête du match sélectionné -->
+                    <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-4">
+                        <div>
+                            <span id="detail-league" class="text-xs font-bold text-cyan-400">Compétition</span>
+                            <h2 id="detail-title" class="text-xl sm:text-2xl font-black text-white mt-0.5">Sélectionnez un match</h2>
+                            <p id="detail-time" class="text-xs text-slate-400 mt-0.5">Horaire officiel</p>
+                        </div>
+                        <div class="text-right">
+                            <span class="text-[11px] text-slate-400 block">Cotes Marché (1 / N / 2)</span>
+                            <div id="detail-odds" class="flex items-center gap-1.5 mt-1 font-mono text-xs font-bold"></div>
                         </div>
                     </div>
 
-                    <section class="glass-panel rounded-2xl p-5 sm:p-6">
-                        <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
-                            <span id="match-league" class="text-xs font-semibold px-3 py-1 rounded-full bg-slate-800 text-cyan-400 border border-slate-700"></span>
-                            <span id="match-time" class="text-xs text-slate-400 flex items-center gap-1.5"></span>
-                        </div>
-                        <div class="grid grid-cols-3 items-center text-center my-4">
-                            <div class="flex flex-col items-center gap-2">
-                                <div id="home-badge" class="w-14 h-14 rounded-2xl bg-slate-800 border border-slate-700 flex items-center justify-center text-2xl font-black text-white">PSG</div>
-                                <h1 id="home-name" class="font-bold text-base sm:text-lg text-white">Paris SG</h1>
-                                <span id="home-form" class="text-[11px] font-mono text-emerald-400">V V N V V</span>
-                            </div>
-                            <div class="flex flex-col items-center">
-                                <span class="text-xs uppercase text-slate-500 font-bold mb-1">Cotes Bookmakers</span>
-                                <div class="flex items-center gap-2 bg-slate-900 px-3 py-1.5 rounded-xl border border-slate-800 text-sm font-bold">
-                                    <span id="bookie-1">2.10</span><span class="text-slate-600">|</span><span id="bookie-n">3.60</span><span class="text-slate-600">|</span><span id="bookie-2">3.30</span>
-                                </div>
-                            </div>
-                            <div class="flex flex-col items-center gap-2">
-                                <div id="away-badge" class="w-14 h-14 rounded-2xl bg-slate-800 border border-slate-700 flex items-center justify-center text-2xl font-black text-white">RMA</div>
-                                <h1 id="away-name" class="font-bold text-base sm:text-lg text-white">Real Madrid</h1>
-                                <span id="away-form" class="text-[11px] font-mono text-amber-400">V D V V N</span>
-                            </div>
-                        </div>
-                        <div class="mt-6 pt-5 border-t border-slate-800/80">
-                            <div class="flex justify-between items-end mb-2">
-                                <span class="text-xs font-semibold uppercase text-slate-400">Probabilités Calculées par l'IA</span>
-                                <span class="text-xs text-emerald-400 font-medium" id="ai-edge-badge">+6.4% Value</span>
-                            </div>
-                            <div class="w-full h-4 bg-slate-900 rounded-full overflow-hidden flex p-0.5 border border-slate-800">
-                                <div id="prob-bar-1" class="bg-emerald-500 h-full rounded-l-full transition-all duration-500" style="width: 52%"></div>
-                                <div id="prob-bar-n" class="bg-slate-600 h-full mx-0.5 transition-all duration-500" style="width: 24%"></div>
-                                <div id="prob-bar-2" class="bg-cyan-500 h-full rounded-r-full transition-all duration-500" style="width: 24%"></div>
-                            </div>
-                            <div class="grid grid-cols-3 text-xs font-bold mt-2">
-                                <div class="text-left text-emerald-400"><span id="home-short">PSG</span> : <span id="prob-text-1">52%</span></div>
-                                <div class="text-center text-slate-400">Nul : <span id="prob-text-n">24%</span></div>
-                                <div class="text-right text-cyan-400"><span id="away-short">RMA</span> : <span id="prob-text-2">24%</span></div>
-                            </div>
-                        </div>
-                    </section>
-
-                    <section class="glass-panel rounded-2xl p-5 sm:p-6">
-                        <div class="flex items-center justify-between mb-4">
-                            <h2 class="text-base font-bold text-white flex items-center gap-2"><i data-lucide="sliders" class="w-4 h-4 text-emerald-400"></i> Paramètres & Signaux Contextuels IA</h2>
-                            <button onclick="resetFactors()" class="text-xs text-slate-400 hover:text-white underline cursor-pointer">Réinitialiser</button>
-                        </div>
-                        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-                            <div class="bg-slate-900/75 border border-slate-800 rounded-xl p-4">
-                                <div class="flex justify-between mb-1"><span class="text-xs font-bold text-slate-200">1. Absences & Infirmerie (35%)</span><span id="val-injuries" class="text-xs font-bold text-emerald-400">+12%</span></div>
-                                <p id="desc-injuries" class="text-[11px] text-slate-400 mb-3"></p>
-                                <input type="range" id="slider-injuries" min="-30" max="30" value="12" oninput="onSliderChange()" class="w-full">
-                            </div>
-                            <div class="bg-slate-900/75 border border-slate-800 rounded-xl p-4">
-                                <div class="flex justify-between mb-1"><span class="text-xs font-bold text-slate-200">2. Métriques xG & H2H (30%)</span><span id="val-xg" class="text-xs font-bold text-emerald-400">+6%</span></div>
-                                <p id="desc-xg" class="text-[11px] text-slate-400 mb-3"></p>
-                                <input type="range" id="slider-xg" min="-30" max="30" value="6" oninput="onSliderChange()" class="w-full">
-                            </div>
-                            <div class="bg-slate-900/75 border border-slate-800 rounded-xl p-4">
-                                <div class="flex justify-between mb-1"><span class="text-xs font-bold text-slate-200">3. Fatigue & Récupération (20%)</span><span id="val-fatigue" class="text-xs font-bold text-slate-300">0%</span></div>
-                                <p id="desc-fatigue" class="text-[11px] text-slate-400 mb-3"></p>
-                                <input type="range" id="slider-fatigue" min="-30" max="30" value="0" oninput="onSliderChange()" class="w-full">
-                            </div>
-                            <div class="bg-slate-900/75 border border-slate-800 rounded-xl p-4">
-                                <div class="flex justify-between mb-1"><span class="text-xs font-bold text-slate-200">4. Climat Vestiaire NLP (15%)</span><span id="val-locker" class="text-xs font-bold text-emerald-400">+8%</span></div>
-                                <p id="desc-locker" class="text-[11px] text-slate-400 mb-3"></p>
-                                <input type="range" id="slider-locker" min="-30" max="30" value="8" oninput="onSliderChange()" class="w-full">
-                            </div>
-                        </div>
-                    </section>
-
-                    <section class="glass-panel neon-border rounded-2xl p-5 sm:p-6 border-emerald-500/40">
-                        <div class="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-slate-800">
-                            <div>
-                                <span class="text-[11px] font-bold uppercase text-emerald-400">Verdict & Value Bet Détecté</span>
-                                <h3 id="verdict-pick" class="text-lg sm:text-xl font-extrabold text-white">Victoire Paris SG (1)</h3>
-                            </div>
-                            <div class="flex items-center gap-3">
-                                <div class="text-right"><span class="text-[11px] text-slate-400 block">Cote</span><span id="verdict-odd" class="text-lg font-black text-white">2.10</span></div>
-                                <div class="text-right"><span class="text-[11px] text-slate-400 block">Cote IA</span><span id="verdict-fair-odd" class="text-lg font-black text-cyan-400">1.85</span></div>
-                                <div class="bg-emerald-500/15 border border-emerald-500/30 px-3 py-1.5 rounded-xl text-center">
-                                    <span class="text-[10px] text-emerald-300 uppercase font-bold block">Confiance</span>
-                                    <span id="verdict-confidence" class="text-base font-black text-emerald-400">78%</span>
-                                </div>
-                            </div>
-                        </div>
-                        <p id="verdict-reasoning" class="text-sm text-slate-300 leading-relaxed bg-slate-900/60 p-4 rounded-xl border border-slate-800/80 mt-4">
-                            L'algorithme détecte une opportunité mathématique basée sur les absences défensives adverses, la supériorité xG à domicile et le climat serein du vestiaire.
+                    <!-- Zone verrouillée si non connecté ou quota gratuit utilisé -->
+                    <div id="prediction-locked-banner" class="hidden bg-slate-950/95 border border-amber-500/40 rounded-2xl p-6 text-center flex flex-col items-center gap-3">
+                        <span class="px-3 py-1 rounded-full bg-amber-500/20 text-amber-300 text-xs font-extrabold">ANALYSE IA PROTÉGÉE</span>
+                        <h3 id="locked-title" class="text-lg font-extrabold text-white">Débloquez cette prédiction IA</h3>
+                        <p id="locked-desc" class="text-xs text-slate-300 max-w-md">
+                            Inscrivez-vous gratuitement pour consulter <strong>1 analyse IA complète par jour</strong>, ou passez au Pass VIP (4,99 €/mois) pour un accès illimité.
                         </p>
-                    </section>
+                        <div class="flex flex-wrap justify-center gap-3 mt-1">
+                            <button onclick="openAuthModal('register')" class="px-5 py-2.5 rounded-xl bg-emerald-500 text-slate-950 font-extrabold text-xs cursor-pointer">
+                                S'inscrire / Se connecter
+                            </button>
+                            <button onclick="switchMainTab('vip')" class="px-5 py-2.5 rounded-xl bg-amber-500/20 border border-amber-500/40 text-amber-300 font-extrabold text-xs cursor-pointer">
+                                Découvrir le Pass VIP
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Contenu IA Débloqué -->
+                    <div id="prediction-unlocked-content" class="flex flex-col gap-5">
+                        <!-- Probabilités 1 N 2 -->
+                        <div class="grid grid-cols-3 gap-3 text-center">
+                            <div class="bg-slate-950 border border-slate-800 rounded-xl p-3">
+                                <span class="text-[11px] text-slate-400 block">Victoire 1</span>
+                                <span id="prob-1" class="text-xl font-black text-emerald-400">45%</span>
+                            </div>
+                            <div class="bg-slate-950 border border-slate-800 rounded-xl p-3">
+                                <span class="text-[11px] text-slate-400 block">Match Nul N</span>
+                                <span id="prob-n" class="text-xl font-black text-slate-200">28%</span>
+                            </div>
+                            <div class="bg-slate-950 border border-slate-800 rounded-xl p-3">
+                                <span class="text-[11px] text-slate-400 block">Victoire 2</span>
+                                <span id="prob-2" class="text-xl font-black text-cyan-400">27%</span>
+                            </div>
+                        </div>
+
+                        <!-- Synthèse IA -->
+                        <div class="bg-slate-950/90 border border-emerald-500/30 rounded-2xl p-4 flex flex-col gap-2">
+                            <div class="flex items-center justify-between">
+                                <span class="text-xs font-extrabold text-emerald-400 uppercase">Recommandation & Synthèse IA</span>
+                                <span id="detail-value-badge" class="px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 text-[11px] font-bold">Value +4.2%</span>
+                            </div>
+                            <p id="detail-pick" class="text-base font-black text-white">Victoire Domicile</p>
+                            <p id="detail-reasoning" class="text-xs text-slate-300 leading-relaxed">Analyse des facteurs clés en cours...</p>
+                        </div>
+
+                        <!-- Calculateur Bankroll Kelly -->
+                        <div class="bg-slate-950 border border-slate-800 rounded-2xl p-4 flex flex-col sm:flex-row items-center justify-between gap-4">
+                            <div>
+                                <span class="text-xs font-bold text-white block">Calculateur de Mise Conseillée (Kelly 3.5%)</span>
+                                <span class="text-[11px] text-slate-400">Entrez votre capital total pour calculer la mise optimale :</span>
+                            </div>
+                            <div class="flex items-center gap-2">
+                                <input id="bankroll-input" type="number" value="500" min="10" oninput="recalculateStake()" class="w-24 bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white font-bold text-right">
+                                <span class="text-xs text-slate-400">€ →</span>
+                                <span id="recommended-stake" class="px-3 py-2 rounded-xl bg-emerald-500/20 border border-emerald-500/40 text-emerald-400 font-black text-xs">17.50 €</span>
+                            </div>
+                        </div>
+                    </div>
                 </div>
             </div>
         </div>
 
-        <!-- VUE LIVE -->
+        <!-- ================================================================ -->
+        <!-- 3. VUE MATCHS EN LIVE (SYNCHRONISÉE SUPABASE)                    -->
+        <!-- ================================================================ -->
         <div id="view-live" class="hidden flex flex-col gap-6">
             <div class="glass-panel rounded-2xl p-5 border-rose-500/30 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                 <div>
                     <h2 class="text-lg font-extrabold text-white">Suivi des Matchs en Live & Recalcul IA</h2>
-                    <p class="text-xs text-slate-400">Scores en temps réel et ajustement dynamique des probabilités par l'IA.</p>
+                    <p class="text-xs text-slate-400">Scores en direct synchronisés et ajustement dynamique des probabilités par l'IA.</p>
                 </div>
-                <button onclick="simulateLiveEvent()" class="px-4 py-2.5 rounded-xl bg-rose-500/20 border border-rose-500/40 text-rose-300 font-bold text-xs cursor-pointer">
-                    Simuler un but / événement live
+                <button onclick="refreshLiveMatches()" class="px-4 py-2.5 rounded-xl bg-rose-500/20 hover:bg-rose-500/30 border border-rose-500/40 text-rose-300 font-bold text-xs cursor-pointer">
+                    Actualiser les scores en direct
                 </button>
             </div>
             <div id="live-matches-grid" class="grid grid-cols-1 lg:grid-cols-2 gap-6"></div>
         </div>
 
-        <!-- VUE PRONOS SURS & COMBINE 10-20 -->
-        <div id="view-safe-combo" class="hidden flex flex-col gap-6">
-            <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
-                <section class="lg:col-span-7 glass-panel rounded-2xl p-5 sm:p-6 flex flex-col gap-4">
-                    <h3 class="text-base font-extrabold text-white">Pronostics "Sûrs" IA (Sécurité > 82%)</h3>
-                    <div id="safe-picks-list" class="space-y-3"></div>
-                </section>
-                <section class="lg:col-span-5 glass-panel neon-border rounded-2xl p-5 sm:p-6 border-amber-500/40 relative">
-                    <h3 class="text-base font-extrabold text-white mb-4">Combiné IA • Cote 10 à 20</h3>
-                    <div class="relative">
-                        <div id="combo-selections-list" class="space-y-2.5"></div>
-                        <div id="vip-paywall-overlay" class="absolute inset-0 bg-slate-950/85 backdrop-blur-md rounded-xl border border-amber-500/30 flex flex-col items-center justify-center p-5 text-center z-10">
-                            <h4 class="text-base font-extrabold text-white">Combiné Côte @14.82 Réservé VIP</h4>
-                            <p class="text-xs text-slate-300 mt-1 mb-4">Débloquez les sélections exactes dès 4,99 €/mois.</p>
-                            <button onclick="togglePricingModal()" class="px-4 py-2.5 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 text-slate-950 font-extrabold text-xs cursor-pointer">
-                                Débloquer dès 4,99 € / mois
-                            </button>
-                        </div>
-                    </div>
-                    <div class="mt-5 pt-4 border-t border-slate-800 flex items-baseline justify-between">
-                        <span class="text-2xl font-black text-amber-400">@14.82</span>
-                        <span class="text-xs text-slate-300">Pour 10 € misés -> <strong class="text-emerald-400">148.20 €</strong></span>
-                    </div>
-                </section>
+        <!-- ================================================================ -->
+        <!-- 4. VUE PRONOS SÛRS & COMBINÉ                                     -->
+        <!-- ================================================================ -->
+        <div id="view-safe" class="hidden flex flex-col gap-6">
+            <div class="glass-panel rounded-2xl p-6 border-emerald-500/30">
+                <h2 class="text-xl font-extrabold text-white">Sélections Haute Confiance & Combiné du Jour</h2>
+                <p class="text-xs text-slate-400 mt-1">Matchs présentant la plus forte probabilité mathématique et un écart positif détecté par l'IA.</p>
+                <div id="safe-picks-grid" class="grid grid-cols-1 md:grid-cols-3 gap-4 mt-5"></div>
             </div>
         </div>
 
-        <!-- VUE TOURNOI -->
-        <div id="view-tournament" class="hidden flex flex-col gap-6">
-            <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
-                <section class="lg:col-span-5 glass-panel rounded-2xl p-5 sm:p-6 flex flex-col gap-4">
-                    <h3 class="text-base font-extrabold text-white">Placer un Ticket Tournoi</h3>
-                    <input type="text" id="tournament-username" value="AlexProno_92" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3.5 py-2 text-sm text-white">
-                    <div class="grid grid-cols-2 gap-2">
-                        <button type="button" onclick="setTournamentBetType('simple')" id="btn-bet-simple" class="py-2 px-3 rounded-xl text-xs font-bold bg-emerald-500/20 text-emerald-400 border border-emerald-500/50 cursor-pointer">Pari Simple</button>
-                        <button type="button" onclick="setTournamentBetType('combine')" id="btn-bet-combine" class="py-2 px-3 rounded-xl text-xs font-bold bg-slate-900 text-slate-400 border border-slate-800 cursor-pointer">Pari Combiné</button>
-                    </div>
-                    <div id="tournament-selection-box" class="bg-slate-900/80 border border-slate-800 rounded-xl p-3.5 space-y-2"></div>
-                    <div class="flex justify-between text-xs"><span>Mise : 20 €</span><span>Gain potentiel : <strong id="tournament-potential-win" class="text-emerald-400">42.00 €</strong></span></div>
-                    <button onclick="submitTournamentTicket()" class="w-full py-2.5 rounded-xl bg-gradient-to-r from-emerald-500 to-cyan-500 text-slate-950 font-extrabold text-xs cursor-pointer">Valider mon Ticket</button>
-                    <div id="tournament-feedback" class="hidden text-xs text-emerald-400">Ticket enregistré dans le classement !</div>
-                </section>
-                <section class="lg:col-span-7 glass-panel rounded-2xl p-5 sm:p-6">
-                    <div class="flex justify-between items-center pb-3 border-b border-slate-800 mb-3">
-                        <h3 class="text-base font-extrabold text-white">Classement Officiel</h3>
-                        <div class="flex gap-1 text-xs">
-                            <button onclick="filterLeaderboard('all')" id="lb-filter-all" class="lb-filter-btn px-2.5 py-1 rounded-lg bg-slate-800 text-white cursor-pointer">Tous</button>
-                            <button onclick="filterLeaderboard('simple')" id="lb-filter-simple" class="lb-filter-btn px-2.5 py-1 rounded-lg text-slate-400 cursor-pointer">Simple</button>
-                            <button onclick="filterLeaderboard('combine')" id="lb-filter-combine" class="lb-filter-btn px-2.5 py-1 rounded-lg text-slate-400 cursor-pointer">Combiné</button>
-                        </div>
-                    </div>
-                    <table class="w-full text-left text-xs">
-                        <thead><tr class="text-slate-400 border-b border-slate-800"><th class="py-2">Rang</th><th>Pseudo</th><th>Type</th><th>Bilan</th><th class="text-right">Gains</th></tr></thead>
-                        <tbody id="leaderboard-tbody" class="divide-y divide-slate-800/60"></tbody>
-                    </table>
-                </section>
-            </div>
-        </div>
-
-        <!-- VUE ADMIN -->
-        <div id="view-admin" class="hidden flex flex-col gap-6">
-            <div class="glass-panel rounded-2xl p-5 border-rose-500/30 flex flex-wrap justify-between items-center gap-4">
+        <!-- ================================================================ -->
+        <!-- 5. VUE TOURNOI COMMUNAUTAIRE                                      -->
+        <!-- ================================================================ -->
+        <div id="view-tournament" class="hidden glass-panel rounded-2xl p-6 border-slate-800 flex flex-col gap-4">
+            <div class="flex flex-wrap items-center justify-between gap-3">
                 <div>
-                    <span id="supabase-connection-badge" class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-500/15 text-amber-300 border border-amber-500/30">Mode Local</span>
-                    <h2 class="text-lg font-extrabold text-white mt-1">Administration des Membres & VIP</h2>
+                    <h2 class="text-xl font-extrabold text-white">Classement Mensuel PronoPulse League</h2>
+                    <p class="text-xs text-slate-400">Cumulez des points à chaque pronostic validé et remportez un Pass VIP offert.</p>
                 </div>
-                <div class="flex gap-4 text-center bg-slate-950 p-3 rounded-xl border border-slate-800">
-                    <div><span class="text-[10px] text-slate-400 block">Inscrits</span><span id="admin-kpi-total" class="text-lg font-black text-white">0</span></div>
-                    <div><span class="text-[10px] text-slate-400 block">VIP</span><span id="admin-kpi-vip" class="text-lg font-black text-amber-400">0</span></div>
-                    <div><span class="text-[10px] text-slate-400 block">MRR</span><span id="admin-kpi-mrr" class="text-lg font-black text-emerald-400">0,00 €</span></div>
-                </div>
+                <span class="px-3 py-1 rounded-full bg-amber-500/20 text-amber-300 text-xs font-bold">Saison en cours</span>
             </div>
-            <div class="glass-panel rounded-2xl p-5">
-                <h3 class="text-sm font-extrabold text-white mb-3">Connexion Serveur Supabase</h3>
-                <div class="grid grid-cols-1 md:grid-cols-12 gap-3">
-                    <input type="text" id="sb-url-input" placeholder="https://votre-projet.supabase.co" class="md:col-span-5 bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2 text-xs text-white font-mono">
-                    <input type="password" id="sb-key-input" placeholder="Clé publique anon / publishable" class="md:col-span-5 bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2 text-xs text-white font-mono">
-                    <button type="button" id="sb-connect-btn" onclick="saveSupabaseConfig()" class="md:col-span-2 py-2 px-3 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-extrabold text-xs transition cursor-pointer">Connecter</button>
-                </div>
-                <div id="sb-feedback-msg" class="hidden mt-3 text-xs font-semibold px-3 py-2 rounded-xl"></div>
-            </div>
-            <section class="glass-panel rounded-2xl p-5">
-                <input type="text" id="admin-search-member" oninput="renderAdminMembers()" placeholder="Rechercher un membre..." class="bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-1.5 text-xs text-white mb-4">
+            <div class="overflow-x-auto">
                 <table class="w-full text-left text-xs">
-                    <thead><tr class="text-slate-400 border-b border-slate-800"><th class="py-2">Membre</th><th>Email</th><th>Rôle</th><th>Formule</th><th class="text-right">Action</th></tr></thead>
-                    <tbody id="admin-members-tbody" class="divide-y divide-slate-800/70"></tbody>
+                    <thead class="text-slate-400 border-b border-slate-800">
+                        <tr>
+                            <th class="py-2.5 px-3">Rang</th>
+                            <th class="py-2.5 px-3">Pronostiqueur</th>
+                            <th class="py-2.5 px-3">Réussite</th>
+                            <th class="py-2.5 px-3 text-right">Points</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-slate-800/60 text-slate-200">
+                        <tr><td class="py-3 px-3 font-black text-amber-400">#1</td><td class="py-3 px-3 font-bold">Alex_ValueBet</td><td class="py-3 px-3 text-emerald-400">74.2%</td><td class="py-3 px-3 text-right font-black">1 480 pts</td></tr>
+                        <tr><td class="py-3 px-3 font-black text-slate-300">#2</td><td class="py-3 px-3 font-bold">KylianStats92</td><td class="py-3 px-3 text-emerald-400">71.0%</td><td class="py-3 px-3 text-right font-black">1 395 pts</td></tr>
+                        <tr><td class="py-3 px-3 font-black text-amber-600">#3</td><td class="py-3 px-3 font-bold">FootData_FR</td><td class="py-3 px-3 text-emerald-400">68.8%</td><td class="py-3 px-3 text-right font-black">1 290 pts</td></tr>
+                    </tbody>
                 </table>
-            </section>
+            </div>
+        </div>
+
+        <!-- ================================================================ -->
+        <!-- 6. VUE PASS VIP                                                  -->
+        <!-- ================================================================ -->
+        <div id="view-vip" class="hidden glass-panel rounded-3xl p-8 border-amber-500/40 max-w-3xl mx-auto flex flex-col gap-5 text-center">
+            <span class="px-3 py-1 rounded-full bg-amber-500/20 text-amber-300 text-xs font-extrabold mx-auto">MEMBRE PREMIUM</span>
+            <h2 class="text-3xl font-black text-white">Passez au Pass VIP Illimité</h2>
+            <p class="text-sm text-slate-300">Débloquez instantanément l'intégralité des analyses IA quotidiennes, le mode Live et les combinés haute confiance pour <strong>4,99 € / mois</strong> (résiliable en 1 clic).</p>
+            <div class="flex flex-wrap justify-center gap-3 pt-2">
+                <button onclick="activateDemoVip()" class="px-6 py-3.5 rounded-2xl bg-gradient-to-r from-amber-500 to-orange-500 text-slate-950 font-black text-sm shadow-lg cursor-pointer">
+                    Souscrire maintenant (4,99 €/mois)
+                </button>
+            </div>
+        </div>
+
+        <!-- ================================================================ -->
+        <!-- 7. VUE ADMINISTRATION                                            -->
+        <!-- ================================================================ -->
+        <div id="view-admin" class="hidden glass-panel rounded-2xl p-6 border-rose-500/40 flex flex-col gap-6">
+            <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 pb-4">
+                <div>
+                    <h2 class="text-xl font-extrabold text-white">Espace Administration & Connexion Base de Données</h2>
+                    <p class="text-xs text-slate-400">Gestion des membres VIP et état de la synchronisation temps réel.</p>
+                </div>
+                <span id="supabase-status-badge" class="px-3 py-1 rounded-full bg-slate-800 text-slate-300 text-xs font-bold">Non connecté</span>
+            </div>
+
+            <!-- Configuration Supabase -->
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-3 bg-slate-950 p-4 rounded-2xl border border-slate-800">
+                <input id="admin-sb-url" type="text" placeholder="URL du projet Supabase (https://...supabase.co)" class="bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white">
+                <input id="admin-sb-key" type="password" placeholder="Clé publique (anon / publishable)" class="bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white">
+                <button onclick="saveSupabaseConfig()" class="px-4 py-2 rounded-xl bg-cyan-500 text-slate-950 font-extrabold text-xs cursor-pointer">
+                    Connecter & Synchroniser
+                </button>
+            </div>
+
+            <!-- Liste des utilisateurs -->
+            <div>
+                <h3 class="text-sm font-extrabold text-white mb-3">Membres enregistrés</h3>
+                <div id="admin-users-list" class="flex flex-col gap-2"></div>
+            </div>
         </div>
     </main>
 
-    <!-- Modales Bilan, VIP et Inscription -->
-    <div id="history-modal" class="fixed inset-0 z-50 hidden bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
-        <div class="bg-slate-900 border border-slate-700 rounded-2xl max-w-xl w-full p-6">
-            <div class="flex justify-between items-center pb-3 border-b border-slate-800">
-                <h3 class="text-lg font-bold text-white">Transparence : 86 Bons / 40 Mauvais</h3>
-                <button onclick="toggleHistoryModal()" class="text-slate-400 hover:text-white cursor-pointer"><i data-lucide="x" class="w-5 h-5"></i></button>
-            </div>
-            <div class="h-44 w-full my-4"><canvas id="roiChart"></canvas></div>
-        </div>
-    </div>
-
-    <div id="pricing-modal" class="fixed inset-0 z-50 hidden bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-4">
-        <div class="bg-slate-900 border border-amber-500/40 rounded-2xl max-w-xl w-full p-6">
-            <div class="flex justify-between items-center pb-3 border-b border-slate-800">
-                <h3 class="text-lg font-extrabold text-white">Abonnement PronoPulse AI VIP</h3>
-                <button onclick="togglePricingModal()" class="text-slate-400 hover:text-white cursor-pointer"><i data-lucide="x" class="w-5 h-5"></i></button>
-            </div>
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 my-5">
-                <div class="bg-slate-950 border border-slate-800 rounded-2xl p-5">
-                    <span class="text-xs font-bold text-slate-400">Mensuel</span>
-                    <div class="text-3xl font-black text-white mt-1">4,99 € <span class="text-xs font-normal text-slate-400">/ mois</span></div>
-                    <button onclick="activateVipPlan('Mensuel (4,99 €/mois)')" class="mt-5 w-full py-2.5 rounded-xl bg-slate-800 text-white font-bold text-xs cursor-pointer">Choisir 4,99 € / mois</button>
-                </div>
-                <div class="bg-slate-950 border-2 border-amber-500/60 rounded-2xl p-5">
-                    <span class="text-xs font-bold text-amber-400">Annuel (-33%)</span>
-                    <div class="text-3xl font-black text-white mt-1">39,99 € <span class="text-xs font-normal text-slate-400">/ an</span></div>
-                    <button onclick="activateVipPlan('Annuel (39,99 €/an)')" class="mt-5 w-full py-2.5 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 text-slate-950 font-extrabold text-xs cursor-pointer">Choisir 39,99 € / an</button>
-                </div>
-            </div>
-        </div>
-    </div>
-
-    <div id="auth-gate-modal" class="fixed inset-0 z-50 hidden bg-slate-950/90 backdrop-blur-xl flex items-center justify-center p-4">
-        <div class="bg-slate-900 border border-slate-700 rounded-3xl max-w-md w-full p-6 sm:p-8 shadow-2xl relative">
-            <button type="button" onclick="closeAuthModal()" title="Retourner à la page d'accueil" class="absolute top-5 right-5 text-slate-400 hover:text-white cursor-pointer">
-                <i data-lucide="x" class="w-5 h-5"></i>
-            </button>
-            <div class="text-center mb-6">
-                <h2 class="text-xl font-extrabold text-white">Bienvenue sur PronoPulse AI</h2>
-                <p class="text-xs text-slate-400 mt-1">Créez votre compte gratuit en 10 secondes pour accéder aux prédictions IA.</p>
-            </div>
-            <div class="grid grid-cols-2 gap-1.5 bg-slate-950 p-1 rounded-xl border border-slate-800 mb-5">
-                <button type="button" id="auth-tab-register" onclick="switchAuthMode('register')" class="py-2 rounded-lg text-xs font-extrabold bg-emerald-500/20 text-emerald-400 border border-emerald-500/40 cursor-pointer">Créer un compte</button>
-                <button type="button" id="auth-tab-login" onclick="switchAuthMode('login')" class="py-2 rounded-lg text-xs font-bold text-slate-400 cursor-pointer">Se connecter</button>
-            </div>
-            <form onsubmit="handleAuthSubmit(event)" class="space-y-4">
-                <div id="auth-pseudo-group">
-                    <label class="block text-xs font-semibold text-slate-300 mb-1">Pseudo</label>
-                    <input type="text" id="auth-username" placeholder="Ex: AlexProno_92" required class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-white">
-                </div>
-                <div>
-                    <label class="block text-xs font-semibold text-slate-300 mb-1">Email</label>
-                    <input type="email" id="auth-email" placeholder="vous@exemple.fr" required class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-white">
-                </div>
-                <div>
-                    <label class="block text-xs font-semibold text-slate-300 mb-1">Mot de passe</label>
-                    <input type="password" id="auth-password" placeholder="••••••••" minlength="6" required class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2.5 text-sm text-white">
-                </div>
-                <div id="auth-error-msg" class="hidden text-xs text-rose-400"></div>
-                <button type="submit" id="auth-submit-btn" class="w-full py-3 rounded-xl bg-gradient-to-r from-emerald-500 to-cyan-500 text-slate-950 font-extrabold text-sm cursor-pointer">S'inscrire et accéder au site</button>
-            </form>
-            <div class="mt-4 text-center">
-                <button type="button" onclick="quickAdminDemoLogin()" class="text-[11px] text-slate-400 hover:text-rose-400 underline cursor-pointer">Accès rapide Propriétaire / Admin (Démo)</button>
-            </div>
-        </div>
-    </div>
-
-    <!-- MODALE MENTIONS LÉGALES, CGV & RGPD -->
-    <div id="legal-modal" class="fixed inset-0 z-50 hidden bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-4">
-        <div class="bg-slate-900 border border-slate-700 rounded-2xl max-w-2xl w-full p-6 max-h-[85vh] overflow-y-auto">
-            <div class="flex justify-between items-center pb-3 border-b border-slate-800 sticky top-0 bg-slate-900">
-                <h3 id="legal-modal-title" class="text-lg font-extrabold text-white">Mentions Légales & Réglementation</h3>
-                <button onclick="closeLegalModal()" class="text-slate-400 hover:text-white cursor-pointer"><i data-lucide="x" class="w-5 h-5"></i></button>
-            </div>
-            <div id="legal-modal-body" class="mt-4 space-y-4 text-xs sm:text-sm text-slate-300 leading-relaxed"></div>
-        </div>
-    </div>
-
-    <!-- PIED DE PAGE RÉGLEMENTAIRE FRANCE (JEUX D'ARGENT & MENTIONS LÉGALES) -->
-    <footer class="mt-12 border-t border-slate-800/90 bg-slate-950/95 px-4 sm:px-6 py-8">
+    <!-- ==================================================================== -->
+    <!-- PIED DE PAGE & MENTIONS LÉGALES FRANÇAISES OBLIGATOIRES              -->
+    <!-- ==================================================================== -->
+    <footer class="bg-slate-950 border-t border-slate-800/90 mt-12 px-4 py-8 text-xs text-slate-400">
         <div class="max-w-7xl mx-auto flex flex-col gap-6">
-            <!-- Bandeau Obligatoire ANJ / Prévention Addiction -->
-            <div class="bg-slate-900/90 border border-amber-500/30 rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row items-center gap-4">
-                <div class="w-12 h-12 rounded-full bg-rose-600/20 border-2 border-rose-500 flex items-center justify-center text-rose-400 font-black text-base shrink-0">
-                    -18
-                </div>
-                <div class="text-xs text-slate-300 leading-relaxed text-center sm:text-left">
-                    <p class="font-extrabold text-white uppercase tracking-wide mb-1">
-                        Les jeux d'argent et de hasard sont interdits aux mineurs.
-                    </p>
-                    <p>
-                        Les jeux d'argent et de hasard peuvent être dangereux : pertes d'argent, conflits familiaux, addiction...
-                        Retrouvez nos conseils sur <a href="https://www.joueurs-info-service.fr" target="_blank" rel="noopener noreferrer" class="text-amber-400 underline font-bold">joueurs-info-service.fr</a>
-                        (<strong>09 74 75 13 13</strong> — appel non surtaxé).
-                    </p>
-                </div>
+            <div class="bg-slate-900/70 border border-slate-800 rounded-2xl p-4 text-[11px] leading-relaxed text-slate-300">
+                <strong>Avertissement Légal (Code de la sécurité intérieure & Réglementation ANJ) :</strong> PronoPulse AI est un outil indépendant d'analyse statistique et d'aide à la décision sportive. Nous ne sommes pas un opérateur de jeux d'argent ni un site de paris en ligne et n'acceptons aucune mise. Les probabilités affichées sont fournies à titre purement informatif et ne constituent en aucun cas une garantie de gain. Les performances passées ne préjugent pas des résultats futurs. Ne misez jamais d'argent que vous ne pouvez pas vous permettre de perdre.
             </div>
-
-            <!-- Clause de non-garantie & nature statistique -->
-            <div class="text-[11px] text-slate-400 leading-relaxed border-b border-slate-800/80 pb-5">
-                <strong class="text-slate-300">Avertissement légal :</strong> PronoPulse AI est une plateforme indépendante d'analyse statistique et d'aide à la décision sportive basée sur l'intelligence artificielle. PronoPulse AI n'est pas un opérateur de paris sportifs et n'encaisse aucune mise. Les probabilités, cotes théoriques et analyses fournies ont une valeur purement informative et ne constituent en aucun cas une garantie de gain. Jouez de manière responsable et ne misez jamais plus que ce que vous pouvez vous permettre de perdre.
-            </div>
-
-            <!-- Liens Mentions Légales, CGV, Confidentialité & Copyright -->
-            <div class="flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-slate-400">
-                <div>© 2026 <strong>PronoPulse AI</strong> — Tous droits réservés.</div>
-                <div class="flex flex-wrap items-center justify-center gap-4">
-                    <button type="button" onclick="openLegalModal('mentions')" class="hover:text-white underline cursor-pointer">Mentions Légales</button>
-                    <button type="button" onclick="openLegalModal('cgv')" class="hover:text-white underline cursor-pointer">CGV / CGU</button>
-                    <button type="button" onclick="openLegalModal('rgpd')" class="hover:text-white underline cursor-pointer">Confidentialité (RGPD)</button>
-                    <button type="button" onclick="openLegalModal('responsable')" class="hover:text-amber-400 underline cursor-pointer">Jeu Responsable</button>
+            <div class="flex flex-col sm:flex-row items-center justify-between gap-4">
+                <div class="flex items-center gap-2">
+                    <span class="inline-flex items-center justify-center w-6 h-6 rounded-full bg-rose-600 text-white font-black text-[10px]">-18</span>
+                    <span>© 2026 PronoPulse AI — Tous droits réservés.</span>
+                </div>
+                <div class="flex flex-wrap justify-center gap-4 font-semibold text-slate-300">
+                    <button onclick="openLegalModal('mentions')" class="hover:text-emerald-400 cursor-pointer">Mentions Légales</button>
+                    <button onclick="openLegalModal('cgv')" class="hover:text-emerald-400 cursor-pointer">CGV / CGU</button>
+                    <button onclick="openLegalModal('rgpd')" class="hover:text-emerald-400 cursor-pointer">Confidentialité (RGPD)</button>
+                    <button onclick="openLegalModal('jeu')" class="hover:text-emerald-400 cursor-pointer">Jeu Responsable</button>
                 </div>
             </div>
         </div>
     </footer>
 
+    <!-- ==================================================================== -->
+    <!-- MODALE INSCRIPTION / CONNEXION                                       -->
+    <!-- ==================================================================== -->
+    <div id="auth-gate-modal" class="hidden fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-md flex items-center justify-center p-4">
+        <div class="glass-panel rounded-3xl p-6 sm:p-8 border-slate-700 max-w-md w-full flex flex-col gap-4 relative">
+            <button onclick="closeAuthModal()" class="absolute top-4 right-4 text-slate-400 hover:text-white text-sm font-bold cursor-pointer">✕</button>
+            <div class="text-center">
+                <h3 class="text-xl font-black text-white">Accès Membre PronoPulse AI</h3>
+                <p class="text-xs text-slate-400 mt-1">Créez votre compte gratuit ou connectez-vous pour accéder aux pronostics IA.</p>
+            </div>
+            <form onsubmit="handleAuthSubmit(event)" class="flex flex-col gap-3">
+                <input id="auth-username" type="text" required placeholder="Votre pseudo (ex: Lucas75)" class="bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2.5 text-xs text-white">
+                <input id="auth-email" type="email" required placeholder="Votre adresse e-mail" class="bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2.5 text-xs text-white">
+                <button type="submit" class="w-full py-3 rounded-xl bg-gradient-to-r from-emerald-500 to-cyan-500 text-slate-950 font-black text-xs cursor-pointer">
+                    Valider & Accéder aux Pronostics
+                </button>
+            </form>
+            <div class="border-t border-slate-800 pt-3 text-center">
+                <button onclick="loginAsAdminDemo()" class="text-[11px] text-rose-400 hover:text-rose-300 font-bold underline cursor-pointer">
+                    Accès rapide Propriétaire / Admin (Démo)
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ==================================================================== -->
+    <!-- MODALE MENTIONS LÉGALES                                              -->
+    <!-- ==================================================================== -->
+    <div id="legal-modal" class="hidden fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-md flex items-center justify-center p-4">
+        <div class="glass-panel rounded-3xl p-6 border-slate-700 max-w-2xl w-full flex flex-col gap-4 relative max-h-[85vh] overflow-y-auto">
+            <button onclick="closeLegalModal()" class="absolute top-4 right-4 text-slate-400 hover:text-white font-bold cursor-pointer">✕</button>
+            <h3 id="legal-modal-title" class="text-lg font-black text-white">Mentions Légales</h3>
+            <div id="legal-modal-body" class="text-xs text-slate-300 leading-relaxed space-y-2"></div>
+        </div>
+    </div>
+
+    <!-- ==================================================================== -->
+    <!-- LOGIQUE JAVASCRIPT COMPLÈTE & PROPRE                                 -->
+    <!-- ==================================================================== -->
     <script>
-        let pendingTabAfterAuth = null;
+        // 1. CONFIGURATION SUPABASE PAR DÉFAUT (À REMPLIR AVEC VOS CLÉS PUBLIQUES)
+        const DEFAULT_SUPABASE_URL = "";
+        const DEFAULT_SUPABASE_ANON_KEY = "";
 
-        function openAuthModal(mode = 'register', targetTab = null) {
-            pendingTabAfterAuth = targetTab;
-            switchAuthMode(mode);
-            const modal = document.getElementById('auth-gate-modal');
-            if (modal) modal.classList.remove('hidden');
-        }
+        let supabaseClient = null;
+        let matchesData = [];
+        let liveMatchesData = [];
+        let selectedMatchId = null;
+        let currentUser = null;
 
-        function closeAuthModal() {
-            pendingTabAfterAuth = null;
-            const modal = document.getElementById('auth-gate-modal');
-            if (modal) modal.classList.add('hidden');
-        }
+        const STORAGE_KEYS = {
+            USER: 'pronopulse_current_user',
+            USERS_DB: 'pronopulse_users_db',
+            FAV_MATCHES: 'pronopulse_fav_matches',
+            FAV_LEAGUES: 'pronopulse_fav_leagues',
+            SB_URL: 'pronopulse_sb_url',
+            SB_KEY: 'pronopulse_sb_key'
+        };
 
-        function openAuthOrPricing() {
-            if (!currentUser) {
-                openAuthModal('register', 'analyzer');
-                return;
+        // Données de secours si Supabase n'est pas encore connecté
+        const FALLBACK_MATCHES = [
+            {
+                id: 1001,
+                league: "Ligue 1 • France",
+                time: "21:00 • Parc des Princes",
+                kickoffTs: Date.now() + 3600000,
+                shortKickoff: "21:00",
+                home: { name: "Paris Saint-Germain", short: "PSG" },
+                away: { name: "Olympique de Marseille", short: "OM" },
+                odds: { home: 1.62, draw: 4.10, away: 5.20 },
+                baseProb: { home: 63, draw: 21, away: 16 },
+                pick: "Victoire Paris Saint-Germain",
+                valueEdge: "+4.8%",
+                aiReasoning: "Supériorité offensive à domicile et avantage net sur les occasions franches."
+            },
+            {
+                id: 1002,
+                league: "Champions League • Europe",
+                time: "21:00 • Santiago Bernabéu",
+                kickoffTs: Date.now() + 7200000,
+                shortKickoff: "21:00",
+                home: { name: "Real Madrid", short: "RMA" },
+                away: { name: "Arsenal", short: "ARS" },
+                odds: { home: 2.05, draw: 3.55, away: 3.45 },
+                baseProb: { home: 51, draw: 25, away: 24 },
+                pick: "Victoire Real Madrid",
+                valueEdge: "+3.4%",
+                aiReasoning: "Efficacité supérieure dans les transitions rapides et solidité sur coups de pied arrêtés."
             }
-            togglePricingModal();
-        }
-
-        function logoutUser() {
-            currentUser = null;
-            isVipUser = false;
-            try { localStorage.removeItem('pronopulse_active_session'); } catch (e) {}
-            document.getElementById('user-account-pill').classList.add('hidden');
-            const loginBtn = document.getElementById('header-login-btn');
-            if (loginBtn) loginBtn.classList.remove('hidden');
-            document.getElementById('tab-btn-admin').classList.add('hidden');
-            document.getElementById('header-vip-label').textContent = 'Pass VIP • 4,99€';
-            switchMainTab('home');
-        }
-
-        function renderActivityLogs() {
-            const container = document.getElementById('autonomous-log-list');
-            if (!container) return;
-            container.innerHTML = activityLogs.slice(0, 12).map(log => `
-                <div class="flex items-start gap-2 text-[11px]">
-                    <span class="text-slate-500 shrink-0">[${log.time}]</span>
-                    <span class="font-bold ${log.color} shrink-0">[${log.tag}]</span>
-                    <span class="text-slate-300">${log.msg}</span>
-                </div>
-            `).join('');
-        }
-
-        function startCronCountdown() {
-            const el = document.getElementById('cron-countdown');
-            if (!el) return;
-            setInterval(() => {
-                if (cronSecondsRemaining > 0) {
-                    cronSecondsRemaining--;
-                } else {
-                    cronSecondsRemaining = 1800;
-                }
-                const hrs = String(Math.floor(cronSecondsRemaining / 3600)).padStart(2, '0');
-                const mins = String(Math.floor((cronSecondsRemaining % 3600) / 60)).padStart(2, '0');
-                const secs = String(cronSecondsRemaining % 60).padStart(2, '0');
-                el.textContent = `${hrs}:${mins}:${secs}`;
-            }, 1000);
-        }
-
-        async function runAutonomousPipeline() {
-            const btn = document.getElementById('force-scan-btn');
-            const icon = document.getElementById('force-scan-icon');
-            if (btn) btn.disabled = true;
-            if (icon) icon.classList.add('animate-spin');
-
-            const steps = ['pipe-step-1', 'pipe-step-2', 'pipe-step-3', 'pipe-step-4'];
-            const statuses = ['20 ligues scannées', 'Contexte IA évalué', 'Signaux NLP validés', 'Synchronisé Supabase'];
-
-            for (let i = 0; i < steps.length; i++) {
-                const stepEl = document.getElementById(steps[i]);
-                if (stepEl) {
-                    stepEl.classList.add('border-emerald-500/50', 'bg-emerald-500/10');
-                    const statusSpan = stepEl.querySelector('.step-status');
-                    if (statusSpan) {
-                        statusSpan.textContent = statuses[i];
-                        statusSpan.className = 'text-[10px] text-emerald-400 font-semibold block step-status';
-                    }
-                }
-                await new Promise(r => setTimeout(r, 250));
-            }
-
-            await fetchRealMatchesFromSupabase();
-            const now = new Date().toTimeString().split(' ')[0];
-            activityLogs.unshift({
-                time: now,
-                tag: 'SCAN-MANUEL',
-                color: 'text-cyan-400',
-                msg: 'Actualisation complète terminée.'
-            });
-            renderActivityLogs();
-
-            if (btn) btn.disabled = false;
-            if (icon) icon.classList.remove('animate-spin');
-        }
-
-        function openLegalModal(section) {
-            const modal = document.getElementById('legal-modal');
-            const title = document.getElementById('legal-modal-title');
-            const body = document.getElementById('legal-modal-body');
-            if (!modal || !title || !body) return;
-
-            const contentMap = {
-                mentions: {
-                    title: "Mentions Légales (Loi n°2004-575 du 21 juin 2004 - LCEN)",
-                    html: `
-                        <p><strong>Éditeur du site :</strong> PronoPulse AI — Service d'édition de logiciels d'analyse statistique sportive.</p>
-                        <p><strong>Contact :</strong> contact@pronopulse.ai</p>
-                        <p><strong>Hébergement :</strong> Vercel Inc., 440 N Barranca Ave #4133, Covina, CA 91723, États-Unis.</p>
-                        <p><strong>Statut réglementaire :</strong> Conformément à la loi n°2010-476 du 12 mai 2010 relative à l'ouverture à la concurrence et à la régulation du secteur des jeux d'argent et de hasard en ligne, PronoPulse AI agit exclusivement en qualité de fournisseur d'informations statistiques et ne propose aucune prise de pari.</p>
-                    `
-                },
-                cgv: {
-                    title: "Conditions Générales de Vente et d'Utilisation (CGV / CGU)",
-                    html: `
-                        <p><strong>1. Objet :</strong> Les présentes CGV régissent l'accès aux services gratuits (1 analyse IA par jour) et aux abonnements VIP payants (4,99 €/mois ou 39,99 €/an TTC) proposés sur PronoPulse AI.</p>
-                        <p><strong>2. Condition d'âge (-18 ans) :</strong> L'inscription et l'utilisation du service sont strictement réservées aux personnes majeures (18 ans révolus).</p>
-                        <p><strong>3. Résiliation :</strong> L'abonnement mensuel est sans engagement et résiliable à tout moment en un clic avant la date d'échéance mensuelle.</p>
-                        <p><strong>4. Limitation de responsabilité :</strong> Les pronostics et indicateurs statistiques sont générés par des modèles mathématiques et ne garantissent aucun résultat financier.</p>
-                    `
-                },
-                rgpd: {
-                    title: "Politique de Confidentialité & Protection des Données (RGPD)",
-                    html: `
-                        <p><strong>Responsable du traitement :</strong> PronoPulse AI.</p>
-                        <p><strong>Données collectées :</strong> Adresse e-mail, pseudonyme et statut d'abonnement nécessaires à la gestion de votre compte membre.</p>
-                        <p><strong>Vos droits :</strong> Conformément au Règlement Général sur la Protection des Données (UE 2016/679), vous disposez d'un droit d'accès, de rectification et de suppression de vos données sur simple demande à <strong>contact@pronopulse.ai</strong>.</p>
-                    `
-                },
-                responsable: {
-                    title: "Charte Jeu Responsable & Prévention",
-                    html: `
-                        <p class="text-amber-300 font-bold">Le jeu doit rester un divertissement, jamais une source de revenus.</p>
-                        <p><strong>Interdiction aux mineurs :</strong> L'accès aux sites de paris sportifs est strictement interdit aux personnes de moins de 18 ans.</p>
-                        <p><strong>Aide et écoute :</strong> Si vous ou l'un de vos proches rencontrez des difficultés liées aux jeux d'argent, contactez gratuitement et anonymement <strong>Joueurs Info Service</strong> au <strong>09 74 75 13 13</strong> (appel non surtaxé, 7j/7 de 8h à 2h) ou sur <a href="https://www.joueurs-info-service.fr" target="_blank" rel="noopener noreferrer" class="underline text-amber-400">www.joueurs-info-service.fr</a>.</p>
-                    `
-                }
-            };
-
-            const selected = contentMap[section] || contentMap.mentions;
-            title.textContent = selected.title;
-            body.innerHTML = selected.html;
-            modal.classList.remove('hidden');
-        }
-
-        function closeLegalModal() {
-            const modal = document.getElementById('legal-modal');
-            if (modal) modal.classList.add('hidden');
-        }
-
-        let matchesData = [
-            { id: 1, league: "UEFA Champions League • Quart", time: "21:00 • Parc des Princes", home: { name: "Paris SG", short: "PSG", form: "V V N V V" }, away: { name: "Real Madrid", short: "RMA", form: "V D V V N" }, odds: { home: 2.10, draw: 3.60, away: 3.30 }, baseProb: { home: 44, draw: 26, away: 30 }, defaults: { injuries: 12, xg: 6, fatigue: 0, locker: 8 }, descriptions: { injuries: "Real Madrid privé de 2 titulaires défensifs majeurs.", xg: "xG moyen domicile : 2.34 contre 1.78.", fatigue: "4 jours de repos pour les deux équipes.", locker: "Conférence de presse apaisée à Paris." } },
-            { id: 2, league: "Premier League • Journée 31", time: "18:30 • Emirates Stadium", home: { name: "Arsenal", short: "ARS", form: "V V V N V" }, away: { name: "Liverpool", short: "LIV", form: "V N V D V" }, odds: { home: 2.25, draw: 3.50, away: 3.05 }, baseProb: { home: 42, draw: 27, away: 31 }, defaults: { injuries: 4, xg: 8, fatigue: 10, locker: 2 }, descriptions: { injuries: "Retour du milieu récupérateur titulaire côté Arsenal.", xg: "Meilleure défense à domicile.", fatigue: "Liverpool a joué jeudi soir en coupe d'Europe.", locker: "Dynamique positive dans les deux camps." } },
-            { id: 3, league: "Ligue 1 • Choc", time: "20:45 • Orange Vélodrome", home: { name: "O. Marseille", short: "OM", form: "D N V D N" }, away: { name: "AS Monaco", short: "ASM", form: "V V N V V" }, odds: { home: 2.75, draw: 3.45, away: 2.55 }, baseProb: { home: 34, draw: 27, away: 39 }, defaults: { injuries: -6, xg: -5, fatigue: 0, locker: -14 }, descriptions: { injuries: "Deux suspensions en charnière centrale côté OM.", xg: "Monaco affiche 2.15 xG en déplacement.", fatigue: "Semaine complète de préparation.", locker: "Pression forte des supporters après la dernière défaite." } },
-            { id: 4, league: "Serie A • Derby d'Italia", time: "20:45 • Giuseppe Meazza", home: { name: "Inter Milan", short: "INT", form: "V V V V N" }, away: { name: "Juventus", short: "JUV", form: "N V N D V" }, odds: { home: 1.78, draw: 3.55, away: 4.60 }, baseProb: { home: 54, draw: 26, away: 20 }, defaults: { injuries: 8, xg: 10, fatigue: 4, locker: 5 }, descriptions: { injuries: "Buteur titulaire de la Juventus forfait.", xg: "Différentiel xG de +1.28 pour l'Inter.", fatigue: "Rotation réussie pour les Nerazzurri.", locker: "Groupe soudé." } }
         ];
 
-        let activityLogs = [
-            { time: "13:14:02", tag: "CRON", color: "text-cyan-400", msg: "Initialisation du moteur d'analyse PronoPulse AI." }
-        ];
-
-        let currentMatch = matchesData[0], currentRecommendedOdd = 2.10, currentStakePct = 3.5, cronSecondsRemaining = 1694;
-        let roiChartInstance = null, isVipUser = false, tournamentBetType = 'simple', currentLeaderboardFilter = 'all';
-        let selectedLeagueFilter = 'ALL';
-        let userFavoriteLeagues = [];
-        let userFavoriteMatches = [];
-        try {
-            const savedFavs = JSON.parse(localStorage.getItem('pronopulse_fav_leagues') || '[]');
-            if (Array.isArray(savedFavs)) userFavoriteLeagues = savedFavs;
-            const savedMatchFavs = JSON.parse(localStorage.getItem('pronopulse_fav_matches') || '[]');
-            if (Array.isArray(savedMatchFavs)) userFavoriteMatches = savedMatchFavs;
-        } catch (e) {}
-        const TODAY_KEY = new Date().toISOString().split('T')[0];
-        let unlockedFreeMatchId = null;
-        try {
-            const sq = JSON.parse(localStorage.getItem('pronopulse_daily_quota') || 'null');
-            if (sq && sq.date === TODAY_KEY) unlockedFreeMatchId = sq.matchId;
-        } catch (e) {}
-
-        let liveMatchesData = [
-            { id: 101, league: "Premier League • Direct", minute: 64, home: { name: "Manchester City", short: "MCI", score: 1 }, away: { name: "Tottenham", short: "TOT", score: 1 }, xgLive: { home: 1.88, away: 1.12 }, liveProbs: { home: 58, draw: 27, away: 15 }, liveAdvice: "Pression intense de Man City (71% possession)." },
-            { id: 102, league: "La Liga • Direct", minute: 78, home: { name: "FC Barcelone", short: "BAR", score: 2 }, away: { name: "Athletic Bilbao", short: "ATH", score: 0 }, xgLive: { home: 2.65, away: 0.54 }, liveProbs: { home: 94, draw: 5, away: 1 }, liveAdvice: "Bilbao réduit à 10. Victoire Barcelone sécurisée." }
-        ];
-
+        // --- NAVIGATION PAR ONGLETS ---
         function switchMainTab(tabName) {
-            if (tabName !== 'home' && !currentUser) {
-                openAuthModal('register', tabName);
-                return;
-            }
-            ['home', 'analyzer', 'live', 'safe-combo', 'tournament', 'admin'].forEach(v => {
+            const views = ['home', 'matches', 'live', 'safe', 'tournament', 'vip', 'admin'];
+            views.forEach(v => {
                 const el = document.getElementById(`view-${v}`);
-                const btn = document.getElementById(`tab-btn-${v}`);
-                if (!el || !btn) return;
-                if (v === tabName) {
-                    el.classList.remove('hidden');
-                    btn.className = "main-tab-btn px-4 py-2 rounded-xl text-xs sm:text-sm font-bold flex items-center gap-2 bg-emerald-500/15 text-emerald-400 border border-emerald-500/40 shrink-0 transition cursor-pointer";
-                } else {
-                    el.classList.add('hidden');
-                    btn.className = "main-tab-btn px-4 py-2 rounded-xl text-xs sm:text-sm font-bold flex items-center gap-2 bg-slate-900 text-slate-300 border border-slate-800 hover:border-slate-700 shrink-0 transition cursor-pointer";
+                const btn = document.getElementById(`tab-${v}`);
+                if (el) el.classList.toggle('hidden', v !== tabName);
+                if (btn) {
+                    if (v === tabName) {
+                        btn.className = "px-3 py-2 rounded-xl bg-emerald-500/20 text-emerald-400 border border-emerald-500/40 cursor-pointer";
+                    } else if (v === 'vip') {
+                        btn.className = "px-3 py-2 rounded-xl bg-amber-500/15 text-amber-300 border border-amber-500/30 hover:bg-amber-500/25 cursor-pointer";
+                    } else if (v === 'admin') {
+                        btn.className = `${currentUser && currentUser.role === 'admin' ? '' : 'hidden '}px-3 py-2 rounded-xl bg-rose-500/20 text-rose-300 border border-rose-500/40 cursor-pointer`;
+                    } else {
+                        btn.className = "px-3 py-2 rounded-xl text-slate-300 hover:bg-slate-800/80 cursor-pointer";
+                    }
                 }
             });
             if (tabName === 'live') renderLiveMatches();
-            if (tabName === 'safe-combo') renderSafeAndCombo();
-            if (tabName === 'tournament') { renderTournamentForm(); renderLeaderboard(); }
-            if (tabName === 'admin') renderAdminMembers();
+            if (tabName === 'safe') renderSafePicks();
+            if (tabName === 'admin') renderAdminUsers();
         }
 
-        function onLeagueFilterChange(val) {
-            selectedLeagueFilter = val;
-            renderMatchList();
+        // --- FAVORIS (MATCHS & CHAMPIONNATS) ---
+        function getFavMatches() {
+            try { return JSON.parse(localStorage.getItem(STORAGE_KEYS.FAV_MATCHES) || '[]'); } catch { return []; }
+        }
+        function toggleFavMatch(event, id) {
+            event.stopPropagation();
+            let favs = getFavMatches();
+            favs = favs.includes(id) ? favs.filter(x => x !== id) : [...favs, id];
+            localStorage.setItem(STORAGE_KEYS.FAV_MATCHES, JSON.stringify(favs));
+            renderMatchesList();
         }
 
-        function toggleLeaguePrefsDrawer() {
-            const drawer = document.getElementById('league-prefs-drawer');
-            if (drawer) drawer.classList.toggle('hidden');
+        function getFavLeagues() {
+            try { return JSON.parse(localStorage.getItem(STORAGE_KEYS.FAV_LEAGUES) || '[]'); } catch { return []; }
         }
-
-        function toggleFavoriteLeague(leagueName) {
-            const idx = userFavoriteLeagues.indexOf(leagueName);
-            if (idx >= 0) {
-                userFavoriteLeagues.splice(idx, 1);
-            } else {
-                userFavoriteLeagues.push(leagueName);
-            }
-            try { localStorage.setItem('pronopulse_fav_leagues', JSON.stringify(userFavoriteLeagues)); } catch (e) {}
-            if (userFavoriteLeagues.length > 0) {
-                selectedLeagueFilter = 'FAVORITES';
-            } else if (selectedLeagueFilter === 'FAVORITES') {
-                selectedLeagueFilter = 'ALL';
-            }
-            updateLeagueFilterOptions();
-            renderMatchList();
+        function toggleFavLeague(leagueName) {
+            let favs = getFavLeagues();
+            favs = favs.includes(leagueName) ? favs.filter(x => x !== leagueName) : [...favs, leagueName];
+            localStorage.setItem(STORAGE_KEYS.FAV_LEAGUES, JSON.stringify(favs));
+            const sel = document.getElementById('league-filter-select');
+            if (sel && favs.length > 0) sel.value = 'FAV_LEAGUES';
+            renderMatchesList();
         }
-
         function clearFavoriteLeagues() {
-            userFavoriteLeagues = [];
-            selectedLeagueFilter = 'ALL';
-            try { localStorage.setItem('pronopulse_fav_leagues', '[]'); } catch (e) {}
+            localStorage.setItem(STORAGE_KEYS.FAV_LEAGUES, '[]');
             updateLeagueFilterOptions();
-            renderMatchList();
+            renderMatchesList();
         }
-
-        function toggleFavoriteMatch(matchId, event) {
-            if (event) event.stopPropagation();
-            const idx = userFavoriteMatches.indexOf(matchId);
-            if (idx >= 0) {
-                userFavoriteMatches.splice(idx, 1);
-            } else {
-                userFavoriteMatches.push(matchId);
-            }
-            try { localStorage.setItem('pronopulse_fav_matches', JSON.stringify(userFavoriteMatches)); } catch (e) {}
-            updateLeagueFilterOptions();
-            renderMatchList();
+        function toggleFavoriteLeaguesPanel() {
+            const panel = document.getElementById('favorite-leagues-panel');
+            if (panel) panel.classList.toggle('hidden');
         }
 
         function updateLeagueFilterOptions() {
-            const select = document.getElementById('league-filter-select');
-            const checkboxesBox = document.getElementById('league-prefs-checkboxes');
-            const favCountSpan = document.getElementById('fav-leagues-count');
-            const uniqueLeagues = [...new Set(matchesData.map(m => m.league))];
+            const sel = document.getElementById('league-filter-select');
+            const box = document.getElementById('favorite-leagues-checkboxes');
+            if (!sel) return;
+            const currentVal = sel.value;
+            const leagues = [...new Set(matchesData.map(m => m.league))].sort();
+            const favLeagues = getFavLeagues();
 
-            if (favCountSpan) {
-                favCountSpan.textContent = userFavoriteLeagues.length > 0 ? `(${userFavoriteLeagues.length})` : '';
-            }
+            sel.innerHTML = `
+                <option value="ALL">🌍 Tous les championnats (${matchesData.length})</option>
+                <option value="FAV_MATCHES">❤️ Mes matchs favoris</option>
+                <option value="FAV_LEAGUES">⭐ Mes championnats favoris (${favLeagues.length})</option>
+                ${leagues.map(l => `<option value="${l}">${l}</option>`).join('')}
+            `;
+            if ([...sel.options].some(o => o.value === currentVal)) sel.value = currentVal;
 
-            if (select) {
-                const favOption = userFavoriteLeagues.length > 0
-                    ? `<option value="FAVORITES">⭐ Mes championnats favoris (${userFavoriteLeagues.length})</option>`
-                    : '';
-                const favMatchesOption = userFavoriteMatches.length > 0
-                    ? `<option value="FAV_MATCHES">❤️ Mes matchs favoris (${userFavoriteMatches.length})</option>`
-                    : '';
-                select.innerHTML = `<option value="ALL">🌍 Tous les championnats (${matchesData.length})</option>` +
-                    favMatchesOption +
-                    favOption +
-                    uniqueLeagues.map(l => `<option value="${l}">${l}</option>`).join('');
-
-                if (selectedLeagueFilter === 'FAV_MATCHES' && userFavoriteMatches.length === 0) {
-                    selectedLeagueFilter = 'ALL';
-                }
-                if (selectedLeagueFilter === 'FAVORITES' && userFavoriteLeagues.length === 0) {
-                    selectedLeagueFilter = 'ALL';
-                }
-                if (selectedLeagueFilter !== 'ALL' && selectedLeagueFilter !== 'FAVORITES' && selectedLeagueFilter !== 'FAV_MATCHES' && !uniqueLeagues.includes(selectedLeagueFilter)) {
-                    selectedLeagueFilter = 'ALL';
-                }
-                select.value = selectedLeagueFilter;
-            }
-
-            if (checkboxesBox) {
-                checkboxesBox.innerHTML = uniqueLeagues.map(l => {
-                    const isChecked = userFavoriteLeagues.includes(l);
-                    const safeLeague = l.replace(/'/g, "\\'");
-                    return `
-                        <label class="flex items-center gap-2 text-[11px] px-2 py-1.5 rounded-lg border cursor-pointer transition ${isChecked ? 'bg-amber-500/15 border-amber-500/40 text-amber-200 font-bold' : 'bg-slate-900 border-slate-800 text-slate-300 hover:border-slate-700'}">
-                            <input type="checkbox" ${isChecked ? 'checked' : ''} onchange="toggleFavoriteLeague('${safeLeague}')" class="accent-amber-400 rounded cursor-pointer">
-                            <span class="truncate">${l}</span>
-                        </label>
-                    `;
-                }).join('');
+            if (box) {
+                box.innerHTML = leagues.map(l => `
+                    <label class="flex items-center gap-2 text-slate-200 cursor-pointer">
+                        <input type="checkbox" ${favLeagues.includes(l) ? 'checked' : ''} onchange="toggleFavLeague('${l.replace(/'/g, "\\'")}')" class="accent-emerald-500">
+                        <span class="truncate">${l}</span>
+                    </label>
+                `).join('');
             }
         }
 
-        function renderMatchList() {
-            const container = document.getElementById('match-list-container');
+        function applyLeagueFilter() {
+            renderMatchesList();
+        }
+
+        // --- AFFICHAGE LISTE DES MATCHS ---
+        function renderMatchesList() {
+            const container = document.getElementById('matches-list-container');
+            const subtitle = document.getElementById('matches-count-subtitle');
+            const sel = document.getElementById('league-filter-select');
             if (!container) return;
 
-            let filteredMatches = [...matchesData];
-            if (selectedLeagueFilter === 'FAV_MATCHES') {
-                filteredMatches = filteredMatches.filter(m => userFavoriteMatches.includes(m.id));
-            } else if (selectedLeagueFilter === 'FAVORITES' && userFavoriteLeagues.length > 0) {
-                filteredMatches = filteredMatches.filter(m => userFavoriteLeagues.includes(m.league));
-            } else if (selectedLeagueFilter !== 'ALL' && selectedLeagueFilter !== 'FAVORITES' && selectedLeagueFilter !== 'FAV_MATCHES') {
-                filteredMatches = filteredMatches.filter(m => m.league === selectedLeagueFilter);
+            const filterVal = sel ? sel.value : 'ALL';
+            const favMatches = getFavMatches();
+            const favLeagues = getFavLeagues();
+
+            let filtered = matchesData;
+            if (filterVal === 'FAV_MATCHES') {
+                filtered = matchesData.filter(m => favMatches.includes(m.id));
+            } else if (filterVal === 'FAV_LEAGUES') {
+                filtered = matchesData.filter(m => favLeagues.includes(m.league));
+            } else if (filterVal !== 'ALL') {
+                filtered = matchesData.filter(m => m.league === filterVal);
             }
 
-            // Tri chronologique par heure de coup d'envoi (du plus tôt au plus tard)
-            filteredMatches.sort((a, b) => (a.kickoffTs || Number.MAX_SAFE_INTEGER) - (b.kickoffTs || Number.MAX_SAFE_INTEGER));
+            if (subtitle) subtitle.textContent = `${filtered.length} affiche(s) affichée(s) • Tri chronologique`;
 
-            if (filteredMatches.length === 0) {
-                container.innerHTML = `<div class="text-xs text-slate-400 text-center py-6 bg-slate-900/50 rounded-xl border border-slate-800">Aucun match ne correspond à ce filtre aujourd'hui.</div>`;
+            if (filtered.length === 0) {
+                container.innerHTML = `<div class="p-6 text-center text-xs text-slate-400 bg-slate-950/60 rounded-xl border border-slate-800">Aucun match ne correspond à ce filtre pour le moment.</div>`;
                 return;
             }
 
-            container.innerHTML = filteredMatches.map(m => {
-                const isSelected = m.id === currentMatch.id;
-                const isFavMatch = userFavoriteMatches.includes(m.id);
-                const isUnlocked = isVipUser || (currentUser && currentUser.role === 'admin') || (unlockedFreeMatchId === m.id);
-                const shortTime = m.shortKickoff || (m.time ? m.time.split('•')[0].trim() : '');
-                const badge = isUnlocked
-                    ? `<span class="text-[10px] font-bold px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">Débloqué</span>`
-                    : `<span class="text-[10px] font-bold px-2 py-0.5 rounded bg-slate-800 text-slate-400 border border-slate-700">Verrouillé</span>`;
+            container.innerHTML = filtered.map(m => {
+                const isSelected = m.id === selectedMatchId;
+                const isFav = favMatches.includes(m.id);
                 return `
-                    <div onclick="selectMatch(${m.id})" role="button" tabindex="0" class="w-full text-left p-3 rounded-xl border transition cursor-pointer ${isSelected ? 'bg-emerald-500/10 border-emerald-500/50' : 'bg-slate-900/60 border-slate-800 hover:border-slate-700'}">
-                        <div class="flex justify-between items-center text-[11px] text-slate-400 mb-1 gap-1">
-                            <div class="flex items-center gap-1.5 min-w-0">
-                                ${shortTime ? `<span class="px-1.5 py-0.5 rounded bg-slate-800 text-cyan-300 font-mono font-bold text-[10px] shrink-0">🕒 ${shortTime}</span>` : ''}
-                                <span class="truncate">${m.league}</span>
-                            </div>
-                            <div class="flex items-center gap-1.5 shrink-0">
-                                <button type="button" onclick="toggleFavoriteMatch(${m.id}, event)" title="${isFavMatch ? 'Retirer des matchs favoris' : 'Ajouter aux matchs favoris'}" class="p-1 rounded-lg hover:bg-slate-800 transition cursor-pointer ${isFavMatch ? 'text-rose-400' : 'text-slate-500 hover:text-rose-300'}">
-                                    <i data-lucide="heart" class="w-3.5 h-3.5 ${isFavMatch ? 'fill-rose-400' : ''}"></i>
-                                </button>
-                                ${badge}
+                    <div onclick="selectMatch(${m.id})" class="p-3.5 rounded-xl border transition cursor-pointer ${isSelected ? 'bg-emerald-500/10 border-emerald-500/50' : 'bg-slate-950/80 border-slate-800 hover:border-slate-700'}">
+                        <div class="flex items-center justify-between text-[11px] mb-1.5">
+                            <span class="text-cyan-400 font-semibold truncate max-w-[65%]">${m.league}</span>
+                            <div class="flex items-center gap-2 shrink-0">
+                                <span class="text-slate-400 font-mono">🕒 ${m.shortKickoff || 'Aujourd’hui'}</span>
+                                <button onclick="toggleFavMatch(event, ${m.id})" class="text-sm cursor-pointer" title="Ajouter aux favoris">${isFav ? '❤️' : '🤍'}</button>
                             </div>
                         </div>
-                        <div class="flex justify-between items-center font-bold text-xs sm:text-sm text-white">
+                        <div class="flex items-center justify-between font-bold text-xs sm:text-sm text-white">
                             <span>${m.home.name} vs ${m.away.name}</span>
-                            <span class="text-xs font-mono text-cyan-400">${m.odds.home.toFixed(2)}</span>
+                            <span class="text-emerald-400 font-mono text-xs">@${Number(m.odds.home).toFixed(2)}</span>
                         </div>
                     </div>
                 `;
             }).join('');
-            if (window.lucide) lucide.createIcons();
         }
 
-        function checkMatchQuotaLock() {
-            const overlay = document.getElementById('match-quota-lock-overlay');
-            const titleEl = document.getElementById('lock-overlay-title');
-            const descEl = document.getElementById('lock-overlay-desc');
-            const claimBtn = document.getElementById('btn-claim-free-match');
-            if (!overlay) return;
-
-            const isUnlocked = isVipUser || (currentUser && currentUser.role === 'admin') || (unlockedFreeMatchId === currentMatch.id);
-            if (isUnlocked) {
-                overlay.classList.add('hidden');
-                return;
+        // --- SÉLECTION & DÉBLOCAGE D'UN MATCH ---
+        function canUserViewMatch(matchId) {
+            if (!currentUser) return false;
+            if (currentUser.role === 'admin' || currentUser.isVip) return true;
+            const today = new Date().toISOString().slice(0, 10);
+            if (!currentUser.freeMatchDate || currentUser.freeMatchDate !== today) {
+                currentUser.freeMatchDate = today;
+                currentUser.freeMatchId = matchId;
+                saveCurrentUser(currentUser);
+                return true;
             }
-            overlay.classList.remove('hidden');
-            if (unlockedFreeMatchId === null) {
-                titleEl.textContent = "1 Match Gratuit Disponible Aujourd'hui";
-                descEl.textContent = "Utilisez votre crédit gratuit journalier pour débloquer l'analyse complète de cette rencontre, ou passez VIP pour un accès illimité.";
-                claimBtn.classList.remove('hidden');
-            } else {
-                titleEl.textContent = "Quota Gratuit Journalier Utilisé";
-                descEl.textContent = "Vous avez déjà consulté votre match gratuit aujourd'hui. Passez au Pass VIP dès 4,99 €/mois pour débloquer tous les matchs.";
-                claimBtn.classList.add('hidden');
-            }
-        }
-
-        function claimFreeMatchOfTheDay() {
-            if (unlockedFreeMatchId !== null) return;
-            unlockedFreeMatchId = currentMatch.id;
-            try { localStorage.setItem('pronopulse_daily_quota', JSON.stringify({ date: TODAY_KEY, matchId: currentMatch.id })); } catch (e) {}
-            checkMatchQuotaLock();
-            renderMatchList();
+            return currentUser.freeMatchId === matchId;
         }
 
         function selectMatch(id) {
-            const found = matchesData.find(m => m.id === id);
-            if (!found) return;
-            currentMatch = found;
+            selectedMatchId = id;
+            renderMatchesList();
+            const m = matchesData.find(x => x.id === id) || matchesData[0];
+            if (!m) return;
 
-            document.getElementById('match-league').textContent = currentMatch.league;
-            document.getElementById('match-time').textContent = currentMatch.time;
-            document.getElementById('home-badge').textContent = currentMatch.home.short;
-            document.getElementById('home-name').textContent = currentMatch.home.name;
-            document.getElementById('home-form').textContent = currentMatch.home.form;
-            document.getElementById('home-short').textContent = currentMatch.home.short;
+            document.getElementById('detail-league').textContent = m.league;
+            document.getElementById('detail-title').textContent = `${m.home.name} vs ${m.away.name}`;
+            document.getElementById('detail-time').textContent = m.time;
+            document.getElementById('detail-odds').innerHTML = `
+                <span class="px-2 py-1 rounded bg-slate-900 border border-slate-700 text-slate-200">1: ${Number(m.odds.home).toFixed(2)}</span>
+                <span class="px-2 py-1 rounded bg-slate-900 border border-slate-700 text-slate-200">N: ${Number(m.odds.draw).toFixed(2)}</span>
+                <span class="px-2 py-1 rounded bg-slate-900 border border-slate-700 text-slate-200">2: ${Number(m.odds.away).toFixed(2)}</span>
+            `;
 
-            document.getElementById('away-badge').textContent = currentMatch.away.short;
-            document.getElementById('away-name').textContent = currentMatch.away.name;
-            document.getElementById('away-form').textContent = currentMatch.away.form;
-            document.getElementById('away-short').textContent = currentMatch.away.short;
+            const unlocked = canUserViewMatch(m.id);
+            document.getElementById('prediction-locked-banner').classList.toggle('hidden', unlocked);
+            document.getElementById('prediction-unlocked-content').classList.toggle('hidden', !unlocked);
 
-            document.getElementById('bookie-1').textContent = currentMatch.odds.home.toFixed(2);
-            document.getElementById('bookie-n').textContent = currentMatch.odds.draw.toFixed(2);
-            document.getElementById('bookie-2').textContent = currentMatch.odds.away.toFixed(2);
-
-            document.getElementById('desc-injuries').textContent = currentMatch.descriptions.injuries;
-            document.getElementById('desc-xg').textContent = currentMatch.descriptions.xg;
-            document.getElementById('desc-fatigue').textContent = currentMatch.descriptions.fatigue;
-            document.getElementById('desc-locker').textContent = currentMatch.descriptions.locker;
-
-            document.getElementById('slider-injuries').value = currentMatch.defaults.injuries;
-            document.getElementById('slider-xg').value = currentMatch.defaults.xg;
-            document.getElementById('slider-fatigue').value = currentMatch.defaults.fatigue;
-            document.getElementById('slider-locker').value = currentMatch.defaults.locker;
-
-            renderMatchList();
-            onSliderChange();
-            checkMatchQuotaLock();
-        }
-
-        function onSliderChange() {
-            const inj = parseInt(document.getElementById('slider-injuries').value, 10);
-            const xg = parseInt(document.getElementById('slider-xg').value, 10);
-            const fat = parseInt(document.getElementById('slider-fatigue').value, 10);
-            const loc = parseInt(document.getElementById('slider-locker').value, 10);
-
-            const fmt = v => v > 0 ? `+${v}%` : `${v}%`;
-            document.getElementById('val-injuries').textContent = fmt(inj);
-            document.getElementById('val-xg').textContent = fmt(xg);
-            document.getElementById('val-fatigue').textContent = fmt(fat);
-            document.getElementById('val-locker').textContent = fmt(loc);
-
-            const weightedShift = (inj * 0.35) + (xg * 0.30) + (fat * 0.20) + (loc * 0.15);
-            let pHome = Math.min(85, Math.max(10, Math.round(currentMatch.baseProb.home + weightedShift * 0.6)));
-            let pAway = Math.min(85, Math.max(10, Math.round(currentMatch.baseProb.away - weightedShift * 0.45)));
-            let pDraw = Math.max(5, 100 - pHome - pAway);
-            const sum = pHome + pDraw + pAway;
-            pHome = Math.round((pHome / sum) * 100);
-            pAway = Math.round((pAway / sum) * 100);
-            pDraw = 100 - pHome - pAway;
-
-            document.getElementById('prob-bar-1').style.width = `${pHome}%`;
-            document.getElementById('prob-bar-n').style.width = `${pDraw}%`;
-            document.getElementById('prob-bar-2').style.width = `${pAway}%`;
-            document.getElementById('prob-text-1').textContent = `${pHome}%`;
-            document.getElementById('prob-text-n').textContent = `${pDraw}%`;
-            document.getElementById('prob-text-2').textContent = `${pAway}%`;
-
-            const pickHome = pHome >= pAway;
-            const winProb = pickHome ? pHome : pAway;
-            currentRecommendedOdd = pickHome ? currentMatch.odds.home : currentMatch.odds.away;
-            const fairOdd = (100 / Math.max(15, winProb)).toFixed(2);
-            const edge = (winProb - (100 / currentRecommendedOdd)).toFixed(1);
-
-            document.getElementById('verdict-pick').textContent = pickHome ? `Victoire ${currentMatch.home.name} (1)` : `Victoire ${currentMatch.away.name} (2)`;
-            document.getElementById('verdict-odd').textContent = currentRecommendedOdd.toFixed(2);
-            document.getElementById('verdict-fair-odd').textContent = fairOdd;
-            document.getElementById('verdict-confidence').textContent = `${Math.min(92, Math.max(58, winProb + 24))}%`;
-            document.getElementById('ai-edge-badge').textContent = edge > 0 ? `+${edge}% Value` : `${edge}% Écart`;
-            if (currentMatch.aiReasoning) {
-                document.getElementById('verdict-reasoning').textContent = currentMatch.aiReasoning;
+            if (!unlocked) {
+                const lockedTitle = document.getElementById('locked-title');
+                const lockedDesc = document.getElementById('locked-desc');
+                if (currentUser) {
+                    lockedTitle.textContent = "Quota gratuit du jour déjà utilisé";
+                    lockedDesc.innerHTML = "Vous avez déjà consulté votre pronostic gratuit aujourd'hui. Passez au <strong>Pass VIP (4,99 €/mois)</strong> pour débloquer l'ensemble des matchs en illimité.";
+                } else {
+                    lockedTitle.textContent = "Débloquez cette prédiction IA";
+                    lockedDesc.innerHTML = "Inscrivez-vous gratuitement pour consulter <strong>1 analyse IA complète par jour</strong>, ou passez au Pass VIP (4,99 €/mois).";
+                }
+                return;
             }
-            calculateStake();
+
+            document.getElementById('prob-1').textContent = `${m.baseProb.home}%`;
+            document.getElementById('prob-n').textContent = `${m.baseProb.draw}%`;
+            document.getElementById('prob-2').textContent = `${m.baseProb.away}%`;
+            document.getElementById('detail-pick').textContent = m.pick;
+            document.getElementById('detail-value-badge').textContent = `Value ${m.valueEdge}`;
+            document.getElementById('detail-reasoning').textContent = m.aiReasoning;
+            recalculateStake();
         }
 
-        function resetFactors() {
-            selectMatch(currentMatch.id);
+        function recalculateStake() {
+            const br = parseFloat(document.getElementById('bankroll-input')?.value || '500') || 500;
+            const stake = (br * 0.035).toFixed(2);
+            const el = document.getElementById('recommended-stake');
+            if (el) el.textContent = `${stake} €`;
         }
 
-        function calculateStake() {
-            const bankrollInput = document.getElementById('bankroll-input');
-            const stakeAmountEl = document.getElementById('stake-amount');
-            const stakeProfitEl = document.getElementById('stake-profit');
-            if (!bankrollInput || !stakeAmountEl || !stakeProfitEl) return;
-            const bankroll = Math.max(10, parseFloat(bankrollInput.value) || 500);
-            const stake = (bankroll * (currentStakePct / 100));
-            const profit = stake * (currentRecommendedOdd - 1);
-            stakeAmountEl.textContent = `${stake.toFixed(2)} €`;
-            stakeProfitEl.textContent = `+${profit.toFixed(2)} €`;
-        }
-
+        // --- VUE LIVE ---
         function renderLiveMatches() {
             const grid = document.getElementById('live-matches-grid');
             if (!grid) return;
+            if (!liveMatchesData || liveMatchesData.length === 0) {
+                grid.innerHTML = `<div class="col-span-full glass-panel rounded-2xl p-8 text-center text-xs sm:text-sm text-slate-400 border-slate-800">Aucun match n'est actuellement en cours sur les championnats suivis. Revenez au coup d'envoi ou cliquez sur « Actualiser les scores en direct ».</div>`;
+                return;
+            }
             grid.innerHTML = liveMatchesData.map(m => `
                 <div class="glass-panel rounded-2xl p-5 border-slate-800 flex flex-col gap-4">
                     <div class="flex justify-between items-center text-xs">
                         <span class="text-cyan-400 font-semibold">${m.league}</span>
-                        <span class="px-2.5 py-0.5 rounded-full bg-rose-500/20 text-rose-400 font-bold">${m.minute}' EN DIRECT</span>
+                        <span class="px-2.5 py-0.5 rounded-full bg-rose-500/20 text-rose-400 font-bold">${m.statusLabel}</span>
                     </div>
                     <div class="flex items-center justify-between text-center bg-slate-950 p-4 rounded-xl border border-slate-800">
-                        <div class="font-bold text-sm sm:text-base text-white w-1/3">${m.home.name}</div>
+                        <div class="font-bold text-sm text-white w-1/3">${m.home.name}</div>
                         <div class="text-2xl font-black text-emerald-400 w-1/3">${m.home.score} - ${m.away.score}</div>
-                        <div class="font-bold text-sm sm:text-base text-white w-1/3">${m.away.name}</div>
+                        <div class="font-bold text-sm text-white w-1/3">${m.away.name}</div>
                     </div>
                     <div class="grid grid-cols-3 gap-2 text-center text-xs">
                         <div class="bg-slate-900 p-2 rounded-lg"><span class="text-slate-400 block">IA 1</span><strong class="text-emerald-400">${m.liveProbs.home}%</strong></div>
@@ -1158,191 +777,66 @@
             `).join('');
         }
 
-        function simulateLiveEvent() {
-            const target = liveMatchesData[0];
-            target.minute = Math.min(89, target.minute + 7);
-            target.home.score += 1;
-            target.liveProbs = { home: 86, draw: 11, away: 3 };
-            target.liveAdvice = `But de ${target.home.name} à la ${target.minute}e ! Probabilité de victoire portée à 86%.`;
+        async function refreshLiveMatches() {
+            await fetchRealMatchesFromSupabase();
             renderLiveMatches();
         }
 
-        function renderSafeAndCombo() {
-            const safeList = document.getElementById('safe-picks-list');
-            const comboList = document.getElementById('combo-selections-list');
-            const overlay = document.getElementById('vip-paywall-overlay');
-            if (overlay) {
-                if (isVipUser) overlay.classList.add('hidden');
-                else overlay.classList.remove('hidden');
-            }
-            if (safeList) {
-                safeList.innerHTML = [
-                    { match: "Inter Milan vs Juventus", pick: "Inter Milan ou Nul (1X)", odd: "1.26", conf: "89%" },
-                    { match: "Paris SG vs Real Madrid", pick: "Plus de 1.5 buts dans le match", odd: "1.24", conf: "87%" },
-                    { match: "Arsenal vs Liverpool", pick: "Les 2 équipes marquent : Oui", odd: "1.55", conf: "83%" }
-                ].map(s => `
-                    <div class="bg-slate-900/80 border border-slate-800 rounded-xl p-3.5 flex items-center justify-between">
-                        <div><div class="text-xs font-bold text-white">${s.match}</div><div class="text-xs text-emerald-400 font-semibold mt-0.5">${s.pick}</div></div>
-                        <div class="text-right"><span class="text-sm font-black text-white block">@${s.odd}</span><span class="text-[10px] text-slate-400">Sécurité ${s.conf}</span></div>
+        // --- VUE PRONOS SÛRS ---
+        function renderSafePicks() {
+            const grid = document.getElementById('safe-picks-grid');
+            if (!grid) return;
+            const top = [...matchesData]
+                .sort((a, b) => Math.max(b.baseProb.home, b.baseProb.away) - Math.max(a.baseProb.home, a.baseProb.away))
+                .slice(0, 3);
+            grid.innerHTML = top.map(m => {
+                const maxP = Math.max(m.baseProb.home, m.baseProb.away);
+                return `
+                    <div class="bg-slate-950 border border-slate-800 rounded-2xl p-4 flex flex-col gap-2">
+                        <span class="text-[11px] text-cyan-400 font-bold">${m.league}</span>
+                        <h3 class="font-extrabold text-sm text-white">${m.home.name} vs ${m.away.name}</h3>
+                        <div class="flex items-center justify-between pt-2 border-t border-slate-800 text-xs">
+                            <span class="text-emerald-400 font-bold">${m.pick}</span>
+                            <span class="px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 font-black">${maxP}%</span>
+                        </div>
                     </div>
-                `).join('');
-            }
-            if (comboList) {
-                comboList.innerHTML = [
-                    { match: "Paris SG vs Real Madrid", pick: "Victoire Paris SG", odd: "2.10" },
-                    { match: "Arsenal vs Liverpool", pick: "Victoire Arsenal", odd: "2.25" },
-                    { match: "Inter Milan vs Juventus", pick: "Victoire Inter Milan", odd: "1.78" },
-                    { match: "O. Marseille vs AS Monaco", pick: "Plus de 2.5 buts", odd: "1.76" }
-                ].map(c => `
-                    <div class="bg-slate-900 border border-slate-800 rounded-xl p-3 flex justify-between items-center text-xs">
-                        <div><span class="font-bold text-white block">${c.match}</span><span class="text-amber-400">${c.pick}</span></div>
-                        <span class="font-black text-white">@${c.odd}</span>
-                    </div>
-                `).join('');
-            }
+                `;
+            }).join('');
         }
 
-        let leaderboardEntries = [
-            { user: "KylianStats_75", type: "combine", record: "14V - 4D", profit: "+412.50 €" },
-            { user: "ValueHunterPro", type: "simple", record: "22V - 6D", profit: "+318.00 €" },
-            { user: "Lucas_L1", type: "simple", record: "18V - 7D", profit: "+245.80 €" },
-            { user: "MaximeROI", type: "combine", record: "9V - 5D", profit: "+198.40 €" }
-        ];
-
-        function setTournamentBetType(type) {
-            tournamentBetType = type;
-            document.getElementById('btn-bet-simple').className = type === 'simple'
-                ? "py-2 px-3 rounded-xl text-xs font-bold bg-emerald-500/20 text-emerald-400 border border-emerald-500/50 cursor-pointer"
-                : "py-2 px-3 rounded-xl text-xs font-bold bg-slate-900 text-slate-400 border border-slate-800 cursor-pointer";
-            document.getElementById('btn-bet-combine').className = type === 'combine'
-                ? "py-2 px-3 rounded-xl text-xs font-bold bg-emerald-500/20 text-emerald-400 border border-emerald-500/50 cursor-pointer"
-                : "py-2 px-3 rounded-xl text-xs font-bold bg-slate-900 text-slate-400 border border-slate-800 cursor-pointer";
-            renderTournamentForm();
-        }
-
-        function renderTournamentForm() {
-            const box = document.getElementById('tournament-selection-box');
-            const winEl = document.getElementById('tournament-potential-win');
-            if (!box || !winEl) return;
-            if (tournamentBetType === 'simple') {
-                box.innerHTML = `<div class="flex justify-between text-xs"><span class="text-white font-bold">${currentMatch.home.name} vs ${currentMatch.away.name}</span><span class="text-emerald-400 font-bold">@${currentMatch.odds.home.toFixed(2)}</span></div>`;
-                winEl.textContent = `${(20 * currentMatch.odds.home).toFixed(2)} €`;
-            } else {
-                box.innerHTML = `<div class="text-xs text-white font-bold">Combiné 3 sélections IA • Cote globale @6.84</div>`;
-                winEl.textContent = `${(20 * 6.84).toFixed(2)} €`;
-            }
-        }
-
-        function submitTournamentTicket() {
-            const pseudo = (document.getElementById('tournament-username').value || 'Joueur').trim();
-            leaderboardEntries.unshift({ user: pseudo, type: tournamentBetType, record: "1V - 0D", profit: "+42.00 €" });
-            const fb = document.getElementById('tournament-feedback');
-            fb.classList.remove('hidden');
-            setTimeout(() => fb.classList.add('hidden'), 2500);
-            renderLeaderboard();
-        }
-
-        function filterLeaderboard(filter) {
-            currentLeaderboardFilter = filter;
-            renderLeaderboard();
-        }
-
-        function renderLeaderboard() {
-            const tbody = document.getElementById('leaderboard-tbody');
-            if (!tbody) return;
-            const list = currentLeaderboardFilter === 'all' ? leaderboardEntries : leaderboardEntries.filter(e => e.type === currentLeaderboardFilter);
-            tbody.innerHTML = list.map((e, i) => `
-                <tr>
-                    <td class="py-2.5 font-bold text-slate-400">#${i + 1}</td>
-                    <td class="font-bold text-white">${e.user}</td>
-                    <td><span class="px-2 py-0.5 rounded bg-slate-800 text-[10px] uppercase">${e.type}</span></td>
-                    <td class="text-slate-300">${e.record}</td>
-                    <td class="text-right font-extrabold text-emerald-400">${e.profit}</td>
-                </tr>
-            `).join('');
-        }
-
-        function toggleHistoryModal() {
-            const modal = document.getElementById('history-modal');
-            modal.classList.toggle('hidden');
-            if (!modal.classList.contains('hidden') && !roiChartInstance && window.Chart) {
-                const ctx = document.getElementById('roiChart').getContext('2d');
-                roiChartInstance = new Chart(ctx, {
-                    type: 'line',
-                    data: {
-                        labels: ['S1', 'S2', 'S3', 'S4', 'S5', 'S6', 'S7', 'S8'],
-                        datasets: [{ label: 'ROI Cumulé (%)', data: [2.1, 5.4, 4.8, 9.2, 12.6, 14.1, 16.8, 18.4], borderColor: '#10b981', backgroundColor: 'rgba(16,185,129,0.15)', fill: true, tension: 0.35 }]
-                    },
-                    options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } } }
-                });
-            }
-        }
-
-        function togglePricingModal() {
-            document.getElementById('pricing-modal').classList.toggle('hidden');
-        }
-
-        function activateVipPlan(planLabel) {
-            isVipUser = true;
-            if (currentUser) {
-                currentUser.isVip = true;
-                currentUser.vipPlan = planLabel;
-                saveActiveSession(currentUser);
-            }
-            document.getElementById('header-vip-label').textContent = 'Membre VIP Actif';
-            togglePricingModal();
-            checkMatchQuotaLock();
-            renderMatchList();
-            renderSafeAndCombo();
-        }
-
-        // =====================================================================
-        // SUPABASE & AUTHENTIFICATION MEMBRES / ADMIN
-        // =====================================================================
-        const DEFAULT_SUPABASE_URL = "";
-        const DEFAULT_SUPABASE_ANON_KEY = "";
-
-        let supabaseClient = null;
-        let currentUser = null;
-        let authMode = 'register';
-
+        // --- SUPABASE ---
         function initSupabaseClient() {
-            const url = (localStorage.getItem('pronopulse_sb_url') || DEFAULT_SUPABASE_URL).trim();
-            const key = (localStorage.getItem('pronopulse_sb_key') || DEFAULT_SUPABASE_ANON_KEY).trim();
-            if (url && document.getElementById('sb-url-input')) document.getElementById('sb-url-input').value = url;
-            if (key && document.getElementById('sb-key-input')) document.getElementById('sb-key-input').value = key;
+            const url = (localStorage.getItem(STORAGE_KEYS.SB_URL) || DEFAULT_SUPABASE_URL).trim();
+            const key = (localStorage.getItem(STORAGE_KEYS.SB_KEY) || DEFAULT_SUPABASE_ANON_KEY).trim();
+            const badge = document.getElementById('supabase-status-badge');
+
+            if (document.getElementById('admin-sb-url')) document.getElementById('admin-sb-url').value = url;
+            if (document.getElementById('admin-sb-key')) document.getElementById('admin-sb-key').value = key;
 
             if (url && key && window.supabase) {
                 try {
                     supabaseClient = window.supabase.createClient(url, key);
-                    const badge = document.getElementById('supabase-connection-badge');
                     if (badge) {
-                        badge.textContent = 'Connecté à Supabase';
-                        badge.className = 'px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-500/15 text-emerald-400 border border-emerald-500/30';
+                        badge.textContent = "Connecté en direct";
+                        badge.className = "px-3 py-1 rounded-full bg-emerald-500/20 text-emerald-400 text-xs font-bold";
                     }
                     fetchRealMatchesFromSupabase();
+                    return;
                 } catch (e) {
-                    console.warn("Erreur init Supabase:", e);
+                    console.error("Erreur init Supabase:", e);
                 }
             }
+            matchesData = [...FALLBACK_MATCHES];
+            updateLeagueFilterOptions();
+            selectMatch(matchesData[0].id);
         }
 
-        async function saveSupabaseConfig() {
-            const url = document.getElementById('sb-url-input').value.trim().replace(/\/+$/, '');
-            const key = document.getElementById('sb-key-input').value.trim();
-            const fb = document.getElementById('sb-feedback-msg');
-            if (!url || !key) {
-                fb.textContent = "Veuillez renseigner l'URL et la clé publique Supabase.";
-                fb.className = "mt-3 text-xs font-semibold px-3 py-2 rounded-xl bg-rose-500/15 text-rose-300 border border-rose-500/30";
-                fb.classList.remove('hidden');
-                return;
-            }
-            localStorage.setItem('pronopulse_sb_url', url);
-            localStorage.setItem('pronopulse_sb_key', key);
+        function saveSupabaseConfig() {
+            const url = document.getElementById('admin-sb-url').value.trim();
+            const key = document.getElementById('admin-sb-key').value.trim();
+            localStorage.setItem(STORAGE_KEYS.SB_URL, url);
+            localStorage.setItem(STORAGE_KEYS.SB_KEY, key);
             initSupabaseClient();
-            fb.textContent = "Configuration Supabase enregistrée et synchronisée !";
-            fb.className = "mt-3 text-xs font-semibold px-3 py-2 rounded-xl bg-emerald-500/15 text-emerald-300 border border-emerald-500/30";
-            fb.classList.remove('hidden');
         }
 
         async function fetchRealMatchesFromSupabase() {
@@ -1354,11 +848,10 @@
                     .order('updated_at', { ascending: false })
                     .limit(100);
 
-                if (error) {
-                    console.warn("Erreur lecture table predictions:", error.message);
-                    return;
-                }
+                if (error) throw error;
+
                 if (data && data.length > 0) {
+                    const liveRows = [];
                     matchesData = data.map(row => {
                         const p = row.payload || {};
                         const homeName = p.home_team || (row.match_label ? row.match_label.split(' vs ')[0] : 'Domicile');
@@ -1368,6 +861,7 @@
                         const p1 = parseFloat(String(probs["1"] || "45").replace('%', '')) || 45;
                         const pn = parseFloat(String(probs["N"] || "28").replace('%', '')) || 28;
                         const p2 = parseFloat(String(probs["2"] || "27").replace('%', '')) || 27;
+
                         const kickoffDate = p.kickoff ? new Date(p.kickoff) : null;
                         const isValidKickoff = kickoffDate && !isNaN(kickoffDate);
                         const kickoffTs = isValidKickoff ? kickoffDate.getTime() : Number.MAX_SAFE_INTEGER;
@@ -1378,199 +872,220 @@
                             ? `${shortKickoff} • ${p.venue || 'Stade officiel'}`
                             : (p.venue || 'Aujourd’hui');
 
+                        const statusShort = p.status_short || 'NS';
+                        if (['1H', 'HT', '2H', 'ET', 'P'].includes(statusShort)) {
+                            liveRows.push({
+                                id: row.fixture_id,
+                                league: p.league || "Compétition Officielle",
+                                statusLabel: statusShort === 'HT' ? 'MI-TEMPS' : `${p.elapsed || 1}' EN DIRECT`,
+                                home: { name: homeName, score: p.goals_home ?? 0 },
+                                away: { name: awayName, score: p.goals_away ?? 0 },
+                                liveProbs: { home: Math.round(p1), draw: Math.round(pn), away: Math.round(p2) },
+                                liveAdvice: p.ai_reasoning || "Recalcul dynamique des probabilités en cours de match."
+                            });
+                        }
+
                         return {
                             id: row.fixture_id,
                             league: p.league || "Compétition Officielle",
                             time: timeStr,
                             kickoffTs: kickoffTs,
                             shortKickoff: shortKickoff,
-                            home: { name: homeName, short: homeName.slice(0, 3).toUpperCase(), form: "V N V V N" },
-                            away: { name: awayName, short: awayName.slice(0, 3).toUpperCase(), form: "N V D V V" },
+                            home: { name: homeName, short: homeName.slice(0, 3).toUpperCase() },
+                            away: { name: awayName, short: awayName.slice(0, 3).toUpperCase() },
                             odds: { home: Number(odds.home) || 2.10, draw: Number(odds.draw) || 3.40, away: Number(odds.away) || 3.25 },
                             baseProb: { home: Math.round(p1), draw: Math.round(pn), away: Math.round(p2) },
-                            defaults: { injuries: p.injuries_impact || 0, xg: 4, fatigue: 0, locker: p.locker_impact || 0 },
-                            descriptions: {
-                                injuries: p.ai_reasoning || "Analyse officielle des absences mise à jour par l'IA.",
-                                xg: `Cote juste IA estimée : @${p.fair_ai_odd || '1.95'} (Edge : ${p.value_edge_pct || '+0%'}).`,
-                                fatigue: "Calendrier officiel synchronisé.",
-                                locker: "Signaux contextuels avant-match intégrés."
-                            },
-                            aiReasoning: p.ai_reasoning || ""
+                            pick: p.recommended_pick || `Victoire ${homeName}`,
+                            valueEdge: p.value_edge_pct || "+0.0%",
+                            aiReasoning: p.ai_reasoning || "Analyse statistique et contextuelle mise à jour."
                         };
                     });
+
+                    liveMatchesData = liveRows;
                     matchesData.sort((a, b) => (a.kickoffTs || Number.MAX_SAFE_INTEGER) - (b.kickoffTs || Number.MAX_SAFE_INTEGER));
+                    renderLiveMatches();
                     updateLeagueFilterOptions();
                     selectMatch(matchesData[0].id);
                 }
             } catch (err) {
-                console.warn("Exception fetchRealMatchesFromSupabase:", err);
+                console.error("Erreur lecture Supabase:", err);
             }
         }
 
-        function getUsersDatabase() {
-            try {
-                const raw = JSON.parse(localStorage.getItem('pronopulse_users_db') || 'null');
-                if (Array.isArray(raw) && raw.length > 0) return raw;
-            } catch (e) {}
-            const seed = [
-                { id: 'admin-1', username: 'Admin_PronoPulse', email: 'admin@pronopulse.ai', role: 'admin', isVip: true, vipPlan: 'Propriétaire' },
-                { id: 'user-1', username: 'AlexProno_92', email: 'alex@exemple.fr', role: 'member', isVip: false, vipPlan: 'Gratuit' }
-            ];
-            localStorage.setItem('pronopulse_users_db', JSON.stringify(seed));
-            return seed;
+        // --- AUTHENTIFICATION & ADMIN ---
+        function getUsersDb() {
+            try { return JSON.parse(localStorage.getItem(STORAGE_KEYS.USERS_DB) || '[]'); } catch { return []; }
         }
-
-        function saveUsersDatabase(db) {
-            try { localStorage.setItem('pronopulse_users_db', JSON.stringify(db)); } catch (e) {}
+        function saveUsersDb(list) {
+            localStorage.setItem(STORAGE_KEYS.USERS_DB, JSON.stringify(list));
         }
-
-        function saveActiveSession(user) {
-            try { localStorage.setItem('pronopulse_active_session', JSON.stringify(user)); } catch (e) {}
-        }
-
-        function switchAuthMode(mode) {
-            authMode = mode;
-            const pseudoGroup = document.getElementById('auth-pseudo-group');
-            const pseudoInput = document.getElementById('auth-username');
-            const submitBtn = document.getElementById('auth-submit-btn');
-            const tabReg = document.getElementById('auth-tab-register');
-            const tabLog = document.getElementById('auth-tab-login');
-            if (mode === 'register') {
-                pseudoGroup.classList.remove('hidden');
-                pseudoInput.required = true;
-                submitBtn.textContent = "S'inscrire et accéder au site";
-                tabReg.className = "py-2 rounded-lg text-xs font-extrabold bg-emerald-500/20 text-emerald-400 border border-emerald-500/40 cursor-pointer";
-                tabLog.className = "py-2 rounded-lg text-xs font-bold text-slate-400 cursor-pointer";
+        function saveCurrentUser(u) {
+            currentUser = u;
+            if (u) {
+                localStorage.setItem(STORAGE_KEYS.USER, JSON.stringify(u));
+                const db = getUsersDb();
+                const idx = db.findIndex(x => x.email === u.email);
+                if (idx >= 0) db[idx] = u; else db.push(u);
+                saveUsersDb(db);
             } else {
-                pseudoGroup.classList.add('hidden');
-                pseudoInput.required = false;
-                submitBtn.textContent = "Se connecter";
-                tabLog.className = "py-2 rounded-lg text-xs font-extrabold bg-emerald-500/20 text-emerald-400 border border-emerald-500/40 cursor-pointer";
-                tabReg.className = "py-2 rounded-lg text-xs font-bold text-slate-400 cursor-pointer";
+                localStorage.removeItem(STORAGE_KEYS.USER);
             }
+            updateAuthUI();
         }
 
-        function applyUserSession(user) {
-            currentUser = user;
-            isVipUser = Boolean(user.isVip || user.role === 'admin');
-            saveActiveSession(user);
+        function updateAuthUI() {
+            const btnOpen = document.getElementById('btn-open-auth');
+            const badgeArea = document.getElementById('user-badge-area');
+            const tabAdmin = document.getElementById('tab-admin');
 
+            if (currentUser) {
+                btnOpen.classList.add('hidden');
+                badgeArea.classList.remove('hidden');
+                badgeArea.classList.add('flex');
+                document.getElementById('user-display-name').textContent = currentUser.username;
+                const roleBadge = document.getElementById('user-role-badge');
+                if (currentUser.role === 'admin') {
+                    roleBadge.textContent = 'ADMIN';
+                    roleBadge.className = 'px-2 py-0.5 rounded-md bg-rose-500/20 text-rose-300 text-[10px] font-bold';
+                    tabAdmin.classList.remove('hidden');
+                } else if (currentUser.isVip) {
+                    roleBadge.textContent = 'VIP';
+                    roleBadge.className = 'px-2 py-0.5 rounded-md bg-amber-500/20 text-amber-300 text-[10px] font-bold';
+                    tabAdmin.classList.add('hidden');
+                } else {
+                    roleBadge.textContent = 'Gratuit';
+                    roleBadge.className = 'px-2 py-0.5 rounded-md bg-slate-800 text-slate-300 text-[10px] font-bold';
+                    tabAdmin.classList.add('hidden');
+                }
+            } else {
+                btnOpen.classList.remove('hidden');
+                badgeArea.classList.add('hidden');
+                badgeArea.classList.remove('flex');
+                tabAdmin.classList.add('hidden');
+            }
+            if (selectedMatchId) selectMatch(selectedMatchId);
+        }
+
+        function openAuthModal() {
+            document.getElementById('auth-gate-modal').classList.remove('hidden');
+        }
+        function closeAuthModal() {
             document.getElementById('auth-gate-modal').classList.add('hidden');
-            const loginBtn = document.getElementById('header-login-btn');
-            if (loginBtn) loginBtn.classList.add('hidden');
-            document.getElementById('user-account-pill').classList.remove('hidden');
-            document.getElementById('header-username').textContent = user.username;
-            if (isVipUser) {
-                document.getElementById('header-vip-label').textContent = user.role === 'admin' ? 'Propriétaire Admin' : 'Membre VIP Actif';
-            }
-            if (user.role === 'admin') {
-                document.getElementById('tab-btn-admin').classList.remove('hidden');
-            } else {
-                document.getElementById('tab-btn-admin').classList.add('hidden');
-            }
-            checkMatchQuotaLock();
-            renderMatchList();
-
-            if (pendingTabAfterAuth) {
-                const target = pendingTabAfterAuth;
-                pendingTabAfterAuth = null;
-                switchMainTab(target);
-            }
         }
 
-        function handleAuthSubmit(event) {
-            event.preventDefault();
-            const email = (document.getElementById('auth-email').value || '').trim().toLowerCase();
-            const username = (document.getElementById('auth-username').value || '').trim() || email.split('@')[0];
-            const errEl = document.getElementById('auth-error-msg');
-            if (errEl) errEl.classList.add('hidden');
+        function handleAuthSubmit(e) {
+            e.preventDefault();
+            const username = document.getElementById('auth-username').value.trim();
+            const email = document.getElementById('auth-email').value.trim().toLowerCase();
+            const existing = getUsersDb().find(u => u.email === email);
+            const userObj = existing || {
+                username,
+                email,
+                role: email === 'admin@pronopulse.ai' ? 'admin' : 'member',
+                isVip: email === 'admin@pronopulse.ai'
+            };
+            saveCurrentUser(userObj);
+            closeAuthModal();
+            switchMainTab('matches');
+        }
 
-            const db = getUsersDatabase();
-            let user = db.find(u => u.email.toLowerCase() === email);
+        function loginAsAdminDemo() {
+            saveCurrentUser({
+                username: 'Propriétaire Admin',
+                email: 'admin@pronopulse.ai',
+                role: 'admin',
+                isVip: true
+            });
+            closeAuthModal();
+            switchMainTab('admin');
+        }
 
-            if (authMode === 'login') {
-                if (!user) {
-                    user = { id: 'user-' + Date.now(), username: email.split('@')[0], email, role: 'member', isVip: false, vipPlan: 'Gratuit' };
-                    db.push(user);
-                    saveUsersDatabase(db);
-                }
-            } else {
-                if (!user) {
-                    const isOwner = email === 'admin@pronopulse.ai';
-                    user = {
-                        id: 'user-' + Date.now(),
-                        username,
-                        email,
-                        role: isOwner ? 'admin' : 'member',
-                        isVip: isOwner,
-                        vipPlan: isOwner ? 'Propriétaire' : 'Gratuit'
-                    };
-                    db.push(user);
-                    saveUsersDatabase(db);
-                }
+        function activateDemoVip() {
+            if (!currentUser) {
+                openAuthModal();
+                return;
             }
-            if (!pendingTabAfterAuth) pendingTabAfterAuth = 'analyzer';
-            applyUserSession(user);
+            currentUser.isVip = true;
+            saveCurrentUser(currentUser);
+            switchMainTab('matches');
         }
 
-        function quickAdminDemoLogin() {
-            const db = getUsersDatabase();
-            const adminUser = db.find(u => u.role === 'admin') || { id: 'admin-1', username: 'Admin_PronoPulse', email: 'admin@pronopulse.ai', role: 'admin', isVip: true, vipPlan: 'Propriétaire' };
-            if (!pendingTabAfterAuth) pendingTabAfterAuth = 'admin';
-            applyUserSession(adminUser);
+        function logoutUser() {
+            saveCurrentUser(null);
+            switchMainTab('home');
         }
 
-        function adminToggleUserVip(userId) {
-            const db = getUsersDatabase();
-            const u = db.find(x => x.id === userId);
-            if (!u) return;
-            u.isVip = !u.isVip;
-            u.vipPlan = u.isVip ? 'VIP Offert Admin' : 'Gratuit';
-            saveUsersDatabase(db);
-            renderAdminMembers();
-        }
-
-        function renderAdminMembers() {
-            const tbody = document.getElementById('admin-members-tbody');
-            const search = (document.getElementById('admin-search-member')?.value || '').toLowerCase();
-            const db = getUsersDatabase();
-
-            const vipCount = db.filter(u => u.isVip).length;
-            if (document.getElementById('admin-kpi-total')) document.getElementById('admin-kpi-total').textContent = db.length;
-            if (document.getElementById('admin-kpi-vip')) document.getElementById('admin-kpi-vip').textContent = vipCount;
-            if (document.getElementById('admin-kpi-mrr')) document.getElementById('admin-kpi-mrr').textContent = `${(vipCount * 4.99).toFixed(2).replace('.', ',')} €`;
-
-            if (!tbody) return;
-            const filtered = db.filter(u => u.username.toLowerCase().includes(search) || u.email.toLowerCase().includes(search));
-            tbody.innerHTML = filtered.map(u => `
-                <tr>
-                    <td class="py-2.5 font-bold text-white">${u.username}</td>
-                    <td class="text-slate-400">${u.email}</td>
-                    <td><span class="px-2 py-0.5 rounded text-[10px] font-bold uppercase ${u.role === 'admin' ? 'bg-rose-500/20 text-rose-300' : 'bg-slate-800 text-slate-300'}">${u.role}</span></td>
-                    <td><span class="px-2 py-0.5 rounded text-[10px] font-bold ${u.isVip ? 'bg-amber-500/20 text-amber-300' : 'bg-slate-800 text-slate-400'}">${u.vipPlan}</span></td>
-                    <td class="text-right">
-                        <button type="button" onclick="adminToggleUserVip('${u.id}')" class="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-slate-800 hover:bg-slate-700 text-cyan-300 cursor-pointer">
-                            ${u.isVip ? 'Passer Gratuit' : 'Activer VIP'}
-                        </button>
-                    </td>
-                </tr>
+        function renderAdminUsers() {
+            const listEl = document.getElementById('admin-users-list');
+            if (!listEl) return;
+            const users = getUsersDb();
+            if (users.length === 0) {
+                listEl.innerHTML = `<p class="text-xs text-slate-400">Aucun membre enregistré pour le moment.</p>`;
+                return;
+            }
+            listEl.innerHTML = users.map(u => `
+                <div class="flex items-center justify-between bg-slate-950 border border-slate-800 rounded-xl px-4 py-2.5 text-xs">
+                    <div>
+                        <strong class="text-white">${u.username}</strong> <span class="text-slate-400">(${u.email})</span>
+                    </div>
+                    <button onclick="adminToggleVip('${u.email}')" class="px-3 py-1 rounded-lg font-bold cursor-pointer ${u.isVip ? 'bg-amber-500/20 text-amber-300' : 'bg-slate-800 text-slate-300'}">
+                        ${u.isVip ? 'VIP Actif (Désactiver)' : 'Passer VIP'}
+                    </button>
+                </div>
             `).join('');
         }
 
-        document.addEventListener('DOMContentLoaded', () => {
-            if (window.lucide) lucide.createIcons();
-            initSupabaseClient();
-            updateLeagueFilterOptions();
-            selectMatch(matchesData[0].id);
-            renderActivityLogs();
-            startCronCountdown();
+        function adminToggleVip(email) {
+            const db = getUsersDb();
+            const u = db.find(x => x.email === email);
+            if (u) {
+                u.isVip = !u.isVip;
+                saveUsersDb(db);
+                if (currentUser && currentUser.email === email) saveCurrentUser(u);
+                renderAdminUsers();
+            }
+        }
 
-            try {
-                const savedSession = JSON.parse(localStorage.getItem('pronopulse_active_session') || 'null');
-                if (savedSession && savedSession.email) {
-                    applyUserSession(savedSession);
+        // --- MENTIONS LÉGALES ---
+        function openLegalModal(type) {
+            const titleEl = document.getElementById('legal-modal-title');
+            const bodyEl = document.getElementById('legal-modal-body');
+            const texts = {
+                mentions: {
+                    title: "Mentions Légales (LCEN)",
+                    body: "<p><strong>Éditeur :</strong> PronoPulse AI — Plateforme indépendante d'analyse statistique sportive.</p><p><strong>Hébergement :</strong> Vercel Inc., 340 S Lemon Ave #4133 Walnut, CA 91789, USA.</p><p><strong>Contact :</strong> contact@pronopulse.ai</p>"
+                },
+                cgv: {
+                    title: "Conditions Générales de Vente et d'Utilisation (CGV / CGU)",
+                    body: "<p>L'accès au service PronoPulse AI est strictement réservé aux personnes majeures (18 ans et plus).</p><p>L'abonnement Pass VIP (4,99 €/mois) est sans engagement de durée et résiliable à tout moment. Les analyses fournies constituent une aide statistique à la décision et ne garantissent aucun gain financier.</p>"
+                },
+                rgpd: {
+                    title: "Politique de Confidentialité (RGPD)",
+                    body: "<p>Conformément au Règlement Général sur la Protection des Données (UE 2016/679), vos données personnelles (pseudo, adresse e-mail, préférences de championnats) sont uniquement utilisées pour la gestion de votre compte et ne sont jamais revendues à des tiers.</p>"
+                },
+                jeu: {
+                    title: "Charte Jeu Responsable & Prévention (ANJ)",
+                    body: "<p>Les jeux d'argent et de hasard sont interdits aux mineurs (-18 ans). Jouer comporte des risques : endettement, isolement, dépendance.</p><p>Pour être aidé, appelez le <strong>09 74 75 13 13</strong> (appel non surtaxé) ou consultez <strong>www.joueurs-info-service.fr</strong>.</p>"
                 }
-            } catch (e) {}
+            };
+            const item = texts[type] || texts.mentions;
+            titleEl.textContent = item.title;
+            bodyEl.innerHTML = item.body;
+            document.getElementById('legal-modal').classList.remove('hidden');
+        }
+        function closeLegalModal() {
+            document.getElementById('legal-modal').classList.add('hidden');
+        }
+
+        // --- INITIALISATION ---
+        document.addEventListener('DOMContentLoaded', () => {
+            try {
+                const savedU = localStorage.getItem(STORAGE_KEYS.USER);
+                if (savedU) currentUser = JSON.parse(savedU);
+            } catch {}
+            updateAuthUI();
+            initSupabaseClient();
+            if (window.lucide) lucide.createIcons();
         });
     </script>
 </body>
