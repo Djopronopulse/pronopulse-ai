@@ -1,4 +1,4 @@
-name: PronoPulse AI - Mise à jour automatique des prédictions
+name: PronoPulse AI Cron
 
 on:
 schedule:
@@ -9,18 +9,18 @@ jobs:
 run-ai-predictor:
 runs-on: ubuntu-latest
 steps:
-- name: Récupérer le code du dépôt
+- name: Checkout repository
 uses: actions/checkout@v4
 
-  - name: Installer Python 3.11
+  - name: Setup Python
     uses: actions/setup-python@v5
     with:
       python-version: '3.11'
 
-  - name: Installer les dépendances
+  - name: Install dependencies
     run: pip install requests google-genai
 
-  - name: Exécuter le moteur IA PronoPulse
+  - name: Run prediction engine
     env:
       SUPABASE_URL: \${{ secrets.SUPABASE_URL }}
       SUPABASE_SERVICE_KEY: \${{ secrets.SUPABASE_SERVICE_KEY }}
