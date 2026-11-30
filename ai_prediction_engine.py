@@ -22,14 +22,26 @@ SUPABASE_SERVICE_KEY = os.getenv("SUPABASE_SERVICE_KEY", "VOTRE_CLE_SERVICE_ROLE
 # Initialisation du client officiel Google GenAI
 client = genai.Client(api_key=GEMINI_API_KEY)
 
-# IDs des grandes compétitions prioritaires (LDC, Premier League, Ligue 1, Liga, Serie A, Bundesliga)
+# IDs des grandes compétitions prioritaires (LDC, Europa, Premier League, Ligue 1, Liga, Serie A, Bundesliga)
 TOP_LEAGUE_IDS = {2, 3, 39, 61, 140, 135, 78}
+
+
+class ContextAnalysisResult(BaseModel):
+    """Schéma JSON structuré retourné par Gemini pour l'analyse du match."""
+    home_injury_impact: int = Field(description="Impact négatif des absences domicile entre -25 et 0")
+    away_injury_impact: int = Field(description="Impact négatif des absences extérieur entre -25 et 0")
+    home_locker_room_score: int = Field(description="Climat vestiaire domicile entre -15 et +15")
+    away_locker_room_score: int = Field(description="Climat vestiaire extérieur entre -15 et +15")
+    key_signals_summary: str = Field(description="Résumé concis en français des facteurs clés du match")
+
+
 def fetch_today_real_fixtures(max_matches: int = 3) -> List[Dict]:
     """
     Récupère les vrais matchs du jour depuis API-Football en priorisant
     les grands championnats européens (3 matchs max = 90 requêtes/jour max).
     """
     if "VOTRE_CLE" in API_FOOTBALL_KEY or not API_FOOTBALL_KEY:
+        print("[Avertissement] API_FOOTBALL_KEY manquante ou invalide.")
         return []
 
     today_str = datetime.utcnow().strftime("%Y-%m-%d")
@@ -116,7 +128,6 @@ def analyze_context_with_gemini(home_team: str, away_team: str, injuries: List[D
     """
 
     try:
-        # Un seul appel léger compatible avec le forfait gratuit Google AI Studio
         structured_response = client.models.generate_content(
             model="gemini-2.5-flash-lite",
             contents=prompt,
@@ -129,10 +140,17 @@ def analyze_context_with_gemini(home_team: str, away_team: str, injuries: List[D
         return ContextAnalysisResult.model_validate_json(structured_response.text)
     except Exception as e:
         print(f"[Info IA - Bascule calcul mathématique local] {e}")
-        # Calcul de secours déterministe basé sur le nombre d'absents officiels
         home_abs = sum(1 for i in injuries if i.get("team") == home_team)
         away_abs = sum(1 for i in injuries if i.get("team") == away_team)
         return ContextAnalysisResult(
+            home_injury_impact=-min(20, home_abs * 4),
+            away_injury_impact=-min(20, away_abs * 4),
+            home_locker_room_score=3,
+            away_locker_room_score=0,
+            key_signals_summary=f"Analyse statistique officielle : {home_abs} absent(s) côté {home_team}, {away_abs} côté {away_team}.",
+        )
+
+
 def compute_final_prediction(fixture_obj: Dict) -> Dict:
     """
     Orchestre le calcul final en combinant probabilités mathématiques,
@@ -155,7 +173,7 @@ def compute_final_prediction(fixture_obj: Dict) -> Dict:
 
     prob_home = round(min(0.85, max(0.10, quant_data["base_prob"]["home"] + injury_diff + locker_diff)), 3)
     prob_away = round(min(0.85, max(0.10, quant_data["base_prob"]["away"] - (injury_diff + locker_diff) * 0.85)), 3)
-    prob_draw = round(1.0 - prob_home - prob_away, 3)
+    prob_draw = round(max(0.05, 1.0 - prob_home - prob_away), 3)
 
     # 3. Calcul du Value Bet
     odds_home = quant_data["bookmaker_odds"]["home"]
@@ -187,136 +205,12 @@ def compute_final_prediction(fixture_obj: Dict) -> Dict:
     }
 
 
-def generate_safe_picks_and_high_combo(predictions_pool: List[Dict]) -> Dict:
-    """
-    Filtre les prédictions du jour pour extraire :
-    1. Les Pronostics 'Sûrs' (probabilité estimée >= 80%, ex: Double Chance 1X / X2)
-    2. Un Ticket Combiné dont la cote totale se situe strictement entre 10.00 et 20.00
-       uniquement si suffisamment de sélections fiables sont disponibles.
-    """
-    safe_picks = []
-    combo_legs = []
-    current_combo_odd = 1.0
-
-    for pred in predictions_pool:
-        prob_1 = float(pred["final_probabilities"]["1"].replace("%", "")) / 100.0
-        prob_n = float(pred["final_probabilities"]["N"].replace("%", "")) / 100.0
-        safe_1x_prob = round((prob_1 + prob_n) * 100, 1)
-
-        # Détection d'un Pronostic 'Sûr' (> 80% de probabilité)
-        if safe_1x_prob >= 80.0:
-            safe_picks.append({
-                "match": pred["match"],
-                "pick": "Domicile ou Nul (1X)",
-                "safety_pct": f"{safe_1x_prob}%",
-                "estimated_odd": round(1 / (prob_1 + prob_n) * 1.05, 2),
-            })
-
-        # Construction progressive d'un combiné cible entre 10.00 et 20.00
-        odd = pred.get("bookmaker_odd", 2.0)
-        if 1.75 <= odd <= 2.75 and (current_combo_odd * odd) <= 20.0:
-            combo_legs.append({
-                "match": pred["match"],
-                "pick": pred["recommended_pick"],
-                "odd": odd,
-            })
-            current_combo_odd = round(current_combo_odd * odd, 2)
-
-    combo_available = 10.0 <= current_combo_odd <= 20.0
-
-    return {
-        "safe_picks": safe_picks,
-        "high_odd_combo": {
-            "available": combo_available,
-            "total_odd": current_combo_odd if combo_available else None,
-            "selections": combo_legs if combo_available else [],
-            "note": "Combiné validé dans la fourchette 10-20" if combo_available else "Conditions insuffisantes pour un combiné 10-20 fiable aujourd'hui",
-        },
-    }
-
-
-def check_user_prediction_access(user_id: str, fixture_id: int, is_vip: bool, daily_usage_db: Dict) -> Dict:
-    """
-    Contrôle d'accès aux prédictions IA :
-    - Les membres VIP ont un accès illimité à tous les matchs.
-    - Les membres gratuits ont droit à 1 match au choix par jour calendaire.
-    """
-    if is_vip:
-        return {"allowed": True, "reason": "Accès VIP illimité"}
-
-    today_str = datetime.now().strftime("%Y-%m-%d")
-    user_record = daily_usage_db.get(user_id)
-
-    # Premier match consulté aujourd'hui : on l'enregistre comme son choix gratuit du jour
-    if not user_record or user_record.get("date") != today_str:
-        daily_usage_db[user_id] = {"date": today_str, "unlocked_fixture_id": fixture_id}
-        return {"allowed": True, "reason": "Crédit gratuit journalier (1/1) activé sur ce match"}
-
-    # L'utilisateur reconsulte le match gratuit qu'il a déjà débloqué aujourd'hui
-    if user_record.get("unlocked_fixture_id") == fixture_id:
-        return {"allowed": True, "reason": "Match gratuit du jour déjà débloqué"}
-
-    return {
-        "allowed": False,
-        "reason": "Quota gratuit journalier (1 match/jour) atteint. Passez VIP (4,99 €/mois) pour un accès illimité.",
-    }
-
-
-def analyze_live_match_state(fixture_id: int, minute: int, score_home: int, score_away: int, red_cards_home: int = 0, red_cards_away: int = 0) -> Dict:
-    """
-    Recalcule les probabilités en temps réel pendant le déroulement d'un match
-    en intégrant le temps restant, l'écart au score et les expulsions.
-    """
-    remaining_ratio = max(0.02, (90 - minute) / 90.0)
-    goal_diff = score_home - score_away
-    red_card_factor = (red_cards_away - red_cards_home) * 0.14
-
-    if goal_diff > 0:
-        prob_home = min(0.98, 0.55 + (goal_diff * 0.22 * (1 - remaining_ratio * 0.5)) + red_card_factor)
-        prob_away = max(0.01, (1.0 - prob_home) * 0.30)
-    elif goal_diff < 0:
-        prob_away = min(0.98, 0.55 + (abs(goal_diff) * 0.22 * (1 - remaining_ratio * 0.5)) - red_card_factor)
-        prob_home = max(0.01, (1.0 - prob_away) * 0.30)
-    else:
-        prob_home = min(0.85, max(0.10, 0.38 + red_card_factor))
-        prob_away = min(0.85, max(0.10, 0.32 - red_card_factor))
-
-    prob_draw = round(max(0.01, 1.0 - prob_home - prob_away), 3)
-
-    return {
-        "fixture_id": fixture_id,
-        "minute": f"{minute}'",
-        "score": f"{score_home} - {score_away}",
-        "live_probabilities": {
-            "1": f"{prob_home * 100:.1f}%",
-            "N": f"{prob_draw * 100:.1f}%",
-            "2": f"{prob_away * 100:.1f}%",
-        },
-    }
-
-
-def run_autonomous_cron_worker(fixture_ids: List[int], interval_minutes: int = 30):
-    """
-    Boucle autonome (CRON Worker) exécutée en arrière-plan sur le serveur.
-    Actualise automatiquement les prédictions toutes les 30 minutes et pousse
-    les mises à jour vers la base de données (ex: Supabase).
-    """
-    print(f"[{datetime.now().strftime('%H:%M')}] Démarrage du démon autonome PronoPulse AI (cycle: {interval_minutes} min)")
-    while True:
-        for fid in fixture_ids:
-            print(f"[{datetime.now().strftime('%H:%M')}] Scan autonome en cours pour le match #{fid}...")
-            prediction = compute_final_prediction(fixture_id=fid)
-            sync_prediction_to_supabase(fixture_id=fid, prediction=prediction)
-            print(json.dumps(prediction, indent=2, ensure_ascii=False))
-        time.sleep(interval_minutes * 60)
-
-
 def sync_prediction_to_supabase(fixture_id: int, prediction: Dict) -> bool:
     """
     Envoie automatiquement la prédiction mise à jour vers la table `predictions`
     de Supabase via son API REST officielle.
     """
-    if "votre-projet.supabase.co" in SUPABASE_URL:
+    if "votre-projet.supabase.co" in SUPABASE_URL or not SUPABASE_URL:
         return False
 
     headers = {
@@ -339,34 +233,7 @@ def sync_prediction_to_supabase(fixture_id: int, prediction: Dict) -> bool:
         return False
 
 
-def admin_set_user_vip_status(user_id: str, is_vip: bool, plan_name: str = "VIP Offert (Admin)") -> bool:
-    """
-    Permet au tableau de bord administrateur d'activer ou révoquer le statut VIP
-    d'un membre directement dans Supabase.
-    """
-    if "votre-projet.supabase.co" in SUPABASE_URL:
-        return False
-
-    headers = {
-        "apikey": SUPABASE_SERVICE_KEY,
-        "Authorization": f"Bearer {SUPABASE_SERVICE_KEY}",
-        "Content-Type": "application/json",
-    }
-    try:
-        resp = requests.patch(
-            f"{SUPABASE_URL}/rest/v1/profiles?id=eq.{user_id}",
-            headers=headers,
-            json={"is_vip": is_vip, "vip_plan": plan_name if is_vip else "Gratuit"},
-            timeout=10,
-        )
-        return resp.status_code in (200, 204)
-    except Exception as e:
-        print(f"[Erreur Admin Supabase] {e}")
-        return False
-
-
 if __name__ == "__main__":
-    # Récupération automatique des 3 plus grands matchs réels du jour
     today_fixtures = fetch_today_real_fixtures(max_matches=3)
     print(f"[{datetime.now().strftime('%H:%M')}] {len(today_fixtures)} match(s) réel(s) trouvé(s) aujourd'hui.")
 
