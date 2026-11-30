@@ -7,7 +7,7 @@ import os
 import json
 import time
 import requests
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import List, Dict
 from urllib.parse import urlparse
 from pydantic import BaseModel, Field
@@ -60,47 +60,47 @@ class ContextAnalysisResult(BaseModel):
 
 def fetch_today_real_fixtures(max_matches: int = 80) -> List[Dict]:
     """
-    Récupère TOUS les vrais matchs du jour depuis API-Football (jusqu'à 80 matchs)
-    en priorisant les 20 compétitions majeures sélectionnées.
+    Récupère TOUS les vrais matchs du jour et de demain (timezone Europe/Paris)
+    depuis API-Football (jusqu'à 80 matchs) en priorisant les 20 compétitions majeures.
     """
     if "VOTRE_CLE" in API_FOOTBALL_KEY or not API_FOOTBALL_KEY:
         print("[Avertissement] API_FOOTBALL_KEY manquante ou invalide.")
         return []
 
-    today_str = datetime.utcnow().strftime("%Y-%m-%d")
+    today_dt = datetime.utcnow()
+    dates_to_check = [
+        today_dt.strftime("%Y-%m-%d"),
+        (today_dt + timedelta(days=1)).strftime("%Y-%m-%d"),
+    ]
     headers = {
         "x-rapidapi-host": "v3.football.api-sports.io",
         "x-rapidapi-key": API_FOOTBALL_KEY,
     }
-    try:
-        url = f"https://v3.football.api-sports.io/fixtures?date={today_str}&status=NS"
-        resp = requests.get(url, headers=headers, timeout=15).json()
-        fixtures = resp.get("response", [])
+    all_fixtures = []
+    seen_ids = set()
 
-        # Prioriser les 20 ligues sélectionnées, puis compléter avec les autres matchs si disponible
-        top_fixtures = [f for f in fixtures if f.get("league", {}).get("id") in TOP_LEAGUE_IDS]
-        selected = top_fixtures[:max_matches] if top_fixtures else fixtures[:max_matches]
-        return selected
-    except Exception as e:
-        print(f"[Erreur récupération calendrier API-Football] {e}")
-        return []
+    for d_str in dates_to_check:
+        try:
+            url = f"https://v3.football.api-sports.io/fixtures?date={d_str}&timezone=Europe/Paris"
+            resp = requests.get(url, headers=headers, timeout=15).json()
+            if resp.get("errors"):
+                print(f"[Info API-Football {d_str}] {resp.get('errors')}")
+            for f in resp.get("response", []):
+                fid = f.get("fixture", {}).get("id")
+                status_short = f.get("fixture", {}).get("status", {}).get("short", "")
+                if fid and fid not in seen_ids and status_short in {"NS", "TBD", "1H", "HT", "2H"}:
+                    seen_ids.add(fid)
+                    all_fixtures.append(f)
+        except Exception as e:
+            print(f"[Erreur récupération calendrier API-Football {d_str}] {e}")
 
+    print(f"[Calendrier API-Football] {len(all_fixtures)} matchs bruts trouvés sur J et J+1.")
 
-def fetch_match_quantitative_data(fixture_obj: Dict, fetch_injuries: bool = True) -> Dict:
-    """
-    Récupère les blessures et probabilités de base réelles depuis API-Football
-    pour un match donné du calendrier du jour.
-    """
-    fixture_id = fixture_obj["fixture"]["id"]
-    home_team = fixture_obj["teams"]["home"]["name"]
-    away_team = fixture_obj["teams"]["away"]["name"]
-    league_name = fixture_obj["league"]["name"]
-    kickoff_iso = fixture_obj["fixture"]["date"]
-    venue_name = fixture_obj["fixture"].get("venue", {}).get("name") or "Stade officiel"
-
-    headers = {
-        "x-rapidapi-host": "v3.football.api-sports.io",
-        "x-rapidapi-key": API_FOOTBALL_KEY,
+    # Prioriser les 20 ligues sélectionnées (dont Portugal 94 et Turquie 203), puis compléter
+    top_fixtures = [f for f in all_fixtures if f.get("league", {}).get("id") in TOP_LEAGUE_IDS]
+    other_fixtures = [f for f in all_fixtures if f.get("league", {}).get("id") not in TOP_LEAGUE_IDS]
+    combined = top_fixtures + other_fixtures
+    return combined[:max_matches]
     }
 
     injuries_raw = []
