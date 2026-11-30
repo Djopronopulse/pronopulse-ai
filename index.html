@@ -158,26 +158,37 @@
         <!-- 2. VUE MATCHS DU JOUR & ANALYSE IA                               -->
         <!-- ================================================================ -->
         <div id="view-analysis" class="hidden flex flex-col gap-6">
-            <!-- BANDEAU SÉLECTION > 90% DE RÉUSSITE & COMBINÉ JOURNALIER -->
+            <!-- BANDEAU SÉLECTION SÉCURISÉE (COTE >= 1.25), COTES ATTRACTIVES & COMBINÉ JOURNALIER -->
             <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
-                <div class="lg:col-span-7 glass-panel rounded-2xl p-5 border-emerald-500/35 flex flex-col gap-3">
+                <div class="lg:col-span-4 glass-panel rounded-2xl p-5 border-emerald-500/35 flex flex-col gap-3">
                     <div class="flex flex-wrap items-center justify-between gap-2">
                         <div>
-                            <span class="px-2.5 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 text-[10px] font-black uppercase">🛡️ Priorité Sécurité IA</span>
-                            <h3 class="text-base font-black text-white mt-1">Paris à +90% de Chances de Réussite</h3>
+                            <span class="px-2.5 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 text-[10px] font-black uppercase">🛡️ Sécurité IA • Cote ≥ 1.25</span>
+                            <h3 class="text-base font-black text-white mt-1">Haute Probabilité (Cotes ≥ 1.25)</h3>
                         </div>
-                        <span id="high-prob-count-badge" class="text-[11px] font-bold text-slate-400">Scan des marchés...</span>
+                        <span id="high-prob-count-badge" class="text-[11px] font-bold text-slate-400">Scan...</span>
                     </div>
-                    <div id="high-prob-picks-list" class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs"></div>
+                    <div id="high-prob-picks-list" class="flex flex-col gap-2 text-xs"></div>
                 </div>
 
-                <div class="lg:col-span-5 glass-panel rounded-2xl p-5 border-amber-500/40 bg-gradient-to-br from-amber-500/10 to-slate-950 flex flex-col justify-between gap-3">
+                <div class="lg:col-span-4 glass-panel rounded-2xl p-5 border-purple-500/40 bg-gradient-to-br from-purple-500/10 to-slate-950 flex flex-col gap-3">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                            <span class="px-2.5 py-0.5 rounded-full bg-purple-500/20 border border-purple-500/40 text-purple-300 text-[10px] font-black uppercase">🔥 Cotes Attractives • Value</span>
+                            <h3 class="text-base font-black text-white mt-1">Gros Coups & Cotes ≥ 1.85</h3>
+                        </div>
+                        <span class="text-[11px] font-bold text-purple-300">Haut rendement</span>
+                    </div>
+                    <div id="attractive-odds-picks-list" class="flex flex-col gap-2 text-xs"></div>
+                </div>
+
+                <div class="lg:col-span-4 glass-panel rounded-2xl p-5 border-amber-500/40 bg-gradient-to-br from-amber-500/10 to-slate-950 flex flex-col justify-between gap-3">
                     <div>
                         <div class="flex items-center justify-between gap-2">
                             <span class="px-2.5 py-0.5 rounded-full bg-amber-500/20 border border-amber-500/40 text-amber-300 text-[10px] font-black uppercase">🎟️ Ticket Combiné du Jour</span>
                             <span id="daily-combo-prob" class="text-xs font-black text-emerald-400">Confiance : --%</span>
                         </div>
-                        <h3 class="text-base font-black text-white mt-1">Combiné Sécurisé IA (3 Sélections)</h3>
+                        <h3 class="text-base font-black text-white mt-1">Combiné IA (Cotes ≥ 1.25)</h3>
                         <div id="daily-combo-legs" class="mt-2.5 flex flex-col gap-1.5 text-xs"></div>
                     </div>
                     <div class="pt-2.5 border-t border-slate-800 flex items-center justify-between text-xs">
@@ -786,9 +797,15 @@
             };
             const g25 = sm.goals_25 || { over: { prob: 52, odd: 1.85 }, under: { prob: 48, odd: 1.92 } };
             const btts = sm.btts || { yes: { prob: 54, odd: 1.80 }, no: { prob: 46, odd: 1.95 } };
+            const ht = sm.half_time || {
+                "1": { prob: Math.round(p1 * 0.72), odd: 2.65 },
+                "N": { prob: Math.min(55, Math.round(pn * 1.4)), odd: 2.15 },
+                "2": { prob: Math.round(p2 * 0.72), odd: 3.30 }
+            };
 
             return [
                 { matchId: m.id, matchLabel: `${m.home} vs ${m.away}`, league: m.league, kickoff: m.kickoffLabel, market: `Victoire ${m.home}`, prob: p1, odd: Number(m.odds?.home || 1.80) },
+                { matchId: m.id, matchLabel: `${m.home} vs ${m.away}`, league: m.league, kickoff: m.kickoffLabel, market: `Match Nul`, prob: pn, odd: Number(m.odds?.draw || 3.30) },
                 { matchId: m.id, matchLabel: `${m.home} vs ${m.away}`, league: m.league, kickoff: m.kickoffLabel, market: `Victoire ${m.away}`, prob: p2, odd: Number(m.odds?.away || 2.10) },
                 { matchId: m.id, matchLabel: `${m.home} vs ${m.away}`, league: m.league, kickoff: m.kickoffLabel, market: `Double Chance 1X (${m.home} ou Nul)`, prob: Number(dc['1X']?.prob || 0), odd: Number(dc['1X']?.odd || 1.20) },
                 { matchId: m.id, matchLabel: `${m.home} vs ${m.away}`, league: m.league, kickoff: m.kickoffLabel, market: `Double Chance X2 (Nul ou ${m.away})`, prob: Number(dc['X2']?.prob || 0), odd: Number(dc['X2']?.odd || 1.25) },
@@ -796,12 +813,18 @@
                 { matchId: m.id, matchLabel: `${m.home} vs ${m.away}`, league: m.league, kickoff: m.kickoffLabel, market: `Plus de 2.5 buts`, prob: Number(g25.over?.prob || 50), odd: Number(g25.over?.odd || 1.85) },
                 { matchId: m.id, matchLabel: `${m.home} vs ${m.away}`, league: m.league, kickoff: m.kickoffLabel, market: `Moins de 2.5 buts`, prob: Number(g25.under?.prob || 50), odd: Number(g25.under?.odd || 1.90) },
                 { matchId: m.id, matchLabel: `${m.home} vs ${m.away}`, league: m.league, kickoff: m.kickoffLabel, market: `Les 2 équipes marquent : Oui`, prob: Number(btts.yes?.prob || 50), odd: Number(btts.yes?.odd || 1.80) },
-                { matchId: m.id, matchLabel: `${m.home} vs ${m.away}`, league: m.league, kickoff: m.kickoffLabel, market: `Les 2 équipes marquent : Non`, prob: Number(btts.no?.prob || 50), odd: Number(btts.no?.odd || 1.95) }
-            ];
+                { matchId: m.id, matchLabel: `${m.home} vs ${m.away}`, league: m.league, kickoff: m.kickoffLabel, market: `Les 2 équipes marquent : Non`, prob: Number(btts.no?.prob || 50), odd: Number(btts.no?.odd || 1.95) },
+                { matchId: m.id, matchLabel: `${m.home} vs ${m.away}`, league: m.league, kickoff: m.kickoffLabel, market: `Mi-Temps : ${m.home}`, prob: Number(ht['1']?.prob || 34), odd: Number(ht['1']?.odd || 2.65) },
+                { matchId: m.id, matchLabel: `${m.home} vs ${m.away}`, league: m.league, kickoff: m.kickoffLabel, market: `Mi-Temps : ${m.away}`, prob: Number(ht['2']?.prob || 26), odd: Number(ht['2']?.odd || 3.30) }
+            ].map(c => ({
+                ...c,
+                ev: ((c.prob / 100) * c.odd) - 1
+            }));
         }
 
         function renderHighProbAndDailyCombo() {
             const listEl = document.getElementById('high-prob-picks-list');
+            const attrEl = document.getElementById('attractive-odds-picks-list');
             const badgeEl = document.getElementById('high-prob-count-badge');
             const comboLegsEl = document.getElementById('daily-combo-legs');
             const comboOddEl = document.getElementById('daily-combo-odd');
@@ -812,44 +835,71 @@
             const upcoming = matchesData.filter(m => !m.isLive);
             const poolSource = upcoming.length > 0 ? upcoming : matchesData;
             if (poolSource.length === 0) {
-                listEl.innerHTML = `<div class="col-span-2 text-slate-400">En attente des matchs du jour...</div>`;
+                listEl.innerHTML = `<div class="text-slate-400">En attente des matchs du jour...</div>`;
+                if (attrEl) attrEl.innerHTML = `<div class="text-slate-400">En attente des matchs du jour...</div>`;
                 return;
             }
 
-            const bestPerMatch = poolSource.map(m => {
-                const cands = extractAllMarketCandidates(m).sort((a, b) => b.prob - a.prob);
-                return cands[0];
+            const MIN_SAFE_ODD = 1.25;
+            const bestSafePerMatch = poolSource.map(m => {
+                const validCands = extractAllMarketCandidates(m)
+                    .filter(c => c.odd >= MIN_SAFE_ODD)
+                    .sort((a, b) => b.prob - a.prob);
+                return validCands[0];
             }).filter(Boolean).sort((a, b) => b.prob - a.prob);
 
-            const over90 = bestPerMatch.filter(x => x.prob >= 90);
-            const displayedSafe = (over90.length > 0 ? over90 : bestPerMatch.filter(x => x.prob >= 80)).slice(0, 4);
+            const displayedSafe = bestSafePerMatch.slice(0, 3);
 
             if (badgeEl) {
-                badgeEl.textContent = over90.length > 0
-                    ? `${over90.length} pari(s) > 90% détecté(s)`
-                    : `Top probabilités sécurisées (${displayedSafe.length})`;
+                badgeEl.textContent = `${displayedSafe.length} sélection(s) ≥ 1.25`;
             }
 
             listEl.innerHTML = displayedSafe.length > 0
                 ? displayedSafe.map(p => `
-                    <div onclick="selectMatch(${p.matchId})" class="bg-slate-950/90 hover:bg-slate-900 border ${p.prob >= 90 ? 'border-emerald-500/50' : 'border-slate-800'} rounded-xl p-3 flex flex-col justify-between gap-1.5 cursor-pointer transition">
+                    <div onclick="selectMatch(${p.matchId})" class="bg-slate-950/90 hover:bg-slate-900 border border-emerald-500/40 rounded-xl p-2.5 flex flex-col gap-1 cursor-pointer transition">
                         <div class="flex items-center justify-between gap-2">
                             <span class="text-[10px] text-cyan-400 font-bold truncate">${p.league} • ${p.kickoff}</span>
-                            <span class="px-2 py-0.5 rounded-full ${p.prob >= 90 ? 'bg-emerald-500/20 text-emerald-300' : 'bg-cyan-500/15 text-cyan-300'} text-[10px] font-black shrink-0">${p.prob.toFixed(1)}%</span>
+                            <span class="px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 text-[10px] font-black shrink-0">${p.prob.toFixed(0)}%</span>
                         </div>
                         <div class="font-bold text-white truncate">${p.matchLabel}</div>
                         <div class="flex items-center justify-between text-[11px] pt-1 border-t border-slate-800/80">
                             <span class="text-emerald-400 font-extrabold truncate">${p.market}</span>
-                            <span class="text-slate-300 font-bold shrink-0">@${p.odd.toFixed(2)}</span>
+                            <span class="text-white font-black shrink-0">@${p.odd.toFixed(2)}</span>
                         </div>
                     </div>
                 `).join('')
-                : `<div class="col-span-2 text-slate-400">Aucun match ne dépasse le seuil de sécurité pour le moment.</div>`;
+                : `<div class="text-slate-400">Aucun marché avec cote ≥ 1.25 disponible.</div>`;
 
-            const comboLegs = bestPerMatch.slice(0, 3);
+            // Bloc Paris Cotes Attractives (1.85 à 4.80) classés par meilleure Value (EV) & probabilité
+            if (attrEl) {
+                const bestAttractivePerMatch = poolSource.map(m => {
+                    const attrCands = extractAllMarketCandidates(m)
+                        .filter(c => c.odd >= 1.85 && c.odd <= 5.00 && c.prob >= 32)
+                        .sort((a, b) => (b.ev * 0.6 + (b.prob / 100) * 0.4) - (a.ev * 0.6 + (a.prob / 100) * 0.4));
+                    return attrCands[0];
+                }).filter(Boolean).sort((a, b) => b.ev - a.ev).slice(0, 3);
+
+                attrEl.innerHTML = bestAttractivePerMatch.length > 0
+                    ? bestAttractivePerMatch.map(p => `
+                        <div onclick="selectMatch(${p.matchId})" class="bg-slate-950/90 hover:bg-slate-900 border border-purple-500/40 rounded-xl p-2.5 flex flex-col gap-1 cursor-pointer transition">
+                            <div class="flex items-center justify-between gap-2">
+                                <span class="text-[10px] text-purple-300 font-bold truncate">${p.league} • ${p.kickoff}</span>
+                                <span class="px-2 py-0.5 rounded-full bg-purple-500/20 text-purple-200 text-[10px] font-black shrink-0">IA ${p.prob.toFixed(0)}%</span>
+                            </div>
+                            <div class="font-bold text-white truncate">${p.matchLabel}</div>
+                            <div class="flex items-center justify-between text-[11px] pt-1 border-t border-slate-800/80">
+                                <span class="text-purple-300 font-extrabold truncate">${p.market}</span>
+                                <span class="text-amber-300 font-black shrink-0">@${p.odd.toFixed(2)}</span>
+                            </div>
+                        </div>
+                    `).join('')
+                    : `<div class="text-slate-400">Calcul des cotes attractives en cours...</div>`;
+            }
+
+            const comboLegs = bestSafePerMatch.slice(0, 3);
             if (comboLegs.length > 0) {
-                const totalOdd = comboLegs.reduce((acc, leg) => acc * Math.max(1.05, leg.odd), 1);
-                const combinedProb = comboLegs.reduce((acc, leg) => acc * (Math.min(98, leg.prob) / 100), 1) * 100;
+                const totalOdd = comboLegs.reduce((acc, leg) => acc * Math.max(1.25, leg.odd), 1);
+                const combinedProb = comboLegs.reduce((acc, leg) => acc * (Math.min(95, leg.prob) / 100), 1) * 100;
 
                 comboLegsEl.innerHTML = comboLegs.map((leg, idx) => `
                     <div onclick="selectMatch(${leg.matchId})" class="bg-slate-950/80 hover:bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 flex items-center justify-between gap-2 cursor-pointer">
