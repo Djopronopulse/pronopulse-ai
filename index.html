@@ -961,8 +961,9 @@
                     const kickoffTs = kickoffDate && !isNaN(kickoffDate.getTime()) ? kickoffDate.getTime() : null;
                     const elapsedFromKickoffMin = kickoffTs ? Math.floor((nowMs - kickoffTs) / 60000) : -1;
 
-                    // Ignorer les matchs commencés depuis plus de 125 min (terminés)
+                    // Ignorer les matchs terminés (> 125 min) ou à plus de 24h dans le futur
                     if (elapsedFromKickoffMin > 125) return;
+                    if (kickoffTs && kickoffTs > nowMs + (24 * 3600 * 1000)) return;
 
                     const isLiveMatch = liveStatuses.has(stShort) || (elapsedFromKickoffMin >= 0 && elapsedFromKickoffMin <= 125);
                     const homeName = p.home_team || (row.match_label ? row.match_label.split(' vs ')[0] : 'Équipe A');
