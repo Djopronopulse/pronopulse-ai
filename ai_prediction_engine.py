@@ -187,6 +187,9 @@ def fetch_match_quantitative_data(fixture_obj: Dict, fetch_injuries: bool = True
     pour récupérer la liste des joueurs blessés/suspendus ainsi que le score et les stats live.
     """
     fixture_id = fixture_obj["fixture"]["id"]
+    home_id = fixture_obj["teams"]["home"]["id"]
+    away_id = fixture_obj["teams"]["away"]["id"]
+    season_year = fixture_obj.get("league", {}).get("season") or datetime.utcnow().year
     home_team = fixture_obj["teams"]["home"]["name"]
     away_team = fixture_obj["teams"]["away"]["name"]
     league_name = f"{fixture_obj['league']['name']} • {fixture_obj['league']['country']}"
@@ -210,12 +213,25 @@ def fetch_match_quantitative_data(fixture_obj: Dict, fetch_injuries: bool = True
         try:
             inj_url = f"https://v3.football.api-sports.io/injuries?fixture={fixture_id}"
             inj_resp = requests.get(inj_url, headers=headers, timeout=10).json()
-            for item in inj_resp.get("response", [])[:8]:
-                injuries_raw.append({
-                    "team": item.get("team", {}).get("name", ""),
-                    "player": item.get("player", {}).get("name", ""),
-                    "reason": item.get("player", {}).get("reason", "Absent"),
-                })
+            raw_items = inj_resp.get("response", [])
+
+            # Secours par équipe/saison si l'endpoint fixture est vide (fréquent en Süper Lig, Ligue 2, etc.)
+            if not raw_items and home_id and away_id:
+                for tid in (home_id, away_id):
+                    t_url = f"https://v3.football.api-sports.io/injuries?team={tid}&season={season_year}"
+                    t_resp = requests.get(t_url, headers=headers, timeout=10).json()
+                    raw_items.extend(t_resp.get("response", [])[:4])
+
+            seen_players = set()
+            for item in raw_items[:10]:
+                p_name = item.get("player", {}).get("name", "")
+                if p_name and p_name not in seen_players:
+                    seen_players.add(p_name)
+                    injuries_raw.append({
+                        "team": item.get("team", {}).get("name", ""),
+                        "player": p_name,
+                        "reason": item.get("player", {}).get("reason") or "Blessé / Suspendu",
+                    })
         except Exception as e:
             print(f"[Info blessures API-Football] {e}")
 
@@ -335,6 +351,7 @@ def compute_final_prediction(fixture_obj: Dict, fetch_injuries: bool = True, fet
         "value_edge_pct": f"+{value_edge_home}%" if value_edge_home > 0 else f"{value_edge_home}%",
         "injuries_impact": context.away_injury_impact - context.home_injury_impact,
         "locker_impact": context.home_locker_room_score - context.away_locker_room_score,
+        "injuries_list": quant_data["injuries_raw"],
         "ai_reasoning": context.key_signals_summary,
     }
 
@@ -418,7 +435,7 @@ if __name__ == "__main__":
         fid = fx["fixture"]["id"]
         if fid not in active_ids:
             active_ids.append(fid)
-        result = compute_final_prediction(fx, fetch_injuries=(idx < 25))
+        result = compute_final_prediction(fx, fetch_injuries=(idx < 55))
         saved = sync_prediction_to_supabase(fixture_id=fid, prediction=result)
         print(f" [{idx + 1}/{total}] {result.get('match')} | Sync Supabase : {saved}")
 
