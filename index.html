@@ -243,6 +243,10 @@
                     <div class="bg-slate-950 border border-slate-800 rounded-2xl p-4">
                         <span class="text-xs font-extrabold text-slate-300 uppercase block mb-1.5">Rapport Tactique & Signaux Détectés</span>
                         <p id="detail-reasoning" class="text-xs sm:text-sm text-slate-300 leading-relaxed">--</p>
+                        <div id="detail-injuries-box" class="mt-3 pt-3 border-t border-slate-800/80">
+                            <span class="text-[11px] font-extrabold text-amber-300 uppercase block mb-1.5">Infirmerie & Absents Signalés</span>
+                            <div id="detail-injuries-list" class="flex flex-wrap gap-1.5 text-[11px] text-slate-300"></div>
+                        </div>
                     </div>
                 </div>
 
@@ -677,6 +681,19 @@
                 document.getElementById('detail-odd').textContent = `@${m.pickOdd}`;
                 document.getElementById('detail-value').textContent = m.valueEdge;
                 document.getElementById('detail-reasoning').textContent = m.reasoning;
+
+                const injBox = document.getElementById('detail-injuries-list');
+                if (injBox) {
+                    if (m.injuries && m.injuries.length > 0) {
+                        injBox.innerHTML = m.injuries.map(inj => `
+                            <span class="px-2.5 py-1 rounded-lg bg-rose-500/15 border border-rose-500/30 text-rose-200">
+                                🚑 <strong>${inj.player}</strong> (${inj.team}) • ${inj.reason}
+                            </span>
+                        `).join('');
+                    } else {
+                        injBox.innerHTML = `<span class="text-slate-400">Aucune absence majeure confirmée à cette heure sur les listes officielles.</span>`;
+                    }
+                }
             }
         }
 
@@ -917,6 +934,7 @@
                         pick: p.recommended_pick || `Victoire ${homeName}`,
                         pickOdd: p.bookmaker_odd || 2.10,
                         valueEdge: p.value_edge_pct || '+4.2%',
+                        injuries: p.injuries_list || p.injuries_raw || [],
                         reasoning: p.ai_reasoning || 'Analyse statistique et contextuelle validée par notre moteur IA.'
                     });
 
