@@ -109,14 +109,14 @@
                 <!-- Chiffres Clés -->
                 <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 mt-8 pt-6 border-t border-slate-800">
                     <div class="bg-slate-950/80 border border-slate-800 rounded-2xl p-4">
-                        <span class="text-xs text-slate-400 block">Taux de réussite vérifié</span>
-                        <strong class="text-2xl font-black text-emerald-400">68,2 %</strong>
-                        <span class="text-[11px] text-slate-500 block mt-0.5">86 gagnants / 40 perdants</span>
+                        <span class="text-xs text-slate-400 block">Taux de réussite réel</span>
+                        <strong id="home-real-winrate" class="text-2xl font-black text-emerald-400">-- %</strong>
+                        <span id="home-real-record" class="text-[11px] text-slate-500 block mt-0.5">Calculé sur matchs clôturés</span>
                     </div>
                     <div class="bg-slate-950/80 border border-slate-800 rounded-2xl p-4">
                         <span class="text-xs text-slate-400 block">Rendement Moyen (ROI)</span>
-                        <strong class="text-2xl font-black text-cyan-400">+18,4 %</strong>
-                        <span class="text-[11px] text-slate-500 block mt-0.5">Sur mises plates calibrées</span>
+                        <strong id="home-real-roi" class="text-2xl font-black text-cyan-400">-- %</strong>
+                        <span id="home-real-roi-sub" class="text-[11px] text-slate-500 block mt-0.5">Mise unitaire calibrée</span>
                     </div>
                     <div class="bg-slate-950/80 border border-slate-800 rounded-2xl p-4">
                         <span class="text-xs text-slate-400 block">Championnats suivis</span>
@@ -124,9 +124,9 @@
                         <span class="text-[11px] text-slate-500 block mt-0.5">L1, L2, PL, Championship, Süper Lig...</span>
                     </div>
                     <div class="bg-slate-950/80 border border-slate-800 rounded-2xl p-4">
-                        <span class="text-xs text-slate-400 block">Fréquence d'analyse</span>
-                        <strong class="text-2xl font-black text-amber-400">30 min</strong>
-                        <span class="text-[11px] text-slate-500 block mt-0.5">Recalcul pré-match & live</span>
+                        <span class="text-xs text-slate-400 block">Cadence d'analyse</span>
+                        <strong class="text-2xl font-black text-amber-400">Haute Fréquence</strong>
+                        <span class="text-[11px] text-slate-500 block mt-0.5">Surveillance continue pré-match & live</span>
                     </div>
                 </div>
             </section>
@@ -1293,53 +1293,85 @@
             let w2 = base.away / 100;
 
             if (goalDiff > 0) {
-                const boost = (0.35 + 0.65 * timeProgress) * goalDiff;
-                w1 += boost;
-                wn *= Math.max(0.05, 1 - 0.80 * timeProgress);
-                w2 *= Math.max(0.02, 1 - 0.90 * timeProgress);
+                w1 += (0.28 + 0.32 * timeProgress) * goalDiff;
+                wn *= Math.max(0.15, 1 - 0.55 * timeProgress);
+                w2 *= Math.max(0.05, 1 - 0.70 * timeProgress);
             } else if (goalDiff < 0) {
-                const boost = (0.35 + 0.65 * timeProgress) * Math.abs(goalDiff);
-                w2 += boost;
-                wn *= Math.max(0.05, 1 - 0.80 * timeProgress);
-                w1 *= Math.max(0.02, 1 - 0.90 * timeProgress);
+                w2 += (0.28 + 0.32 * timeProgress) * Math.abs(goalDiff);
+                wn *= Math.max(0.15, 1 - 0.55 * timeProgress);
+                w1 *= Math.max(0.05, 1 - 0.70 * timeProgress);
             } else {
-                wn += 0.32 * timeProgress;
+                wn += 0.22 * timeProgress;
             }
 
-            const pressureDelta = (tac.homePressure - 50) / 100;
-            const remainingTimeFactor = 1 - (timeProgress * 0.5);
-            w1 = Math.max(0.02, w1 + (pressureDelta * 0.28 * remainingTimeFactor) + (tac.hCounterBonus / 100));
-            w2 = Math.max(0.02, w2 - (pressureDelta * 0.28 * remainingTimeFactor) + (tac.aCounterBonus / 100));
+            // Ajustement dynamique selon la pression offensive et le risque de contre-attaque
+            const pressureDelta = (tac.homePressure - 50) / 500;
+            w1 = Math.max(0.03, w1 + pressureDelta + (tac.hCounterBonus * 0.005));
+            w2 = Math.max(0.03, w2 - pressureDelta + (tac.aCounterBonus * 0.005));
 
             const sumW = w1 + wn + w2 || 1;
-            const newP1 = Math.max(1, Math.min(98, Math.round((w1 / sumW) * 100)));
-            const newPn = Math.max(1, Math.min(96, Math.round((wn / sumW) * 100)));
-            const newP2 = Math.max(1, 100 - newP1 - newPn);
+            const p1 = Math.round((w1 / sumW) * 100);
+            const pn = Math.round((wn / sumW) * 100);
+            const p2 = Math.max(1, 100 - p1 - pn);
 
-            lm.liveProbs = { home: newP1, draw: newPn, away: newP2 };
-
-            let tacticalNote = "";
-            if (tac.aCounterBonus > 0) {
-                tacticalNote = ` ⚠️ Attention : ${lm.home.name} presse haut (${tac.homePressure}%) mais s'expose aux contres rapides de ${lm.away.name} (${tac.nextGoalAway}% de chance de marquer).`;
-            } else if (tac.hCounterBonus > 0) {
-                tacticalNote = ` ⚠️ Attention : ${lm.away.name} presse haut (${tac.awayPressure}%) mais laisse des espaces dans son dos exploitables en contre par ${lm.home.name} (${tac.nextGoalHome}% de chance de marquer).`;
-            } else if (tac.homePressure >= 62) {
-                tacticalNote = ` 🔥 Forte pression maîtrisée de ${lm.home.name} (${tac.homePressure}% de momentum, ${tac.nextGoalHome}% de chance d'inscrire le prochain but).`;
-            } else if (tac.awayPressure >= 62) {
-                tacticalNote = ` 🔥 Forte pression maîtrisée de ${lm.away.name} (${tac.awayPressure}% de momentum, ${tac.nextGoalAway}% de chance d'inscrire le prochain but).`;
-            }
+            lm.liveProbs = { home: p1, draw: pn, away: p2 };
 
             if (goalDiff > 0) {
-                lm.liveAdvice = `⚡ Prono Live (${lm.statusLabel}) : ${lm.home.name} mène ${lm.home.score}-${lm.away.score} (probabilité ajustée à ${newP1} % contre ${base.home} % avant match).${tacticalNote}`;
+                lm.liveAdvice = `${lm.home.name} mène ${lm.home.score}-${lm.away.score} (${lm.statusLabel}). ${tac.counterRiskLabel}.`;
             } else if (goalDiff < 0) {
-                lm.liveAdvice = `⚡ Prono Live (${lm.statusLabel}) : ${lm.away.name} mène ${lm.home.score}-${lm.away.score} (probabilité ajustée à ${newP2} % contre ${base.away} % avant match).${tacticalNote}`;
+                lm.liveAdvice = `${lm.away.name} mène ${lm.home.score}-${lm.away.score} (${lm.statusLabel}). ${tac.counterRiskLabel}.`;
             } else {
-                lm.liveAdvice = `⚡ Prono Live (${lm.statusLabel}) : Égalité ${lm.home.score}-${lm.away.score} (Nul à ${newPn} %).${tacticalNote}`;
+                lm.liveAdvice = `Score de parité (${lm.home.score}-${lm.away.score}) à ${lm.statusLabel}. ${tac.pressureNote} (${tac.nextGoalHome}% / ${tac.nextGoalAway}% prochain but).`;
             }
+        }
+
+        function computeAndRenderRealPerformance(rows) {
+            const winrateEl = document.getElementById('home-real-winrate');
+            const recordEl = document.getElementById('home-real-record');
+            const roiEl = document.getElementById('home-real-roi');
+            const roiSubEl = document.getElementById('home-real-roi-sub');
+            if (!winrateEl || !recordEl || !roiEl || !roiSubEl) return;
+
+            let wins = 0;
+            let losses = 0;
+            let netUnits = 0;
+
+            (rows || []).forEach(row => {
+                const p = row.payload || {};
+                const status = (p.settlement_status || p.result_status || '').toLowerCase();
+                const odd = parseFloat(p.bookmaker_odd || 0);
+                if (status === 'won' || status === 'gagné' || status === 'win') {
+                    wins += 1;
+                    netUnits += (odd > 1 ? (odd - 1) : 1);
+                } else if (status === 'lost' || status === 'perdu' || status === 'loss') {
+                    losses += 1;
+                    netUnits -= 1;
+                }
+            });
+
+            const totalResolved = wins + losses;
+            if (totalResolved === 0) {
+                winrateEl.textContent = "0,0 %";
+                recordEl.textContent = "0 pronostic clôturé pour l'instant";
+                roiEl.textContent = "0,0 %";
+                roiSubEl.textContent = "En attente de résultats officiels";
+                return;
+            }
+
+            const winRatePct = ((wins / totalResolved) * 100).toFixed(1).replace('.', ',');
+            const roiPctNum = (netUnits / totalResolved) * 100;
+            const roiFormatted = `${roiPctNum >= 0 ? '+' : ''}${roiPctNum.toFixed(1).replace('.', ',')}%`;
+
+            winrateEl.textContent = `${winRatePct} %`;
+            recordEl.textContent = `${wins} gagnant(s) / ${losses} perdant(s) (${totalResolved} résolus)`;
+            roiEl.textContent = roiFormatted;
+            roiEl.className = `text-2xl font-black ${roiPctNum >= 0 ? 'text-cyan-400' : 'text-rose-400'}`;
+            roiSubEl.textContent = `Bilan net : ${netUnits >= 0 ? '+' : ''}${netUnits.toFixed(2)}u sur ${totalResolved} paris`;
         }
 
         async function fetchRealMatchesFromSupabase(silent = false) {
             if (!supabaseClient) {
+                computeAndRenderRealPerformance([]);
                 loadFallbackDemoMatches();
                 return;
             }
@@ -1351,6 +1383,8 @@
                     .limit(100);
 
                 if (error) throw error;
+
+                computeAndRenderRealPerformance(data || []);
 
                 const nowMs = Date.now();
                 const finishedStatuses = new Set(['FT', 'AET', 'PEN', 'CANC', 'PST', 'ABD', 'AWD', 'WO']);
