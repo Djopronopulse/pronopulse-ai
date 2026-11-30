@@ -1,25 +1,31 @@
 """
-PronoPulse AI - Moteur Backend IA & Analyse Contextuelle (24/24)
-Collecte en illimité les matchs en direct et à venir sous 24h via ESPN,
-récupère la météo détaillée (Open-Meteo), les compositions & absents en temps réel
-(ESPN + Gemini 3.8 Flash avec Google Search Grounding) et synchronise Supabase.
+PronoPulse AI - Moteur Backend IA Ultra-Rapide (100 % ESPN Parallèle + Météo Open-Meteo + Gemini 3.8 Flash Search)
+Analyse en parallèle les matchs en direct et à venir dans les 24h, récupère la météo exacte du stade,
+extrait les absents, les compositions et l'arbitre officiel, puis synchronise dans Supabase.
 """
 
 import json
-import math
 import os
 import re
 import time
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timedelta, timezone
 from typing import Dict, List, Optional, Tuple
 
 import requests
 
+try:
+    from google import genai
+    from google.genai import types
+    HAS_GENAI_SDK = True
+except ImportError:
+    HAS_GENAI_SDK = False
+
 # ==============================================================================
-# 1. CONFIGURATION & CLÉS API
+# 1. CONFIGURATION DES CLÉS (ENVIRONNEMENT GITHUB SECRETS)
 # ==============================================================================
-SUPABASE_URL = (os.getenv("SUPABASE_URL") or "https://ydjqybqpgwdahfymydzp.supabase.co").strip()
-SUPABASE_SERVICE_ROLE_KEY = (
+SUPABASE_URL = (os.getenv("SUPABASE_URL") or "https://ydjqybqpgwdahfymydzp.supabase.co").strip().rstrip("/")
+SUPABASE_SERVICE_KEY = (
     os.getenv("SUPABASE_SERVICE_KEY")
     or os.getenv("SUPABASE_SERVICE_ROLE_KEY")
     or os.getenv("SUPABASE_KEY")
@@ -29,19 +35,18 @@ SUPABASE_SERVICE_ROLE_KEY = (
 GEMINI_API_KEY = (os.getenv("GEMINI_API_KEY") or "").strip()
 
 BROWSER_HEADERS = {
-    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
-    "Accept": "application/json, text/plain, */*",
-    "Accept-Language": "fr-FR,fr;q=0.9,en;q=0.8",
+    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36"
 }
 
 # ==============================================================================
-# 2. VOS COMPÉTITIONS SÉLECTIONNÉES (FLUX ESPN ILLIMITÉ)
+# 2. LISTE EXACTE DES COMPÉTITIONS SUIVIES SUR ESPN
 # ==============================================================================
 ESPN_LEAGUES: List[Tuple[str, str]] = [
     # France
     ("fra.1", "Ligue 1 • France"),
     ("fra.2", "Ligue 2 • France"),
-    ("fra.coupe_de_france", "Coupe de France"),
+    ("fra.coupe_de_france", "Coupe de France • France"),
+    ("fra.coupe_de_la_ligue", "Coupe de la Ligue • France"),
     # Angleterre
     ("eng.1", "Premier League • Angleterre"),
     ("eng.2", "Championship • Angleterre"),
@@ -50,7 +55,7 @@ ESPN_LEAGUES: List[Tuple[str, str]] = [
     ("eng.league_cup", "EFL Cup • Angleterre"),
     # Espagne
     ("esp.1", "La Liga • Espagne"),
-    ("esp.2", "LaLiga 2 • Espagne"),
+    ("esp.2", "Segunda División • Espagne"),
     ("esp.copa_del_rey", "Copa del Rey • Espagne"),
     # Italie
     ("ita.1", "Serie A • Italie"),
@@ -59,16 +64,15 @@ ESPN_LEAGUES: List[Tuple[str, str]] = [
     # Allemagne
     ("ger.1", "Bundesliga • Allemagne"),
     ("ger.2", "2. Bundesliga • Allemagne"),
-    ("ger.dfb_pokal", "DFB Pokal • Allemagne"),
-    # Portugal
+    ("ger.dfb_pokal", "DFB-Pokal • Allemagne"),
+    # Portugal, Pays-Bas, Belgique, Écosse
     ("por.1", "Primeira Liga • Portugal"),
-    ("por.taca.portugal", "Taça de Portugal"),
-    # Pays-Bas & Belgique
+    ("por.taca.portugal", "Taça de Portugal • Portugal"),
     ("ned.1", "Eredivisie • Pays-Bas"),
-    ("ned.2", "Eerste Divisie • Pays-Bas"),
+    ("ned.cup", "KNVB Beker • Pays-Bas"),
     ("bel.1", "Jupiler Pro League • Belgique"),
-    # Autres Europe
     ("sco.1", "Premiership • Écosse"),
+    # Turquie, Grèce, Suisse, Autriche, Scandinavie, Pologne
     ("tur.1", "Süper Lig • Turquie"),
     ("gre.1", "Super League • Grèce"),
     ("sui.1", "Super League • Suisse"),
@@ -77,247 +81,317 @@ ESPN_LEAGUES: List[Tuple[str, str]] = [
     ("nor.1", "Eliteserien • Norvège"),
     ("swe.1", "Allsvenskan • Suède"),
     ("pol.1", "Ekstraklasa • Pologne"),
-    # Coupes d'Europe
+    # Compétitions Européennes & Internationales
     ("uefa.champions", "UEFA Champions League"),
     ("uefa.europa", "UEFA Europa League"),
     ("uefa.europa.conf", "UEFA Conference League"),
-    ("uefa.super_cup", "UEFA Super Cup"),
-    # International
     ("fifa.world", "Coupe du Monde FIFA"),
     ("uefa.euro", "Euro UEFA"),
     ("uefa.nations", "UEFA Nations League"),
+    ("caf.nations", "Coupe d'Afrique des Nations"),
     ("conmebol.america", "Copa América"),
-    ("caf.nations", "CAN • Coupe d'Afrique des Nations"),
-    ("fifa.cwc", "Coupe du Monde des Clubs FIFA"),
-    ("fifa.worldq.uefa", "Qualif. Coupe du Monde (Europe)"),
-    ("fifa.worldq.conmebol", "Qualif. Coupe du Monde (Am. Sud)"),
-    ("fifa.worldq.concacaf", "Qualif. Coupe du Monde (CONCACAF)"),
-    ("fifa.worldq.caf", "Qualif. Coupe du Monde (Afrique)"),
-    ("fifa.friendly", "Matchs Amicaux Internationaux"),
 ]
 
 # ==============================================================================
-# 3. MÉTÉO STADE TEMPS RÉEL (OPEN-METEO GRATUIT SANS CLÉ API)
+# 3. CACHE MÉTÉO STADE & VILLES (OPEN-METEO GRATUIT ILLIMITÉ)
 # ==============================================================================
-_GEO_CACHE: Dict[str, Optional[Tuple[float, float]]] = {}
+_GEO_CACHE: Dict[str, Optional[Tuple[float, float, str]]] = {}
+
+WMO_WEATHER_FR = {
+    0: "Ciel parfaitement dégagé",
+    1: "Ciel principalement dégagé",
+    2: "Passages nuageux",
+    3: "Ciel couvert",
+    45: "Brouillard",
+    48: "Brouillard givrant",
+    51: "Bruine légère",
+    53: "Bruine modérée",
+    55: "Bruine dense",
+    61: "Pluie faible",
+    63: "Pluie modérée",
+    65: "Forte pluie",
+    71: "Chutes de neige légères",
+    73: "Chutes de neige modérées",
+    75: "Fortes chutes de neige",
+    80: "Averses légères",
+    81: "Averses modérées",
+    82: "Averses violentes",
+    95: "Orage",
+    96: "Orage avec grêle légère",
+    99: "Orage violent avec grêle",
+}
 
 
-def fetch_venue_weather(venue_name: str, home_team: str, kickoff_iso: str) -> Dict:
-    """Récupère les conditions météo exactes au stade à l'heure du coup d'envoi."""
-    fallback = {
-        "temp_c": None,
-        "wind_kmh": None,
-        "humidity": None,
-        "precip_mm": 0.0,
-        "condition": "Conditions standards",
-        "summary": "Conditions météo standards prévues au coup d'envoi.",
-    }
-    search_query = (venue_name or "").split(",")[0].strip()
-    if not search_query or search_query.lower() in ("stade officiel", "tbd"):
-        search_query = home_team
+def _geocode_location(query: str) -> Optional[Tuple[float, float, str]]:
+    clean_q = re.sub(r"\(.*?\)", "", query or "").strip()
+    if not clean_q or len(clean_q) < 3:
+        return None
+    if clean_q in _GEO_CACHE:
+        return _GEO_CACHE[clean_q]
 
     try:
-        if search_query not in _GEO_CACHE:
-            geo_res = requests.get(
-                "https://geocoding-api.open-meteo.com/v1/search",
-                params={"name": search_query, "count": 1, "language": "fr", "format": "json"},
-                timeout=5,
-            )
-            geo_data = geo_res.json().get("results") or []
-            if not geo_data and search_query != home_team:
-                geo_res2 = requests.get(
-                    "https://geocoding-api.open-meteo.com/v1/search",
-                    params={"name": home_team, "count": 1, "language": "fr", "format": "json"},
-                    timeout=5,
-                )
-                geo_data = geo_res2.json().get("results") or []
-            _GEO_CACHE[search_query] = (geo_data[0]["latitude"], geo_data[0]["longitude"]) if geo_data else None
+        res = requests.get(
+            "https://geocoding-api.open-meteo.com/v1/search",
+            params={"name": clean_q, "count": 1, "language": "fr", "format": "json"},
+            timeout=4,
+        )
+        if res.status_code == 200:
+            results = res.json().get("results") or []
+            if results:
+                r0 = results[0]
+                val = (float(r0["latitude"]), float(r0["longitude"]), r0.get("name") or clean_q)
+                _GEO_CACHE[clean_q] = val
+                return val
+    except Exception:
+        pass
 
-        coords = _GEO_CACHE.get(search_query)
-        if not coords:
-            return fallback
+    _GEO_CACHE[clean_q] = None
+    return None
 
-        lat, lon = coords
-        w_res = requests.get(
+
+def fetch_venue_weather(venue: str, home_team: str, kickoff_iso: str) -> Dict:
+    """Récupère les prévisions météo horaires exactes (Open-Meteo) au stade du match."""
+    coords = _geocode_location(venue) or _geocode_location(home_team)
+    if not coords:
+        return {
+            "temp_c": None,
+            "wind_kmh": None,
+            "humidity": None,
+            "precip_mm": 0.0,
+            "condition": "Conditions standards",
+            "summary": "Conditions météo standards prévues au coup d’envoi.",
+        }
+
+    lat, lon, resolved_city = coords
+    try:
+        ko_dt = datetime.fromisoformat(kickoff_iso.replace("Z", "+00:00"))
+    except Exception:
+        ko_dt = datetime.now(timezone.utc)
+
+    date_str = ko_dt.strftime("%Y-%m-%d")
+    target_hour = ko_dt.hour
+
+    try:
+        res = requests.get(
             "https://api.open-meteo.com/v1/forecast",
             params={
                 "latitude": lat,
                 "longitude": lon,
                 "hourly": "temperature_2m,relative_humidity_2m,precipitation,weather_code,wind_speed_10m",
+                "start_date": date_str,
+                "end_date": date_str,
                 "timezone": "UTC",
-                "forecast_days": 2,
             },
-            timeout=5,
+            timeout=4,
         )
-        hourly = w_res.json().get("hourly") or {}
-        times = hourly.get("time") or []
-        if not times:
-            return fallback
+        if res.status_code == 200:
+            hourly = res.json().get("hourly") or {}
+            temps = hourly.get("temperature_2m") or []
+            hums = hourly.get("relative_humidity_2m") or []
+            precips = hourly.get("precipitation") or []
+            codes = hourly.get("weather_code") or []
+            winds = hourly.get("wind_speed_10m") or []
 
-        target_hour = (kickoff_iso or "")[:13]
-        idx = 0
-        for i, t in enumerate(times):
-            if t.startswith(target_hour):
-                idx = i
-                break
+            idx = min(target_hour, len(temps) - 1) if temps else -1
+            if idx >= 0:
+                temp_c = round(float(temps[idx]), 1)
+                hum = int(hums[idx]) if idx < len(hums) else 60
+                precip = round(float(precips[idx]), 1) if idx < len(precips) else 0.0
+                w_code = int(codes[idx]) if idx < len(codes) else 1
+                wind_kmh = round(float(winds[idx]), 1) if idx < len(winds) else 10.0
+                cond_fr = WMO_WEATHER_FR.get(w_code, "Temps variable")
 
-        temp_c = round(float(hourly["temperature_2m"][idx]), 1)
-        wind_kmh = round(float(hourly["wind_speed_10m"][idx]), 1)
-        humidity = int(hourly["relative_humidity_2m"][idx])
-        precip_mm = round(float(hourly["precipitation"][idx]), 1)
-        wcode = int(hourly["weather_code"][idx])
+                impact_note = "Pelouse rapide et conditions idéales pour le jeu."
+                if precip >= 1.5:
+                    impact_note = "Pelouse humide/glissante : risque d'accélération du ballon et de duels engagés."
+                elif wind_kmh >= 32:
+                    impact_note = "Vent soutenu pouvant perturber les longs ballons et coups de pied arrêtés."
+                elif temp_c <= 3:
+                    impact_note = "Température fraîche exigeant une forte intensité physique dès l'entame."
 
-        cond_map = {
-            0: "Ciel dégagé", 1: "Principalement dégagé", 2: "Partiellement nuageux", 3: "Couvert",
-            45: "Brouillard", 48: "Brouillard givrant", 51: "Bruine légère", 53: "Bruine modérée",
-            61: "Pluie faible", 63: "Pluie modérée", 65: "Forte pluie", 71: "Neige faible",
-            80: "Averses légères", 81: "Averses modérées", 95: "Orage",
-        }
-        cond_label = cond_map.get(wcode, "Nuageux / Variable")
-        return {
-            "temp_c": temp_c,
-            "wind_kmh": wind_kmh,
-            "humidity": humidity,
-            "precip_mm": precip_mm,
-            "condition": cond_label,
-            "summary": f"{cond_label} • {temp_c}°C • Vent {wind_kmh} km/h • Humidité {humidity}%",
-        }
+                summary = f"{cond_fr} à {resolved_city} ({temp_c}°C, vent {wind_kmh} km/h, humidité {hum}%). {impact_note}"
+                return {
+                    "temp_c": temp_c,
+                    "wind_kmh": wind_kmh,
+                    "humidity": hum,
+                    "precip_mm": precip,
+                    "condition": cond_fr,
+                    "summary": summary,
+                }
     except Exception:
-        return fallback
+        pass
+
+    return {
+        "temp_c": None,
+        "wind_kmh": None,
+        "humidity": None,
+        "precip_mm": 0.0,
+        "condition": "Conditions standards",
+        "summary": "Conditions météo standards prévues au coup d’envoi.",
+    }
 
 
 # ==============================================================================
-# 4. EXTRACTION DES ABSENTS, COMPOSITIONS & ARBITRE (ESPN PUBLIC)
+# 4. RÉCUPÉRATION DES COMPOSITIONS, ABSENTS & ARBITRE SUR ESPN SUMMARY
 # ==============================================================================
 def fetch_espn_event_details(slug: str, event_id: str, home_name: str, away_name: str) -> Dict:
-    """Extrait les blessés, compositions officielles et l'arbitre depuis l'endpoint summary ESPN."""
+    """Interroge le résumé ESPN d'un match pour récupérer compositions, blessés et arbitre."""
     details = {"injuries": [], "lineups": {}, "referee": None}
+    if not slug or not event_id:
+        return details
+
     try:
-        res = requests.get(
-            f"https://site.api.espn.com/apis/site/v2/sports/soccer/{slug}/summary",
-            params={"event": event_id},
-            headers=BROWSER_HEADERS,
-            timeout=6,
-        )
+        url = f"https://site.api.espn.com/apis/site/v2/sports/soccer/{slug}/summary"
+        res = requests.get(url, params={"event": event_id}, headers=BROWSER_HEADERS, timeout=4)
         if res.status_code != 200:
             return details
         data = res.json()
 
+        # 1. Arbitre officiel
         game_info = data.get("gameInfo") or {}
         officials = game_info.get("officials") or []
         if officials:
-            details["referee"] = officials[0].get("displayName") or officials[0].get("fullName")
+            details["referee"] = officials[0].get("fullName") or officials[0].get("displayName")
 
+        # 2. Blessés / Absents officiels ESPN
         for team_inj in data.get("injuries") or []:
-            t_name = (team_inj.get("team") or {}).get("displayName") or home_name
+            t_name = (team_inj.get("team") or {}).get("displayName") or "Équipe"
             for item in team_inj.get("injuries") or []:
                 athlete = item.get("athlete") or {}
                 p_name = athlete.get("displayName") or athlete.get("shortName")
-                status_txt = item.get("status") or (item.get("type") or {}).get("description") or "Absent"
+                status_txt = item.get("status") or (item.get("details") or {}).get("type") or "Absent"
                 if p_name:
-                    details["injuries"].append({"team": t_name, "player": p_name, "reason": status_txt})
+                    details["injuries"].append({
+                        "player": p_name,
+                        "team": t_name,
+                        "reason": str(status_txt),
+                    })
 
-        for roster_block in data.get("rosters") or []:
-            ha = roster_block.get("homeAway")
-            t_name = (roster_block.get("team") or {}).get("displayName") or (home_name if ha == "home" else away_name)
-            formation = roster_block.get("formation") or "XI Titulaire"
+        # 3. Compositions (Rosters)
+        rosters = data.get("rosters") or []
+        for idx, r in enumerate(rosters[:2]):
+            t_obj = r.get("team") or {}
+            t_name = t_obj.get("displayName") or (home_name if idx == 0 else away_name)
+            formation = r.get("formation") or "XI Titulaire"
             starters = []
-            for p in roster_block.get("roster") or []:
-                if p.get("starter"):
-                    ath = p.get("athlete") or {}
-                    p_name = ath.get("displayName") or ath.get("shortName")
-                    if p_name:
-                        starters.append(p_name)
-            if ha in ("home", "away") and starters:
-                details["lineups"][ha] = {"team": t_name, "formation": formation, "starters": starters[:11]}
+            for entry in r.get("roster") or []:
+                if entry.get("starter"):
+                    ath = entry.get("athlete") or {}
+                    nm = ath.get("shortName") or ath.get("displayName")
+                    if nm:
+                        starters.append(nm)
+            side_key = "home" if (r.get("homeAway") == "home" or idx == 0) else "away"
+            if starters:
+                details["lineups"][side_key] = {
+                    "team": t_name,
+                    "formation": formation,
+                    "starters": starters[:11],
+                }
     except Exception:
         pass
+
     return details
 
 
 # ==============================================================================
-# 5. COLLECTE 100 % ESPN (EN DIRECT + À VENIR SOUS 24H)
+# 5. COLLECTE 100 % ESPN EN PARALLÈLE (EN DIRECT + À VENIR SOUS 24H)
 # ==============================================================================
+def _fetch_league_scoreboard(slug: str, league_label: str, tomorrow_str: str, now_utc: datetime, cutoff_24h: datetime) -> List[Dict]:
+    """Interroge un championnat ESPN (aujourd'hui et demain) et enrichit ses matchs."""
+    found = []
+    url = f"https://site.api.espn.com/apis/site/v2/sports/soccer/{slug}/scoreboard"
+    seen_ids = set()
+
+    for query_params in [None, {"dates": tomorrow_str}]:
+        try:
+            res = requests.get(url, params=query_params, headers=BROWSER_HEADERS, timeout=5)
+            if res.status_code != 200:
+                continue
+            for ev in res.json().get("events") or []:
+                ev_id_str = str(ev.get("id") or "")
+                if not ev_id_str or ev_id_str in seen_ids:
+                    continue
+                seen_ids.add(ev_id_str)
+
+                status_obj = ev.get("status") or {}
+                status_type = status_obj.get("type") or {}
+                state = (status_type.get("state") or "").lower()
+                if state == "post":
+                    continue
+
+                kickoff_str = ev.get("date") or now_utc.isoformat()
+                try:
+                    ko_dt = datetime.fromisoformat(kickoff_str.replace("Z", "+00:00"))
+                except Exception:
+                    ko_dt = now_utc
+
+                if state != "in" and ko_dt > cutoff_24h:
+                    continue
+
+                comps = ev.get("competitions") or []
+                if not comps:
+                    continue
+                comp0 = comps[0]
+                competitors = comp0.get("competitors") or []
+                home_c = next((c for c in competitors if c.get("homeAway") == "home"), competitors[0] if competitors else {})
+                away_c = next((c for c in competitors if c.get("homeAway") == "away"), competitors[1] if len(competitors) > 1 else {})
+
+                home_name = (home_c.get("team") or {}).get("displayName") or "Équipe Domicile"
+                away_name = (away_c.get("team") or {}).get("displayName") or "Équipe Extérieur"
+                venue_name = (comp0.get("venue") or {}).get("fullName") or "Stade officiel"
+
+                is_live = state == "in"
+                clock_str = str(status_obj.get("displayClock") or "0").split("'")[0].split(":")[0]
+                try:
+                    elapsed_min = int(float(clock_str)) if is_live else 0
+                except Exception:
+                    elapsed_min = 1 if is_live else 0
+
+                status_short = "HT" if "half" in (status_type.get("shortDetail") or "").lower() else ("1H" if is_live else "NS")
+                fid = int(ev_id_str) % 2000000000
+
+                weather_info = fetch_venue_weather(venue_name, home_name, kickoff_str)
+                espn_extra = fetch_espn_event_details(slug, ev_id_str, home_name, away_name)
+
+                found.append({
+                    "fixture_id": fid,
+                    "league": league_label,
+                    "home_team": home_name,
+                    "away_team": away_name,
+                    "kickoff": kickoff_str,
+                    "venue": venue_name,
+                    "status_short": status_short,
+                    "elapsed": elapsed_min,
+                    "goals_home": int(home_c.get("score") or 0) if is_live else 0,
+                    "goals_away": int(away_c.get("score") or 0) if is_live else 0,
+                    "injuries_raw": espn_extra["injuries"],
+                    "lineups": espn_extra["lineups"],
+                    "referee_name": espn_extra["referee"],
+                    "weather_details": weather_info,
+                })
+        except Exception:
+            continue
+    return found
+
+
 def fetch_all_matches(max_matches: int = 80) -> List[Dict]:
-    """Récupère les matchs en direct et à venir dans les 24h via les flux publics ESPN."""
+    """Récupère en parallèle tous les matchs en direct et à venir dans les 24h via ESPN."""
     now_utc = datetime.now(timezone.utc)
     cutoff_24h = now_utc + timedelta(hours=24)
     tomorrow_str = (now_utc + timedelta(days=1)).strftime("%Y%m%d")
 
-    collected: Dict[str, Dict] = {}
+    collected: Dict[int, Dict] = {}
 
-    for slug, league_label in ESPN_LEAGUES:
-        if len(collected) >= max_matches:
-            break
-        url = f"https://site.api.espn.com/apis/site/v2/sports/soccer/{slug}/scoreboard"
-        for query_params in [None, {"dates": tomorrow_str}]:
-            try:
-                res = requests.get(url, params=query_params, headers=BROWSER_HEADERS, timeout=7)
-                if res.status_code != 200:
-                    continue
-                for ev in res.json().get("events") or []:
-                    ev_id_str = str(ev.get("id") or "")
-                    if not ev_id_str or ev_id_str in collected:
-                        continue
-
-                    status_obj = ev.get("status") or {}
-                    status_type = status_obj.get("type") or {}
-                    state = (status_type.get("state") or "").lower()
-                    if state == "post":
-                        continue
-
-                    kickoff_str = ev.get("date") or now_utc.isoformat()
-                    try:
-                        ko_dt = datetime.fromisoformat(kickoff_str.replace("Z", "+00:00"))
-                    except Exception:
-                        ko_dt = now_utc
-
-                    if state != "in" and ko_dt > cutoff_24h:
-                        continue
-
-                    comps = ev.get("competitions") or []
-                    if not comps:
-                        continue
-                    comp0 = comps[0]
-                    competitors = comp0.get("competitors") or []
-                    home_c = next((c for c in competitors if c.get("homeAway") == "home"), competitors[0] if competitors else {})
-                    away_c = next((c for c in competitors if c.get("homeAway") == "away"), competitors[1] if len(competitors) > 1 else {})
-
-                    home_name = (home_c.get("team") or {}).get("displayName") or "Équipe Domicile"
-                    away_name = (away_c.get("team") or {}).get("displayName") or "Équipe Extérieur"
-                    venue_name = (comp0.get("venue") or {}).get("fullName") or "Stade officiel"
-
-                    is_live = state == "in"
-                    clock_str = str(status_obj.get("displayClock") or "0").split("'")[0].split(":")[0]
-                    try:
-                        elapsed_min = int(float(clock_str)) if is_live else 0
-                    except Exception:
-                        elapsed_min = 1 if is_live else 0
-
-                    status_short = "HT" if "half" in (status_type.get("shortDetail") or "").lower() else ("1H" if is_live else "NS")
-                    fid = int(ev_id_str) % 2000000000
-
-                    weather_info = fetch_venue_weather(venue_name, home_name, kickoff_str)
-                    espn_extra = fetch_espn_event_details(slug, ev_id_str, home_name, away_name)
-
-                    collected[ev_id_str] = {
-                        "fixture_id": fid,
-                        "league": league_label,
-                        "home_team": home_name,
-                        "away_team": away_name,
-                        "kickoff": kickoff_str,
-                        "venue": venue_name,
-                        "status_short": status_short,
-                        "elapsed": elapsed_min,
-                        "goals_home": int(home_c.get("score") or 0) if is_live else 0,
-                        "goals_away": int(away_c.get("score") or 0) if is_live else 0,
-                        "injuries_raw": espn_extra["injuries"],
-                        "lineups": espn_extra["lineups"],
-                        "referee_name": espn_extra["referee"],
-                        "weather_details": weather_info,
-                    }
-            except Exception:
-                continue
+    with ThreadPoolExecutor(max_workers=12) as pool:
+        futures = [
+            pool.submit(_fetch_league_scoreboard, slug, league_label, tomorrow_str, now_utc, cutoff_24h)
+            for slug, league_label in ESPN_LEAGUES
+        ]
+        for fut in as_completed(futures):
+            for match_item in fut.result() or []:
+                fid = match_item["fixture_id"]
+                if fid not in collected and len(collected) < max_matches:
+                    collected[fid] = match_item
 
     all_matches = list(collected.values())
     live_count = sum(1 for m in all_matches if m["status_short"] in ("1H", "HT", "2H", "ET", "P", "LIVE"))
@@ -329,177 +403,165 @@ def fetch_all_matches(max_matches: int = 80) -> List[Dict]:
 
 
 # ==============================================================================
-# 6. MODÈLE MATHÉMATIQUE POISSON + ELO + IMPACT ABSENTS
+# 6. ANALYSE IA GEMINI 3.8 FLASH + RECHERCHE GOOGLE EN TEMPS RÉEL
 # ==============================================================================
-def calculate_calibrated_probabilities(home_team: str, away_team: str, injuries: List[Dict]) -> Tuple[float, float, float, Dict]:
-    """Calcule les probabilités 1N2 via loi de Poisson bivariée et pondération des absents."""
-    home_penalty = sum(0.06 for inj in injuries if home_team.lower() in str(inj.get("team", "")).lower())
-    away_penalty = sum(0.06 for inj in injuries if away_team.lower() in str(inj.get("team", "")).lower())
-
-    lambda_home = max(0.55, 1.48 - min(0.45, home_penalty))
-    lambda_away = max(0.45, 1.16 - min(0.45, away_penalty))
-
-    p1 = pn = p2 = 0.0
-    for h in range(7):
-        ph = (math.exp(-lambda_home) * (lambda_home ** h)) / math.factorial(h)
-        for a in range(7):
-            pa = (math.exp(-lambda_away) * (lambda_away ** a)) / math.factorial(a)
-            prob = ph * pa
-            if h > a:
-                p1 += prob
-            elif h == a:
-                pn += prob
-            else:
-                p2 += prob
-
-    total = max(0.001, p1 + pn + p2)
-    p1, pn, p2 = p1 / total, pn / total, p2 / total
-
-    margin = 1.055
-    odds = {
-        "home": round(max(1.18, margin / max(0.08, p1)), 2),
-        "draw": round(max(2.10, margin / max(0.08, pn)), 2),
-        "away": round(max(1.22, margin / max(0.08, p2)), 2),
-    }
-    return p1, pn, p2, odds
+def _clean_json_payload(raw_text: str) -> Dict:
+    cleaned = (raw_text or "").strip()
+    if cleaned.startswith("```"):
+        cleaned = re.sub(r"^```(?:json)?\s*", "", cleaned)
+        cleaned = re.sub(r"\s*```$", "", cleaned)
+    start = cleaned.find("{")
+    end = cleaned.rfind("}")
+    if start != -1 and end != -1 and end > start:
+        cleaned = cleaned[start : end + 1]
+    return json.loads(cleaned)
 
 
-# ==============================================================================
-# 7. ANALYSE CONTEXTUELLE TEMPS RÉEL AVEC RECHERCHE WEB (GEMINI 3.8 FLASH)
-# ==============================================================================
 def analyze_match_with_gemini_search(match: Dict) -> Dict:
-    """Interroge Gemini 3.8 Flash avec Google Search Grounding pour récupérer les vrais absents, compos et arbitre."""
-    weather_info = match.get("weather_details") or {}
-    weather_raw = weather_info.get("summary", "Conditions météo standards prévues.")
-    ref_raw = match.get("referee_name") or "Arbitre officiel désigné"
+    """Utilise Gemini 3.8 Flash + Google Search en temps réel pour les blessés, compos, arbitre et tactique."""
+    home = match["home_team"]
+    away = match["away_team"]
+    league = match["league"]
+    date_str = str(match.get("kickoff") or "")[:10]
+    weather_summary = (match.get("weather_details") or {}).get("summary") or "Conditions standards"
+    known_ref = match.get("referee_name") or ""
 
     default_ctx = {
-        "reasoning": (
-            f"Analyse {match['home_team']} vs {match['away_team']} ({match['league']}) : dynamique domicile/extérieur "
-            f"évaluée selon les métriques récentes et le contexte disciplinaire. Météo : {weather_raw}"
-        ),
-        "weather_summary": weather_raw,
-        "referee_name": ref_raw,
-        "referee_strictness": "Équilibré",
-        "referee_summary": "Moyenne disciplinaire standard sur la compétition (~3.8 cartons jaunes/match).",
+        "home_shift": 0.0,
+        "away_shift": 0.0,
+        "odds": {"home": 2.15, "draw": 3.35, "away": 3.25},
         "injuries": match.get("injuries_raw") or [],
         "lineups": match.get("lineups") or {},
+        "referee_name": known_ref or "Arbitre officiel désigné",
+        "referee_strictness": "Équilibré",
+        "referee_summary": "Profil disciplinaire équilibré, gestion classique des duels et cartons.",
+        "reasoning": f"Confrontation équilibrée en {league} entre {home} et {away}. {weather_summary}",
     }
 
-    if not GEMINI_API_KEY:
+    if not GEMINI_API_KEY or not HAS_GENAI_SDK:
         return default_ctx
 
-    try:
-        from google import genai
-        from google.genai import types
+    prompt = f"""
+    Effectue une recherche Google en temps réel sur le match de football suivant :
+    Match : {home} vs {away} ({league}) - Date : {date_str}.
+    Météo locale : {weather_summary}
+    Arbitre connu : {known_ref if known_ref else 'À identifier via recherche'}
 
-        client = genai.Client(api_key=GEMINI_API_KEY)
-        prompt = f"""
-Effectue une recherche Google en temps réel sur l'actualité d'aujourd'hui pour le match de football :
-- Compétition : {match['league']}
-- Rencontre : {match['home_team']} vs {match['away_team']}
-- Date / Coup d'envoi : {match['kickoff']}
-- Stade : {match.get('venue')}
-- Météo relevée au stade : {weather_raw}
-- Arbitre déjà identifié : {ref_raw}
-- Absents déjà connus : {json.dumps(match.get('injuries_raw') or [], ensure_ascii=False)}
+    Recherche précisément :
+    1) Les joueurs blessés, suspendus ou absents confirmés pour {home} et {away} aujourd'hui (infirmerie, groupe convoqué, forfait de dernière minute).
+    2) Les compositions probables ou officielles (formation et 11 joueurs titulaires de chaque équipe).
+    3) Le nom de l'arbitre officiel et son profil disciplinaire (Sévère / Équilibré / Permissif).
+    4) Les cotes 1N2 moyennes du marché et une analyse tactique approfondie en français (4-5 phrases).
 
-Cherche spécifiquement : "{match['home_team']} {match['away_team']} blessés suspendus absents composition probable arbitre" et vérifie les conférences de presse d'avant-match.
-IMPORTANT : Ne liste dans "injuries" QUE les vrais joueurs officiellement blessés, malades ou suspendus pour ce match précis (jamais de joueurs valides ou titulaires).
+    Réponds UNIQUEMENT avec un objet JSON valide sans texte avant ni après :
+    {{
+      "home_shift": float (-0.12 à +0.12),
+      "away_shift": float (-0.12 à +0.12),
+      "odds": {{"home": float, "draw": float, "away": float}},
+      "injuries": [{{"player": "Nom Joueur", "team": "{home} ou {away}", "reason": "Blessé / Suspendu / Incertain"}}],
+      "lineups": {{
+        "home": {{"team": "{home}", "formation": "4-3-3", "starters": ["Joueur 1", "Joueur 2", "..."]}},
+        "away": {{"team": "{away}", "formation": "4-2-3-1", "starters": ["Joueur 1", "Joueur 2", "..."]}}
+      }},
+      "referee_name": "Nom de l'arbitre",
+      "referee_strictness": "Sévère ou Équilibré ou Permissif",
+      "referee_summary": "Analyse courte de son profil disciplinaire",
+      "reasoning": "Analyse tactique détaillée en français intégrant forme, absents, météo et enjeu."
+    }}
+    """
 
-Réponds UNIQUEMENT avec un objet JSON valide (sans texte avant ni après) contenant exactement ces clés :
-{{
-  "reasoning": "Analyse tactique approfondie en 3 phrases en français (forme actuelle, enjeux, rapport de force).",
-  "weather_summary": "Comment la météo ({weather_raw}) va influencer le rythme et le style de jeu.",
-  "referee_name": "Nom complet de l'arbitre officiel désigné pour ce match",
-  "referee_strictness": "Sévère" ou "Équilibré" ou "Permissif",
-  "referee_summary": "Moyenne de cartons jaunes/rouges de cet arbitre et son historique statistique avec {match['home_team']} et {match['away_team']}.",
-  "injuries": [
-    {{"team": "{match['home_team']}", "player": "Prénom Nom du joueur réellement absent", "reason": "Blessé (nature) ou Suspendu"}}
-  ],
-  "lineups": {{
-    "home": {{"team": "{match['home_team']}", "formation": "4-3-3", "starters": ["11 titulaires probables ou officiels"]}},
-    "away": {{"team": "{match['away_team']}", "formation": "4-2-3-1", "starters": ["11 titulaires probables ou officiels"]}}
-  }}
-}}
-"""
-        response = None
-        for attempt in range(3):
-            try:
-                response = client.models.generate_content(
-                    model="gemini-3.8-flash",
-                    contents=prompt,
-                    config=types.GenerateContentConfig(
-                        tools=[{"google_search": {}}],
-                        temperature=0.2,
-                    ),
-                )
-                break
-            except Exception as api_err:
-                err_str = str(api_err)
-                if "503" in err_str or "UNAVAILABLE" in err_str or "429" in err_str:
-                    time.sleep(3.5 * (attempt + 1))
-                    continue
-                raise api_err
+    client = genai.Client(api_key=GEMINI_API_KEY)
+    for attempt in range(2):
+        try:
+            response = client.models.generate_content(
+                model="gemini-3.8-flash",
+                contents=prompt,
+                config=types.GenerateContentConfig(
+                    tools=[types.Tool(google_search=types.GoogleSearch())],
+                    temperature=0.2,
+                ),
+            )
+            parsed = _clean_json_payload(response.text)
 
-        if not response:
-            return default_ctx
+            # Fusion des absents ESPN + Gemini sans doublons
+            merged_inj = list(match.get("injuries_raw") or [])
+            seen_players = {i["player"].lower() for i in merged_inj if i.get("player")}
+            for inj in parsed.get("injuries") or []:
+                p_name = str(inj.get("player") or "").strip()
+                if p_name and len(p_name) > 2 and p_name.lower() not in seen_players:
+                    seen_players.add(p_name.lower())
+                    merged_inj.append({
+                        "player": p_name,
+                        "team": str(inj.get("team") or home),
+                        "reason": str(inj.get("reason") or "Absent"),
+                    })
 
-        raw_text = (response.text or "").strip()
-        json_match = re.search(r"\{.*\}", raw_text, re.DOTALL)
-        if not json_match:
-            return default_ctx
+            # Conserver les compositions officielles ESPN si déjà présentes, sinon celles de Gemini
+            final_lineups = match.get("lineups") if match.get("lineups") else (parsed.get("lineups") or {})
 
-        parsed = json.loads(json_match.group(0))
-        existing_inj = match.get("injuries_raw") or []
-        existing_lu = match.get("lineups") or {}
-        gemini_inj = parsed.get("injuries") or []
+            return {
+                "home_shift": max(-0.12, min(0.12, float(parsed.get("home_shift", 0.0)))),
+                "away_shift": max(-0.12, min(0.12, float(parsed.get("away_shift", 0.0)))),
+                "odds": parsed.get("odds") or default_ctx["odds"],
+                "injuries": merged_inj[:12],
+                "lineups": final_lineups,
+                "referee_name": known_ref or parsed.get("referee_name") or default_ctx["referee_name"],
+                "referee_strictness": parsed.get("referee_strictness") or "Équilibré",
+                "referee_summary": parsed.get("referee_summary") or default_ctx["referee_summary"],
+                "reasoning": parsed.get("reasoning") or default_ctx["reasoning"],
+            }
+        except Exception as err:
+            if ("503" in str(err) or "429" in str(err)) and attempt == 0:
+                time.sleep(2)
+                continue
+            break
 
-        merged_inj = list(existing_inj)
-        seen_players = {str(x.get("player", "")).lower() for x in merged_inj}
-        for item in gemini_inj:
-            p_name = str(item.get("player", "")).strip()
-            if p_name and p_name.lower() not in seen_players:
-                merged_inj.append(item)
-                seen_players.add(p_name.lower())
-
-        return {
-            "reasoning": parsed.get("reasoning") or default_ctx["reasoning"],
-            "weather_summary": parsed.get("weather_summary") or default_ctx["weather_summary"],
-            "referee_name": parsed.get("referee_name") or default_ctx["referee_name"],
-            "referee_strictness": parsed.get("referee_strictness") or default_ctx["referee_strictness"],
-            "referee_summary": parsed.get("referee_summary") or default_ctx["referee_summary"],
-            "injuries": merged_inj,
-            "lineups": existing_lu if existing_lu.get("home", {}).get("starters") else (parsed.get("lineups") or existing_lu),
-        }
-    except Exception as e:
-        print(f"[Info IA Gemini Search] {e}", flush=True)
-        return default_ctx
+    return default_ctx
 
 
 # ==============================================================================
-# 8. ASSEMBLAGE DE LA PRÉDICTION & SYNCHRONISATION SUPABASE
+# 7. CALCUL PROBABILITÉS & SYNCHRONISATION SUPABASE
 # ==============================================================================
-def compute_final_prediction(match: Dict, context: Dict) -> Dict:
-    """Assemble toutes les données calculées et contextuelles pour un match."""
-    raw_injuries = match.get("injuries_raw") or []
-    final_injuries = context.get("injuries") or raw_injuries
+def compute_final_prediction(match: Dict, ai_ctx: Dict) -> Dict:
+    odds = ai_ctx.get("odds") or {"home": 2.15, "draw": 3.35, "away": 3.25}
+    oh = max(1.05, float(odds.get("home", 2.15)))
+    od = max(1.05, float(odds.get("draw", 3.35)))
+    oa = max(1.05, float(odds.get("away", 3.25)))
 
-    p1, pn, p2, odds = calculate_calibrated_probabilities(
-        match["home_team"], match["away_team"], final_injuries
-    )
+    inv_sum = (1.0 / oh) + (1.0 / od) + (1.0 / oa)
+    base_p1 = (1.0 / oh) / inv_sum
+    base_pn = (1.0 / od) / inv_sum
+    base_p2 = (1.0 / oa) / inv_sum
+
+    p1 = max(0.05, base_p1 + float(ai_ctx.get("home_shift", 0.0)))
+    p2 = max(0.05, base_p2 + float(ai_ctx.get("away_shift", 0.0)))
+    pn = max(0.08, base_pn)
+
+    if match["status_short"] in ("1H", "HT", "2H", "ET", "P", "LIVE"):
+        diff = match["goals_home"] - match["goals_away"]
+        if diff > 0:
+            p1 += 0.18 * diff
+            p2 = max(0.03, p2 - 0.12 * diff)
+        elif diff < 0:
+            p2 += 0.18 * abs(diff)
+            p1 = max(0.03, p1 - 0.12 * abs(diff))
+
+    tot = p1 + pn + p2
+    p1_pct = round((p1 / tot) * 100, 1)
+    pn_pct = round((pn / tot) * 100, 1)
+    p2_pct = round(100.0 - p1_pct - pn_pct, 1)
 
     candidates = [
-        (f"Victoire {match['home_team']}", p1, odds["home"]),
-        ("Match Nul", pn, odds["draw"]),
-        (f"Victoire {match['away_team']}", p2, odds["away"]),
+        (f"Victoire {match['home_team']}", p1_pct / 100.0, oh),
+        ("Match Nul", pn_pct / 100.0, od),
+        (f"Victoire {match['away_team']}", p2_pct / 100.0, oa),
     ]
-    best_pick, best_prob, best_odd = max(candidates, key=lambda x: x[1] * x[2])
-    implied_prob = 1.0 / best_odd
-    value_edge = round((best_prob - implied_prob) * 100, 1)
+    best_pick, best_prob, best_odd = max(candidates, key=lambda x: (x[1] * x[2]) - 1.0)
+    value_edge = round(((best_prob * best_odd) - 1.0) * 100, 1)
+
+    w_details = match.get("weather_details") or {}
 
     return {
-        "fixture_id": match["fixture_id"],
         "league": match["league"],
         "home_team": match["home_team"],
         "away_team": match["away_team"],
@@ -509,41 +571,36 @@ def compute_final_prediction(match: Dict, context: Dict) -> Dict:
         "elapsed": match["elapsed"],
         "goals_home": match["goals_home"],
         "goals_away": match["goals_away"],
-        "final_probabilities": {
-            "1": f"{round(p1 * 100, 1)}%",
-            "N": f"{round(pn * 100, 1)}%",
-            "2": f"{round(p2 * 100, 1)}%",
-        },
-        "bookmaker_odds": odds,
+        "final_probabilities": {"1": f"{p1_pct}%", "N": f"{pn_pct}%", "2": f"{p2_pct}%"},
+        "bookmaker_odds": {"home": round(oh, 2), "draw": round(od, 2), "away": round(oa, 2)},
         "recommended_pick": best_pick,
-        "bookmaker_odd": best_odd,
+        "bookmaker_odd": round(best_odd, 2),
         "value_edge_pct": f"{'+' if value_edge >= 0 else ''}{value_edge}%",
-        "injuries_list": final_injuries,
-        "lineups": context.get("lineups") or match.get("lineups") or {},
-        "weather_details": match.get("weather_details") or {},
-        "weather_summary": context.get("weather_summary"),
-        "referee_name": context.get("referee_name"),
-        "referee_strictness": context.get("referee_strictness"),
-        "referee_summary": context.get("referee_summary"),
-        "ai_reasoning": context.get("reasoning"),
+        "injuries_list": ai_ctx.get("injuries") or [],
+        "lineups": ai_ctx.get("lineups") or {},
+        "weather_details": w_details,
+        "weather_summary": w_details.get("summary") or "Conditions météo standards prévues au coup d’envoi.",
+        "referee_name": ai_ctx.get("referee_name") or "Arbitre officiel désigné",
+        "referee_strictness": ai_ctx.get("referee_strictness") or "Équilibré",
+        "referee_summary": ai_ctx.get("referee_summary") or "Profil disciplinaire standard.",
+        "ai_reasoning": ai_ctx.get("reasoning") or "",
     }
 
 
 def upsert_prediction_to_supabase(fixture_id: int, match_label: str, payload: Dict) -> bool:
-    """Enregistre ou met à jour la prédiction dans Supabase."""
-    if not SUPABASE_URL or not SUPABASE_SERVICE_ROLE_KEY:
-        print("[Alerte Config] Secret SUPABASE_URL ou SUPABASE_SERVICE_ROLE_KEY manquant dans GitHub Secrets.", flush=True)
+    if not SUPABASE_URL or not SUPABASE_SERVICE_KEY:
+        print("[Alerte Config] Secret SUPABASE_URL ou SUPABASE_SERVICE_KEY manquant dans GitHub Secrets.", flush=True)
         return False
 
-    endpoint = f"{SUPABASE_URL.rstrip('/')}/rest/v1/predictions"
+    endpoint = f"{SUPABASE_URL}/rest/v1/predictions"
     headers = {
-        "apikey": SUPABASE_SERVICE_ROLE_KEY,
-        "Authorization": f"Bearer {SUPABASE_SERVICE_ROLE_KEY}",
+        "apikey": SUPABASE_SERVICE_KEY,
+        "Authorization": f"Bearer {SUPABASE_SERVICE_KEY}",
         "Content-Type": "application/json",
         "Prefer": "resolution=merge-duplicates",
     }
     body = {
-        "fixture_id": int(fixture_id) % 2000000000,
+        "fixture_id": fixture_id,
         "match_label": match_label,
         "payload": payload,
         "updated_at": datetime.now(timezone.utc).isoformat(),
@@ -551,31 +608,41 @@ def upsert_prediction_to_supabase(fixture_id: int, match_label: str, payload: Di
     try:
         res = requests.post(endpoint, headers=headers, json=body, timeout=10)
         if res.status_code not in (200, 201, 204):
-            print(f"[Supabase HTTP {res.status_code}] {res.text[:180]}", flush=True)
+            print(f"[Supabase HTTP {res.status_code}] {res.text[:250]}", flush=True)
             return False
         return True
-    except Exception as e:
-        print(f"[Erreur Supabase] {e}", flush=True)
+    except Exception as exc:
+        print(f"[Erreur réseau Supabase] {exc}", flush=True)
         return False
 
 
+def _process_single_match(m: Dict) -> Tuple[str, int, bool]:
+    """Analyse un match via Gemini Search et le synchronise immédiatement dans Supabase."""
+    label = f"{m['home_team']} vs {m['away_team']}"
+    ctx = analyze_match_with_gemini_search(m)
+    payload = compute_final_prediction(m, ctx)
+    ok = upsert_prediction_to_supabase(m["fixture_id"], label, payload)
+    abs_count = len(payload.get("injuries_list") or [])
+    return label, abs_count, ok
+
+
 def main():
+    t0 = time.time()
     matches = fetch_all_matches(max_matches=80)
     if not matches:
         print("[Info] Aucun nouveau match récupéré : conservation des matchs actuels.", flush=True)
         return
 
     unique_matches = {m["fixture_id"]: m for m in matches}
-    items = list(unique_matches.values())[:40]
+    items = list(unique_matches.values())[:45]
 
-    for idx, m in enumerate(items, start=1):
-        label = f"{m['home_team']} vs {m['away_team']}"
-        ctx = analyze_match_with_gemini_search(m)
-        payload = compute_final_prediction(m, ctx)
-        ok = upsert_prediction_to_supabase(m["fixture_id"], label, payload)
-        abs_count = len(payload.get("injuries_list") or [])
-        print(f" [{idx}/{len(items)}] {label} | Absents : {abs_count} | Sync Supabase : {ok}", flush=True)
-        time.sleep(0.5)
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        futures = [pool.submit(_process_single_match, m) for m in items]
+        for idx, fut in enumerate(as_completed(futures), start=1):
+            label, abs_count, ok = fut.result()
+            print(f" [{idx}/{len(items)}] {label} | Absents : {abs_count} | Sync Supabase : {ok}", flush=True)
+
+    print(f"[Terminé] {len(items)} match(s) analysés et synchronisés en {round(time.time() - t0, 1)}s.", flush=True)
 
 
 if __name__ == "__main__":
