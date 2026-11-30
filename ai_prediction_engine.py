@@ -310,12 +310,35 @@ def sync_prediction_to_supabase(fixture_id: int, prediction: Dict) -> bool:
         return False
 
 
+def cleanup_old_predictions_in_supabase(active_fixture_ids: List[int]) -> None:
+    """
+    Supprime de Supabase les matchs anciens ou terminés qui ne font plus partie
+    des rencontres en cours ou à venir, afin de garder la liste légère.
+    """
+    if not active_fixture_ids or "votre-projet.supabase.co" in SUPABASE_URL or not SUPABASE_SERVICE_KEY:
+        return
+    headers = {
+        "apikey": SUPABASE_SERVICE_KEY,
+        "Authorization": f"Bearer {SUPABASE_SERVICE_KEY}",
+        "Content-Type": "application/json",
+    }
+    try:
+        ids_csv = ",".join(str(fid) for fid in active_fixture_ids)
+        del_url = f"{SUPABASE_URL}/rest/v1/predictions?fixture_id=not.in.({ids_csv})"
+        requests.delete(del_url, headers=headers, timeout=10)
+    except Exception as e:
+        print(f"[Info Nettoyage Supabase] {e}")
+
+
 if __name__ == "__main__":
+    active_ids = []
+
     # 1. Mise à jour rapide des matchs en direct (1 seule requête API)
     live_now = fetch_live_fixtures_snapshot()
     print(f"[{datetime.now().strftime('%H:%M')}] {len(live_now)} match(s) en direct détecté(s).")
     for lfx in live_now:
         lfid = lfx["fixture"]["id"]
+        active_ids.append(lfid)
         lres = compute_final_prediction(lfx, fetch_injuries=False)
         sync_prediction_to_supabase(fixture_id=lfid, prediction=lres)
 
@@ -328,6 +351,8 @@ if __name__ == "__main__":
     # en interrogeant les blessures détaillées sur les 25 premières affiches
     for idx, fx in enumerate(today_fixtures):
         fid = fx["fixture"]["id"]
+        if fid not in active_ids:
+            active_ids.append(fid)
         result = compute_final_prediction(fx, fetch_injuries=(idx < 25))
         saved = sync_prediction_to_supabase(fixture_id=fid, prediction=result)
         print(f" [{idx + 1}/{total}] {result.get('match')} | Sync Supabase : {saved}")
@@ -335,3 +360,6 @@ if __name__ == "__main__":
         # Respect du quota gratuit Gemini (15 req/min) quand il y a plus de 12 matchs
         if total > 12 and idx < total - 1:
             time.sleep(4.2)
+
+    # 3. Nettoyage automatique des anciens matchs terminés dans Supabase
+    cleanup_old_predictions_in_supabase(active_ids)
