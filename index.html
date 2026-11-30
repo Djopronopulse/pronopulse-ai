@@ -240,10 +240,26 @@
                             </h2>
                             <span id="matches-source-badge" class="text-xs text-slate-400">Aujourd'hui</span>
                         </div>
-                        <div class="mb-3">
-                            <select id="league-filter-select" onchange="onLeagueFilterChange()" class="w-full bg-slate-900/90 border border-slate-700/80 rounded-xl px-3 py-2 text-xs font-semibold text-slate-200 focus:outline-none focus:border-cyan-500 cursor-pointer">
-                                <option value="ALL">🌍 Tous les championnats</option>
-                            </select>
+                        <div class="mb-3 flex flex-col gap-2">
+                            <div class="flex items-center gap-1.5">
+                                <select id="league-filter-select" onchange="onLeagueFilterChange()" class="flex-1 bg-slate-900/90 border border-slate-700/80 rounded-xl px-3 py-2 text-xs font-semibold text-slate-200 focus:outline-none focus:border-cyan-500 cursor-pointer">
+                                    <option value="ALL">🌍 Tous les championnats</option>
+                                    <option value="FAV_MATCHES">❤️ Mes matchs favoris</option>
+                                    <option value="FAVORITES">⭐ Mes championnats favoris</option>
+                                </select>
+                                <button type="button" onclick="toggleFavoriteLeaguesPanel()" title="Choisir mes championnats favoris" class="px-2.5 py-2 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/40 text-amber-300 text-xs font-bold flex items-center gap-1 shrink-0 transition cursor-pointer">
+                                    <i data-lucide="star" class="w-3.5 h-3.5"></i>
+                                    <span id="fav-leagues-count">0</span>
+                                </button>
+                            </div>
+                            <!-- Panneau de sélection multi-championnats personnalisé par utilisateur -->
+                            <div id="favorite-leagues-panel" class="hidden bg-slate-950/95 border border-amber-500/30 rounded-xl p-3 space-y-2">
+                                <div class="flex items-center justify-between text-[11px]">
+                                    <span class="font-bold text-amber-300">Cocher mes championnats favoris :</span>
+                                    <button type="button" onclick="clearFavoriteLeagues()" class="text-slate-400 hover:text-white underline cursor-pointer">Tout effacer</button>
+                                </div>
+                                <div id="favorite-leagues-checkboxes" class="max-h-36 overflow-y-auto space-y-1.5 pr-1 text-xs"></div>
+                            </div>
                         </div>
                         <div id="match-list" class="flex flex-col gap-3 max-h-[540px] overflow-y-auto pr-1"></div>
                     </section>
@@ -732,6 +748,14 @@
         let currentMatch = matchesData[0], currentRecommendedOdd = 2.10, currentStakePct = 3.5, cronSecondsRemaining = 1694;
         let roiChartInstance = null, isVipUser = false, tournamentBetType = 'simple', currentLeaderboardFilter = 'all';
         let selectedLeagueFilter = 'ALL';
+        let userFavoriteLeagues = [];
+        let userFavoriteMatches = [];
+        try {
+            const savedFavs = JSON.parse(localStorage.getItem('pronopulse_fav_leagues') || '[]');
+            if (Array.isArray(savedFavs)) userFavoriteLeagues = savedFavs;
+            const savedMatchFavs = JSON.parse(localStorage.getItem('pronopulse_fav_matches') || '[]');
+            if (Array.isArray(savedMatchFavs)) userFavoriteMatches = savedMatchFavs;
+        } catch (e) {}
         const TODAY_KEY = new Date().toISOString().split('T')[0];
         let unlockedFreeMatchId = null;
         try {
@@ -1037,26 +1061,95 @@
 
         function updateLeagueFilterOptions() {
             const select = document.getElementById('league-filter-select');
+            const checkboxesBox = document.getElementById('favorite-leagues-checkboxes');
+            const countBadge = document.getElementById('fav-leagues-count');
             if (!select) return;
-            const leagues = [...new Set(matchesData.map(m => m.league))];
+
+            const leagues = [...new Set([...matchesData.map(m => m.league), ...userFavoriteLeagues])];
             const previousVal = selectedLeagueFilter;
-            select.innerHTML = `<option value="ALL">🌍 Tous les championnats (${matchesData.length})</option>` +
-                leagues.map(l => `<option value="${l}">${l}</option>`).join('');
-            if (leagues.includes(previousVal)) {
+
+            if (countBadge) countBadge.textContent = userFavoriteLeagues.length;
+
+            select.innerHTML =
+                `<option value="ALL">🌍 Tous les championnats (${matchesData.length})</option>` +
+                `<option value="FAV_MATCHES">❤️ Mes matchs favoris (${userFavoriteMatches.length})</option>` +
+                `<option value="FAVORITES">⭐ Mes championnats favoris (${userFavoriteLeagues.length})</option>` +
+                leagues.map(l => `<option value="${l}">${userFavoriteLeagues.includes(l) ? '★ ' : ''}${l}</option>`).join('');
+
+            if (checkboxesBox) {
+                checkboxesBox.innerHTML = leagues.map(l => {
+                    const checked = userFavoriteLeagues.includes(l) ? 'checked' : '';
+                    const safeLeague = l.replace(/'/g, "\\'");
+                    return `
+                        <label class="flex items-center gap-2 text-slate-200 hover:text-white cursor-pointer">
+                            <input type="checkbox" ${checked} onchange="toggleUserFavoriteLeague('${safeLeague}')" class="rounded border-slate-700 bg-slate-900 text-amber-400 focus:ring-0 cursor-pointer">
+                            <span class="truncate">${l}</span>
+                        </label>
+                    `;
+                }).join('');
+            }
+
+            if (previousVal === 'FAVORITES' || previousVal === 'FAV_MATCHES' || leagues.includes(previousVal)) {
                 select.value = previousVal;
             } else {
-                selectedLeagueFilter = 'ALL';
-                select.value = 'ALL';
+                selectedLeagueFilter = userFavoriteLeagues.length > 0 ? 'FAVORITES' : 'ALL';
+                select.value = selectedLeagueFilter;
             }
+        }
+
+        function toggleFavoriteMatch(event, matchId) {
+            event.stopPropagation();
+            if (userFavoriteMatches.includes(matchId)) {
+                userFavoriteMatches = userFavoriteMatches.filter(id => id !== matchId);
+            } else {
+                userFavoriteMatches.push(matchId);
+            }
+            try { localStorage.setItem('pronopulse_fav_matches', JSON.stringify(userFavoriteMatches)); } catch (e) {}
+            updateLeagueFilterOptions();
+            renderMatchList();
+        }
+
+        function toggleFavoriteLeaguesPanel() {
+            const panel = document.getElementById('favorite-leagues-panel');
+            if (panel) panel.classList.toggle('hidden');
+        }
+
+        function toggleUserFavoriteLeague(leagueName) {
+            if (userFavoriteLeagues.includes(leagueName)) {
+                userFavoriteLeagues = userFavoriteLeagues.filter(l => l !== leagueName);
+            } else {
+                userFavoriteLeagues.push(leagueName);
+                selectedLeagueFilter = 'FAVORITES';
+            }
+            try { localStorage.setItem('pronopulse_fav_leagues', JSON.stringify(userFavoriteLeagues)); } catch (e) {}
+            updateLeagueFilterOptions();
+            onLeagueFilterChange();
+        }
+
+        function clearFavoriteLeagues() {
+            userFavoriteLeagues = [];
+            selectedLeagueFilter = 'ALL';
+            try { localStorage.setItem('pronopulse_fav_leagues', JSON.stringify([])); } catch (e) {}
+            updateLeagueFilterOptions();
+            onLeagueFilterChange();
+        }
+
+        function getFilteredMatches() {
+            if (selectedLeagueFilter === 'ALL') return matchesData;
+            if (selectedLeagueFilter === 'FAV_MATCHES') {
+                return matchesData.filter(m => userFavoriteMatches.includes(m.id));
+            }
+            if (selectedLeagueFilter === 'FAVORITES') {
+                return matchesData.filter(m => userFavoriteLeagues.includes(m.league));
+            }
+            return matchesData.filter(m => m.league === selectedLeagueFilter);
         }
 
         function onLeagueFilterChange() {
             const select = document.getElementById('league-filter-select');
             selectedLeagueFilter = select ? select.value : 'ALL';
             renderMatchList();
-            const filtered = selectedLeagueFilter === 'ALL'
-                ? matchesData
-                : matchesData.filter(m => m.league === selectedLeagueFilter);
+            const filtered = getFilteredMatches();
             if (filtered.length > 0 && !filtered.some(m => m.id === currentMatch.id)) {
                 selectMatch(filtered[0].id);
             }
@@ -1065,19 +1158,32 @@
         function renderMatchList() {
             const list = document.getElementById('match-list');
             if (!list) return;
-            const filteredMatches = selectedLeagueFilter === 'ALL'
-                ? matchesData
-                : matchesData.filter(m => m.league === selectedLeagueFilter);
+            const filteredMatches = getFilteredMatches();
             if (filteredMatches.length === 0) {
-                list.innerHTML = `<div class="text-xs text-slate-400 text-center py-4">Aucun match détecté pour ce championnat aujourd'hui.</div>`;
+                const emptyMsg = selectedLeagueFilter === 'FAV_MATCHES'
+                    ? "Aucun match favori épinglé. Cliquez sur le cœur ♡ d'un match pour l'ajouter à vos favoris."
+                    : selectedLeagueFilter === 'FAVORITES'
+                    ? "Aucun match aujourd'hui dans vos championnats favoris. Cliquez sur ⭐ pour en cocher d'autres ou choisissez « Tous les championnats »."
+                    : "Aucun match détecté pour ce championnat aujourd'hui.";
+                list.innerHTML = `<div class="text-xs text-slate-400 text-center py-4 px-2">${emptyMsg}</div>`;
                 return;
             }
-            list.innerHTML = filteredMatches.map(m => `
-                <button onclick="selectMatch(${m.id})" class="w-full text-left p-3.5 rounded-xl border transition cursor-pointer ${m.id === currentMatch.id ? 'bg-emerald-500/15 border-emerald-500/50' : 'bg-slate-900/75 border-slate-800'}">
-                    <div class="flex justify-between text-[11px] mb-1"><span class="text-slate-400">${m.league}</span><span class="text-emerald-400 font-bold">${isMatchUnlocked(m.id) ? 'DÉBLOQUÉ' : 'VERROUILLÉ'}</span></div>
+            list.innerHTML = filteredMatches.map(m => {
+                const isFav = userFavoriteMatches.includes(m.id);
+                return `
+                <div onclick="selectMatch(${m.id})" class="w-full text-left p-3.5 rounded-xl border transition cursor-pointer ${m.id === currentMatch.id ? 'bg-emerald-500/15 border-emerald-500/50' : 'bg-slate-900/75 border-slate-800 hover:border-slate-700'}">
+                    <div class="flex items-center justify-between text-[11px] mb-1.5 gap-2">
+                        <span class="text-slate-400 truncate">${m.league}</span>
+                        <div class="flex items-center gap-2 shrink-0">
+                            <span class="text-emerald-400 font-bold">${isMatchUnlocked(m.id) ? 'DÉBLOQUÉ' : 'VERROUILLÉ'}</span>
+                            <button type="button" onclick="toggleFavoriteMatch(event, ${m.id})" title="${isFav ? 'Retirer des favoris' : 'Ajouter aux favoris'}" class="p-1 rounded-lg transition cursor-pointer ${isFav ? 'text-rose-400 bg-rose-500/15' : 'text-slate-500 hover:text-rose-400'}">
+                                ${isFav ? '❤️' : '🤍'}
+                            </button>
+                        </div>
+                    </div>
                     <div class="flex justify-between font-bold text-xs text-white"><span>${m.home.name} vs ${m.away.name}</span><span class="text-cyan-400">@${m.odds.home.toFixed(2)}</span></div>
-                </button>
-            `).join('');
+                </div>
+            `}).join('');
         }
 
         function selectMatch(id) {
