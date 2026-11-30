@@ -619,12 +619,27 @@ def compute_final_prediction(match: Dict, ai_ctx: Dict) -> Dict:
     t25_odds = ai_ctx.get("totals_25_odds") or {"over": 1.85, "under": 1.92}
     btts_odds = ai_ctx.get("btts_odds") or {"yes": 1.80, "no": 1.95}
 
-    candidates = [
+    over25_odd = round(float(t25_odds.get("over", 1.85)), 2)
+    under25_odd = round(float(t25_odds.get("under", 1.92)), 2)
+    btts_yes_odd = round(float(btts_odds.get("yes", 1.80)), 2)
+    btts_no_odd = round(float(btts_odds.get("no", 1.95)), 2)
+
+    all_candidates = [
         (f"Victoire {match['home_team']}", p1_pct / 100.0, oh),
         ("Match Nul", pn_pct / 100.0, od),
         (f"Victoire {match['away_team']}", p2_pct / 100.0, oa),
+        (f"Double Chance 1X ({match['home_team']} ou Nul)", dc_1x_prob / 100.0, dc_1x_odd),
+        (f"Double Chance X2 (Nul ou {match['away_team']})", dc_x2_prob / 100.0, dc_x2_odd),
+        ("Plus de 2.5 buts", over25_prob / 100.0, over25_odd),
+        ("Moins de 2.5 buts", under25_prob / 100.0, under25_odd),
+        ("Les 2 équipes marquent : Oui", btts_yes_prob / 100.0, btts_yes_odd),
     ]
-    best_pick, best_prob, best_odd = max(candidates, key=lambda x: (x[1] * x[2]) - 1.0)
+    # Filtre cote minimum 1.25 pour éviter les micro-cotes sans intérêt
+    valid_candidates = [c for c in all_candidates if c[2] >= 1.25] or all_candidates
+    best_pick, best_prob, best_odd = max(
+        valid_candidates,
+        key=lambda x: ((x[1] * x[2]) - 1.0) * 0.65 + (x[1] * 0.35),
+    )
     value_edge = round(((best_prob * best_odd) - 1.0) * 100, 1)
 
     w_details = match.get("weather_details") or {}
