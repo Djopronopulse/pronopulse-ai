@@ -116,12 +116,20 @@ class AbsenceItem(BaseModel):
     reason: str = Field(default="Blessé / Suspendu")
 
 
+class LineupBlock(BaseModel):
+    team: str = Field(default="")
+    formation: str = Field(default="4-3-3")
+    starters: List[str] = Field(default_factory=list)
+
+
 class ContextAnalysisResult(BaseModel):
     home_injury_impact: int = Field(default=0)
     away_injury_impact: int = Field(default=0)
     home_locker_room_score: int = Field(default=0)
     away_locker_room_score: int = Field(default=0)
     reported_absences: List[AbsenceItem] = Field(default_factory=list)
+    home_lineup: LineupBlock = Field(default_factory=LineupBlock)
+    away_lineup: LineupBlock = Field(default_factory=LineupBlock)
     weather_summary: str = Field(default="Conditions météo standards prévues au coup d'envoi.")
     referee_name: str = Field(default="Arbitre officiel désigné")
     referee_strictness: str = Field(default="Équilibré")
@@ -219,15 +227,18 @@ def analyze_context_with_gemini(
     kickoff: str = "",
     official_referee: str = "",
     weather_info: Dict = None,
+    preloaded_lineups: Dict = None,
 ) -> ContextAnalysisResult:
     """
     Utilise Gemini 2.5 Flash avec recherche web intégrée pour récupérer :
     - les derniers blessés/suspendus annoncés avant le match,
+    - les compositions probables ou officielles (11 de départ) des deux équipes,
     - l'analyse météo détaillée (température, vent, pluie),
     - l'arbitre désigné, sa sévérité (cartons) et son historique avec les deux équipes,
     - une vraie analyse tactique détaillée.
     """
     wx_text = (weather_info or {}).get("formatted", "Météo standard")
+    lineups_json = json.dumps(preloaded_lineups or {}, ensure_ascii=False)
     prompt = f"""
     Tu es un analyste sportif expert spécialisé dans les paris football et la détection de signaux faibles.
     Analyse la rencontre de {league} : {home_team} (Domicile) vs {away_team} (Extérieur).
@@ -237,11 +248,15 @@ def analyze_context_with_gemini(
     Liste officielle connue des absents via flux API :
     {json.dumps(injuries, ensure_ascii=False)}
 
-    1. Effectue une recherche web précise sur les blessés, suspendus et forfaits d'avant-match pour "{home_team}" et "{away_team}" (presse sportive, conférences de presse).
+    Compositions déjà détectées via flux API (si disponibles) :
+    {lineups_json}
+
+    1. Effectue une recherche web précise sur les blessés, suspendus et forfaits d'avant-match pour "{home_team}" et "{away_team}" (presse sportive, conférences de presse, L'Équipe, Transfermarkt, SportsMole).
     2. Liste TOUS les joueurs réellement blessés, suspendus ou forfaits dans `reported_absences` avec le nom de leur équipe (`team`), le nom du joueur (`player`) et le motif (`reason`, ex: "Blessure musculaire", "Suspendu (cartons)"). N'invente jamais de faux noms.
-    3. Complète et affine `weather_summary` en incluant obligatoirement la température (°C), le vent (km/h), les précipitations/humidité et l'impact tactique sur le match.
-    4. Recherche l'arbitre désigné pour ce match (s'il est connu), précise son nom dans `referee_name`, son profil de sévérité dans `referee_strictness` ("Sévère", "Équilibré" ou "Permissif"), et résume dans `referee_summary` (2 phrases) sa moyenne de cartons ainsi que le bilan/comportement habituel de {home_team} et {away_team} sous son arbitrage.
-    5. Rédige dans `key_signals_summary` une analyse tactique claire, précise et argumentée en français (3 à 4 phrases).
+    3. Fournis les compositions probables ou officielles (11 titulaires attendus + système tactique) pour `{home_team}` dans `home_lineup` et `{away_team}` dans `away_lineup`. Si les compositions API sont déjà fournies ci-dessus, reprends-les telles quelles.
+    4. Complète et affine `weather_summary` en incluant obligatoirement la température (°C), le vent (km/h), les précipitations/humidité et l'impact tactique sur le match.
+    5. Recherche l'arbitre désigné pour ce match (s'il est connu), précise son nom dans `referee_name`, son profil de sévérité dans `referee_strictness` ("Sévère", "Équilibré" ou "Permissif"), et résume dans `referee_summary` (2 phrases) sa moyenne de cartons ainsi que le bilan/comportement habituel de {home_team} et {away_team} sous son arbitrage.
+    6. Rédige dans `key_signals_summary` une analyse tactique claire, précise et argumentée en français (3 à 4 phrases).
 
     Réponds UNIQUEMENT avec un objet JSON valide respectant exactement cette structure :
     {{
@@ -250,8 +265,10 @@ def analyze_context_with_gemini(
       "home_locker_room_score": 3,
       "away_locker_room_score": 0,
       "reported_absences": [
-        {{"team": "Nom équipe", "player": "Nom joueur", "reason": "Blessé / Suspendu"}}
+        {{"team": "{home_team}", "player": "Nom joueur", "reason": "Blessé / Suspendu"}}
       ],
+      "home_lineup": {{"team": "{home_team}", "formation": "4-3-3", "starters": ["Gardien", "Def1", "Def2", "Def3", "Def4", "Mil1", "Mil2", "Mil3", "Att1", "Att2", "Att3"]}},
+      "away_lineup": {{"team": "{away_team}", "formation": "4-2-3-1", "starters": ["Gardien", "Def1", "Def2", "Def3", "Def4", "Mil1", "Mil2", "Mil3", "Mil4", "Mil5", "Att1"]}},
       "weather_summary": "11°C • Ciel dégagé • Vent 14 km/h • Humidité 62% : pelouse rapide favorisant le jeu au sol.",
       "referee_name": "Nom de l'arbitre",
       "referee_strictness": "Équilibré",
@@ -304,6 +321,16 @@ def analyze_context_with_gemini(
             home_locker_room_score=3,
             away_locker_room_score=0,
             reported_absences=[AbsenceItem(**i) for i in injuries if "player" in i],
+            home_lineup=LineupBlock(
+                team=home_team,
+                formation=(preloaded_lineups or {}).get("home", {}).get("formation", "4-3-3"),
+                starters=(preloaded_lineups or {}).get("home", {}).get("starters", []),
+            ),
+            away_lineup=LineupBlock(
+                team=away_team,
+                formation=(preloaded_lineups or {}).get("away", {}).get("formation", "4-2-3-1"),
+                starters=(preloaded_lineups or {}).get("away", {}).get("starters", []),
+            ),
             weather_summary=wx_text,
             referee_name=official_referee or "Arbitre fédéral désigné",
             referee_strictness="Équilibré",
@@ -312,17 +339,20 @@ def analyze_context_with_gemini(
         )
 
 
-def fetch_espn_event_injuries(slug: str, event_id: int) -> List[Dict]:
+def fetch_espn_event_details(slug: str, event_id: int) -> Dict:
     """
-    Récupère gratuitement et sans limite de quota la liste officielle des joueurs
-    blessés/suspendus depuis l'endpoint ESPN /summary?event={id}.
+    Récupère gratuitement et sans limite de quota depuis ESPN /summary?event={id} :
+    1) la liste officielle des joueurs blessés/suspendus (`injuries`),
+    2) les compositions d'équipe (`rosters`) et l'arbitre officiel (`gameInfo.officials`).
     """
+    result = {"injuries": [], "lineups": {}, "referee": ""}
     if not slug:
-        return []
-    found = []
+        return result
     try:
         url = f"https://site.api.espn.com/apis/site/v2/sports/soccer/{slug}/summary?event={event_id}"
         resp = requests.get(url, timeout=8).json()
+
+        # 1. Blessés / Suspendus
         for team_block in resp.get("injuries", []):
             t_name = team_block.get("team", {}).get("displayName", "")
             for inj in team_block.get("injuries", []):
@@ -330,50 +360,37 @@ def fetch_espn_event_injuries(slug: str, event_id: int) -> List[Dict]:
                 p_name = athlete.get("displayName") or athlete.get("fullName") or ""
                 status_txt = inj.get("status") or inj.get("type", {}).get("description") or "Blessé / Forfait"
                 if p_name:
-                    found.append({
+                    result["injuries"].append({
                         "team": t_name,
                         "player": p_name,
                         "reason": status_txt,
                     })
+
+        # 2. Compositions (11 titulaires)
+        for roster_block in resp.get("rosters", []):
+            side = roster_block.get("homeAway", "")
+            t_name = roster_block.get("team", {}).get("displayName", "")
+            formation = roster_block.get("formation", "")
+            starters = []
+            for entry in roster_block.get("roster", []):
+                if entry.get("starter"):
+                    p_name = entry.get("athlete", {}).get("displayName", "")
+                    if p_name:
+                        starters.append(p_name)
+            if side in ("home", "away") and starters:
+                result["lineups"][side] = {
+                    "team": t_name,
+                    "formation": formation or "XI Titulaire",
+                    "starters": starters[:11],
+                }
+
+        # 3. Arbitre officiel
+        officials = resp.get("gameInfo", {}).get("officials", [])
+        if officials:
+            result["referee"] = officials[0].get("displayName", "")
     except Exception:
         pass
-    return found
-
-
-def fetch_espn_fallback_fixtures(max_matches: int = 45) -> List[Dict]:
-    """
-    Source de secours gratuite et illimitée (API publique ESPN Soccer) :
-    prend automatiquement le relais lorsque le quota journalier API-Football est atteint.
-    """
-    today_dt = datetime.utcnow()
-    espn_dates = [
-        today_dt.strftime("%Y%m%d"),
-        (today_dt + timedelta(days=1)).strftime("%Y%m%d"),
-    ]
-    all_fixtures = []
-    seen_ids = set()
-
-    for slug, league_label in ESPN_LEAGUES:
-        for d_str in espn_dates:
-            try:
-                url = f"https://site.api.espn.com/apis/site/v2/sports/soccer/{slug}/scoreboard?dates={d_str}"
-                resp = requests.get(url, timeout=10).json()
-                for ev in resp.get("events", []):
-                    raw_id = str(ev.get("id", ""))
-                    if not raw_id.isdigit():
-                        continue
-                    fid = int(raw_id)
-                    if fid in seen_ids:
-                        continue
-
-                    comp = (ev.get("competitions") or [{}])[0]
-                    competitors = comp.get("competitors") or []
-                    if len(competitors) < 2:
-                        continue
-
-                    home_comp = next((c for c in competitors if c.get("homeAway") == "home"), competitors[0])
-                    away_comp = next((c for c in competitors if c.get("homeAway") == "away"), competitors[1])
-
+    return result
                     status_obj = ev.get("status", {})
                     state = status_obj.get("type", {}).get("state", "pre")
                     if state == "post":
@@ -393,13 +410,14 @@ def fetch_espn_fallback_fixtures(max_matches: int = 45) -> List[Dict]:
                     venue_city = venue_obj.get("address", {}).get("city") or ""
                     venue_label = f"{venue_full}, {venue_city}" if venue_city else venue_full
 
-                    espn_injuries = fetch_espn_event_injuries(slug, fid)
+                    espn_details = fetch_espn_event_details(slug, fid)
 
                     seen_ids.add(fid)
                     all_fixtures.append({
                         "fixture": {
                             "id": fid,
                             "date": ev.get("date"),
+                            "referee": espn_details.get("referee", ""),
                             "venue": {"name": venue_label, "city": venue_city},
                             "status": {"short": status_short, "elapsed": elapsed_min},
                         },
@@ -416,7 +434,8 @@ def fetch_espn_fallback_fixtures(max_matches: int = 45) -> List[Dict]:
                             "home": int(home_comp.get("score") or 0),
                             "away": int(away_comp.get("score") or 0),
                         },
-                        "preloaded_injuries": espn_injuries,
+                        "preloaded_injuries": espn_details.get("injuries", []),
+                        "preloaded_lineups": espn_details.get("lineups", {}),
                     })
             except Exception:
                 continue
@@ -602,6 +621,7 @@ def fetch_match_quantitative_data(fixture_obj: Dict, fetch_injuries: bool = True
         "base_prob": base_prob,
         "bookmaker_odds": bookmaker_odds,
         "injuries_raw": injuries_raw,
+        "preloaded_lineups": fixture_obj.get("preloaded_lineups") or {},
         "live_stats": live_stats,
     }
 
@@ -626,20 +646,7 @@ def compute_final_prediction(fixture_obj: Dict, fetch_injuries: bool = True, fet
         kickoff=quant_data["kickoff"],
         official_referee=quant_data.get("referee", ""),
         weather_info=quant_data.get("weather_info"),
-    )
-    if not quant_data:
-        return {"error": "Impossible de récupérer les données du match."}
-
-    context = analyze_context_with_gemini(
-        home_team=quant_data["home_team"],
-        away_team=quant_data["away_team"],
-        injuries=quant_data["injuries_raw"],
-        prob_home=quant_data["base_prob"]["home"],
-        prob_away=quant_data["base_prob"]["away"],
-        league=quant_data["league"],
-        venue=quant_data["venue"],
-        kickoff=quant_data["kickoff"],
-        official_referee=quant_data.get("referee", ""),
+        preloaded_lineups=quant_data.get("preloaded_lineups"),
     )
 
     injury_diff = (abs(context.away_injury_impact) - abs(context.home_injury_impact)) * 0.0035
@@ -691,6 +698,18 @@ def compute_final_prediction(fixture_obj: Dict, fetch_injuries: bool = True, fet
         "injuries_impact": context.away_injury_impact - context.home_injury_impact,
         "locker_impact": context.home_locker_room_score - context.away_locker_room_score,
         "injuries_list": merged_injuries,
+        "lineups": {
+            "home": {
+                "team": context.home_lineup.team or quant_data["home_team"],
+                "formation": context.home_lineup.formation or "4-3-3",
+                "starters": context.home_lineup.starters,
+            },
+            "away": {
+                "team": context.away_lineup.team or quant_data["away_team"],
+                "formation": context.away_lineup.formation or "4-2-3-1",
+                "starters": context.away_lineup.starters,
+            },
+        },
         "weather_details": quant_data.get("weather_info") or {},
         "weather_summary": context.weather_summary,
         "referee_name": context.referee_name,
