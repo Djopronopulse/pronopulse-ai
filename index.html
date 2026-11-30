@@ -668,18 +668,21 @@
             container.innerHTML = filtered.map(m => {
                 const isSelected = m.id === selectedMatchId;
                 const isFav = favMatches.includes(m.id);
+                const liveBadge = m.isLive
+                    ? `<span class="px-1.5 py-0.5 rounded bg-rose-500/20 border border-rose-500/40 text-rose-400 font-black text-[10px] animate-pulse">🔴 ${m.liveLabel || 'LIVE'}</span>`
+                    : `<span class="text-slate-400 font-mono">🕒 ${m.shortKickoff || 'Aujourd’hui'}</span>`;
                 return `
                     <div onclick="selectMatch(${m.id})" class="p-3.5 rounded-xl border transition cursor-pointer ${isSelected ? 'bg-emerald-500/10 border-emerald-500/50' : 'bg-slate-950/80 border-slate-800 hover:border-slate-700'}">
                         <div class="flex items-center justify-between text-[11px] mb-1.5">
-                            <span class="text-cyan-400 font-semibold truncate max-w-[65%]">${m.league}</span>
+                            <span class="text-cyan-400 font-semibold truncate max-w-[60%]">${m.league}</span>
                             <div class="flex items-center gap-2 shrink-0">
-                                <span class="text-slate-400 font-mono">🕒 ${m.shortKickoff || 'Aujourd’hui'}</span>
+                                ${liveBadge}
                                 <button onclick="toggleFavMatch(event, ${m.id})" class="text-sm cursor-pointer" title="Ajouter aux favoris">${isFav ? '❤️' : '🤍'}</button>
                             </div>
                         </div>
                         <div class="flex items-center justify-between font-bold text-xs sm:text-sm text-white">
                             <span>${m.home.name} vs ${m.away.name}</span>
-                            <span class="text-emerald-400 font-mono text-xs">@${Number(m.odds.home).toFixed(2)}</span>
+                            <span class="text-emerald-400 font-mono text-xs">${m.isLive ? `${m.scoreHome} - ${m.scoreAway}` : `@${Number(m.odds.home).toFixed(2)}`}</span>
                         </div>
                     </div>
                 `;
@@ -852,8 +855,28 @@
 
                 if (data && data.length > 0) {
                     const liveRows = [];
-                    matchesData = data.map(row => {
+                    const parsedRows = [];
+                    const FINISHED_STATUSES = ['FT', 'AET', 'PEN', 'PST', 'CANC', 'ABD', 'AWD', 'WO'];
+                    const LIVE_STATUSES = ['1H', 'HT', '2H', 'ET', 'BT', 'P', 'SUSP', 'INT', 'LIVE'];
+
+                    data.forEach(row => {
                         const p = row.payload || {};
+                        const statusShort = String(p.status_short || 'NS').toUpperCase();
+
+                        // 1. Exclure immédiatement les matchs officiellement terminés ou annulés
+                        if (FINISHED_STATUSES.includes(statusShort)) return;
+
+                        const kickoffDate = p.kickoff ? new Date(p.kickoff) : null;
+                        const isValidKickoff = kickoffDate && !isNaN(kickoffDate);
+                        const kickoffTs = isValidKickoff ? kickoffDate.getTime() : Number.MAX_SAFE_INTEGER;
+                        const nowMs = Date.now();
+                        const minsSinceKickoff = isValidKickoff ? Math.floor((nowMs - kickoffTs) / 60000) : -1;
+
+                        // 2. Exclure les matchs dont le coup d'envoi est passé depuis plus de 125 minutes (matchs terminés)
+                        if (isValidKickoff && minsSinceKickoff > 125 && !LIVE_STATUSES.includes(statusShort)) {
+                            return;
+                        }
+
                         const homeName = p.home_team || (row.match_label ? row.match_label.split(' vs ')[0] : 'Domicile');
                         const awayName = p.away_team || (row.match_label ? row.match_label.split(' vs ')[1] : 'Extérieur');
                         const probs = p.final_probabilities || { "1": "45%", "N": "28%", "2": "27%" };
@@ -862,9 +885,6 @@
                         const pn = parseFloat(String(probs["N"] || "28").replace('%', '')) || 28;
                         const p2 = parseFloat(String(probs["2"] || "27").replace('%', '')) || 27;
 
-                        const kickoffDate = p.kickoff ? new Date(p.kickoff) : null;
-                        const isValidKickoff = kickoffDate && !isNaN(kickoffDate);
-                        const kickoffTs = isValidKickoff ? kickoffDate.getTime() : Number.MAX_SAFE_INTEGER;
                         const shortKickoff = isValidKickoff
                             ? `${kickoffDate.toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit' })} ${kickoffDate.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}`
                             : '';
@@ -872,12 +892,25 @@
                             ? `${shortKickoff} • ${p.venue || 'Stade officiel'}`
                             : (p.venue || 'Aujourd’hui');
 
-                        const statusShort = p.status_short || 'NS';
-                        if (['1H', 'HT', '2H', 'ET', 'P'].includes(statusShort)) {
+                        const isOfficiallyLive = LIVE_STATUSES.includes(statusShort);
+                        const isEstimatedLive = !isOfficiallyLive && isValidKickoff && minsSinceKickoff >= 0 && minsSinceKickoff <= 125;
+                        const isLiveNow = isOfficiallyLive || isEstimatedLive;
+
+                        let labelLive = '';
+                        if (isLiveNow) {
+                            if (statusShort === 'HT' || (isEstimatedLive && minsSinceKickoff > 45 && minsSinceKickoff <= 60)) {
+                                labelLive = 'MI-TEMPS';
+                            } else if (isOfficiallyLive) {
+                                labelLive = `${p.elapsed || Math.max(1, minsSinceKickoff)}' EN DIRECT`;
+                            } else {
+                                const estMin = minsSinceKickoff <= 45 ? Math.max(1, minsSinceKickoff) : Math.min(90, minsSinceKickoff - 15);
+                                labelLive = `${estMin}' EN DIRECT`;
+                            }
+
                             liveRows.push({
                                 id: row.fixture_id,
                                 league: p.league || "Compétition Officielle",
-                                statusLabel: statusShort === 'HT' ? 'MI-TEMPS' : `${p.elapsed || 1}' EN DIRECT`,
+                                statusLabel: labelLive,
                                 home: { name: homeName, score: p.goals_home ?? 0 },
                                 away: { name: awayName, score: p.goals_away ?? 0 },
                                 liveProbs: { home: Math.round(p1), draw: Math.round(pn), away: Math.round(p2) },
@@ -885,12 +918,16 @@
                             });
                         }
 
-                        return {
+                        parsedRows.push({
                             id: row.fixture_id,
                             league: p.league || "Compétition Officielle",
                             time: timeStr,
                             kickoffTs: kickoffTs,
                             shortKickoff: shortKickoff,
+                            isLive: isLiveNow,
+                            liveLabel: labelLive,
+                            scoreHome: p.goals_home ?? 0,
+                            scoreAway: p.goals_away ?? 0,
                             home: { name: homeName, short: homeName.slice(0, 3).toUpperCase() },
                             away: { name: awayName, short: awayName.slice(0, 3).toUpperCase() },
                             odds: { home: Number(odds.home) || 2.10, draw: Number(odds.draw) || 3.40, away: Number(odds.away) || 3.25 },
@@ -898,14 +935,20 @@
                             pick: p.recommended_pick || `Victoire ${homeName}`,
                             valueEdge: p.value_edge_pct || "+0.0%",
                             aiReasoning: p.ai_reasoning || "Analyse statistique et contextuelle mise à jour."
-                        };
+                        });
                     });
 
+                    matchesData = parsedRows;
                     liveMatchesData = liveRows;
                     matchesData.sort((a, b) => (a.kickoffTs || Number.MAX_SAFE_INTEGER) - (b.kickoffTs || Number.MAX_SAFE_INTEGER));
                     renderLiveMatches();
                     updateLeagueFilterOptions();
-                    selectMatch(matchesData[0].id);
+                    if (matchesData.length > 0) {
+                        const keepId = matchesData.some(m => m.id === selectedMatchId) ? selectedMatchId : matchesData[0].id;
+                        selectMatch(keepId);
+                    } else {
+                        renderMatchesList();
+                    }
                 }
             } catch (err) {
                 console.error("Erreur lecture Supabase:", err);
@@ -1086,6 +1129,11 @@
             updateAuthUI();
             initSupabaseClient();
             if (window.lucide) lucide.createIcons();
+
+            // Rafraîchissement automatique toutes les 45 secondes pour le Direct
+            setInterval(() => {
+                if (supabaseClient) fetchRealMatchesFromSupabase();
+            }, 45000);
         });
     </script>
 </body>
