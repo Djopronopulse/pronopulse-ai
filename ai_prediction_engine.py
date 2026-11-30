@@ -329,7 +329,8 @@ def fetch_espn_fallback_fixtures(max_matches: int = 45) -> List[Dict]:
 
                 for ev in res.json().get("events", []):
                     ev_id_str = str(ev.get("id", "0"))
-                    fid = int(ev_id_str) if ev_id_str.isdigit() else abs(hash(ev_id_str)) % 100000000
+                    # Garantir un entier 32-bit compatible avec la colonne integer de Supabase
+                    fid = (int(ev_id_str) % 2000000000) if ev_id_str.isdigit() else (abs(hash(ev_id_str)) % 2000000000)
                     if fid in collected:
                         continue
 
@@ -444,7 +445,7 @@ def fetch_all_matches() -> List[Dict]:
                     st = fix.get("status", {})
                     city_name = fix.get("venue", {}).get("city") or fix.get("venue", {}).get("name") or "Stade officiel"
                     live_fixtures.append({
-                        "fixture_id": fix["id"],
+                        "fixture_id": int(fix["id"]) % 2000000000,
                         "league_id": lid,
                         "league": f"{item['league']['name']} • {item['league']['country']}",
                         "home_team": teams["home"]["name"],
@@ -492,7 +493,7 @@ def fetch_all_matches() -> List[Dict]:
                         teams = item["teams"]
                         city_name = fix.get("venue", {}).get("city") or fix.get("venue", {}).get("name") or "Stade officiel"
                         upcoming_fixtures.append({
-                            "fixture_id": fix["id"],
+                            "fixture_id": int(fix["id"]) % 2000000000,
                             "league_id": lid,
                             "league": f"{item['league']['name']} • {item['league']['country']}",
                             "home_team": teams["home"]["name"],
@@ -624,7 +625,7 @@ Réponds UNIQUEMENT avec un objet JSON valide respectant exactement cette struct
 """
         response = None
         last_err = None
-        for attempt in range(3):
+        for attempt in range(4):
             try:
                 response = client.models.generate_content(
                     model="gemini-3.8-flash",
@@ -639,6 +640,9 @@ Réponds UNIQUEMENT avec un objet JSON valide respectant exactement cette struct
                 err_str = str(model_err)
                 if "429" in err_str or "RESOURCE_EXHAUSTED" in err_str:
                     time.sleep(14.0 * (attempt + 1))
+                    continue
+                if "503" in err_str or "UNAVAILABLE" in err_str:
+                    time.sleep(5.0 * (attempt + 1))
                     continue
                 break
 
@@ -738,15 +742,19 @@ def upsert_prediction_to_supabase(fixture_id: int, match_label: str, payload: Di
         "Prefer": "resolution=merge-duplicates",
     }
     body = {
-        "fixture_id": fixture_id,
+        "fixture_id": int(fixture_id) % 2000000000,
         "match_label": match_label,
         "payload": payload,
         "updated_at": datetime.now(timezone.utc).isoformat(),
     }
     try:
         res = requests.post(endpoint, headers=headers, json=body, timeout=10)
-        return res.status_code in (200, 201, 204)
-    except Exception:
+        if res.status_code not in (200, 201, 204):
+            print(f"[Supabase HTTP {res.status_code}] {res.text[:180]}", flush=True)
+            return False
+        return True
+    except Exception as e:
+        print(f"[Erreur Supabase] {e}", flush=True)
         return False
 
 
