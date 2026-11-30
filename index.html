@@ -243,6 +243,22 @@
                     <div class="bg-slate-950 border border-slate-800 rounded-2xl p-4">
                         <span class="text-xs font-extrabold text-slate-300 uppercase block mb-1.5">Rapport Tactique & Signaux Détectés</span>
                         <p id="detail-reasoning" class="text-xs sm:text-sm text-slate-300 leading-relaxed">--</p>
+
+                        <!-- Encarts Météo & Arbitre -->
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-3 mt-3 pt-3 border-t border-slate-800/80">
+                            <div class="bg-slate-900/80 border border-slate-800 rounded-xl p-3">
+                                <span class="text-[11px] font-extrabold text-sky-400 uppercase block mb-1">🌤️ Conditions Météo Stade</span>
+                                <p id="detail-weather" class="text-xs text-slate-300 leading-relaxed">--</p>
+                            </div>
+                            <div class="bg-slate-900/80 border border-slate-800 rounded-xl p-3">
+                                <div class="flex items-center justify-between gap-2 mb-1">
+                                    <span class="text-[11px] font-extrabold text-yellow-400 uppercase">🟨 Arbitre : <span id="detail-referee-name" class="text-white">--</span></span>
+                                    <span id="detail-referee-strictness" class="px-2 py-0.5 rounded bg-yellow-500/15 border border-yellow-500/30 text-yellow-300 text-[10px] font-bold">Équilibré</span>
+                                </div>
+                                <p id="detail-referee-summary" class="text-xs text-slate-300 leading-relaxed">--</p>
+                            </div>
+                        </div>
+
                         <div id="detail-injuries-box" class="mt-3 pt-3 border-t border-slate-800/80">
                             <span class="text-[11px] font-extrabold text-amber-300 uppercase block mb-1.5">Infirmerie & Absents Signalés</span>
                             <div id="detail-injuries-list" class="flex flex-wrap gap-1.5 text-[11px] text-slate-300"></div>
@@ -450,7 +466,7 @@
 
     <script>
         // =========================================================================
-        // CONFIGURATION SUPABASE (REMPLISSEZ VOS CLÉS PUBLIQUES SUPABASE ICI)
+        // CONFIGURATION SUPABASE (DÉJÀ CONFIGURÉE AVEC VOS CLÉS PUBLIQUES)
         // =========================================================================
         const DEFAULT_SUPABASE_URL = "https://ydjqybqpgwdahfymydzp.supabase.co";
         const DEFAULT_SUPABASE_ANON_KEY = "sb_publishable_855V8grxOJ3fKO5VInSLfA_5ljUFaM3";
@@ -681,6 +697,24 @@
                 document.getElementById('detail-odd').textContent = `@${m.pickOdd}`;
                 document.getElementById('detail-value').textContent = m.valueEdge;
                 document.getElementById('detail-reasoning').textContent = m.reasoning;
+
+                const weatherEl = document.getElementById('detail-weather');
+                if (weatherEl) weatherEl.textContent = m.weather || 'Conditions météo standards prévues au coup d’envoi.';
+
+                const refNameEl = document.getElementById('detail-referee-name');
+                const refStrictEl = document.getElementById('detail-referee-strictness');
+                const refSumEl = document.getElementById('detail-referee-summary');
+                if (refNameEl) refNameEl.textContent = m.refereeName || 'Arbitre officiel';
+                if (refStrictEl) {
+                    const st = m.refereeStrictness || 'Équilibré';
+                    refStrictEl.textContent = st;
+                    refStrictEl.className = st.toLowerCase().includes('sév')
+                        ? 'px-2 py-0.5 rounded bg-rose-500/20 border border-rose-500/40 text-rose-300 text-[10px] font-bold'
+                        : st.toLowerCase().includes('perm')
+                            ? 'px-2 py-0.5 rounded bg-emerald-500/20 border border-emerald-500/40 text-emerald-300 text-[10px] font-bold'
+                            : 'px-2 py-0.5 rounded bg-yellow-500/15 border border-yellow-500/30 text-yellow-300 text-[10px] font-bold';
+                }
+                if (refSumEl) refSumEl.textContent = m.refereeSummary || 'Profil disciplinaire équilibré.';
 
                 const injBox = document.getElementById('detail-injuries-list');
                 if (injBox) {
@@ -935,6 +969,10 @@
                         pickOdd: p.bookmaker_odd || 2.10,
                         valueEdge: p.value_edge_pct || '+4.2%',
                         injuries: p.injuries_list || p.injuries_raw || [],
+                        weather: p.weather_summary || 'Conditions météo standards prévues au coup d’envoi.',
+                        refereeName: p.referee_name || 'Arbitre officiel désigné',
+                        refereeStrictness: p.referee_strictness || 'Équilibré',
+                        refereeSummary: p.referee_summary || 'Profil disciplinaire standard sur la compétition.',
                         reasoning: p.ai_reasoning || 'Analyse statistique et contextuelle validée par notre moteur IA.'
                     });
 
@@ -955,6 +993,13 @@
                 matchesData = parsedRows;
                 liveMatchesData = liveRows;
                 matchesData.sort((a, b) => (a.kickoffTs || Number.MAX_SAFE_INTEGER) - (b.kickoffTs || Number.MAX_SAFE_INTEGER));
+
+                // Si aucun match futur/live n'est encore synchronisé dans Supabase, afficher les matchs de démonstration
+                if (matchesData.length === 0) {
+                    loadFallbackDemoMatches();
+                    if (!silent) showToast("Synchronisation des prochains matchs en cours...");
+                    return;
+                }
 
                 updateLeagueFilterOptions();
                 renderMatchesList();
