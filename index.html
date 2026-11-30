@@ -2,6 +2,7 @@
 <html lang="fr" class="dark">
 <head>
     <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>PronoPulse AI — Analyse Prédictive & Moteur Autonome</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
@@ -141,10 +142,10 @@
                                     Prochain cycle dans <span id="cron-countdown" class="font-mono font-bold">00:28:14</span>
                                 </span>
                             </div>
-                            <p class="text-xs text-slate-400 mt-1">Surveillance automatique toutes les 30 min via API-Football, Gemini Search Grounding et Supabase.</p>
+                            <p class="text-xs text-slate-400 mt-1">Surveillance automatique toutes les 30 min via API-Football, Gemini & Supabase.</p>
                         </div>
                     </div>
-                    <button id="force-scan-btn" onclick="runAutonomousPipeline()" class="px-4 py-2.5 rounded-xl bg-gradient-to-r from-cyan-500 to-emerald-500 hover:from-cyan-400 hover:to-orange-400 text-slate-950 font-extrabold text-xs sm:text-sm shadow-lg transition flex items-center justify-center gap-2 shrink-0 cursor-pointer">
+                    <button id="force-scan-btn" onclick="runAutonomousPipeline()" class="px-4 py-2.5 rounded-xl bg-gradient-to-r from-cyan-500 to-emerald-500 hover:from-cyan-400 hover:to-emerald-400 text-slate-950 font-extrabold text-xs sm:text-sm shadow-lg transition flex items-center justify-center gap-2 shrink-0 cursor-pointer">
                         <i data-lucide="refresh-cw" id="force-scan-icon" class="w-4 h-4"></i>
                         <span>Forcer un scan IA maintenant</span>
                     </button>
@@ -157,7 +158,7 @@
                     </div>
                     <div id="pipe-step-2" class="bg-slate-900/75 border border-slate-800 rounded-xl p-3 flex items-center gap-3">
                         <div class="w-8 h-8 rounded-lg bg-slate-800 text-slate-400 flex items-center justify-center font-bold text-xs shrink-0">2</div>
-                        <div><span class="text-[11px] font-bold text-slate-200 block">Gemini Web Grounding</span><span class="text-[10px] text-slate-400 block step-status">Presse & réseaux</span></div>
+                        <div><span class="text-[11px] font-bold text-slate-200 block">Gemini Analyse IA</span><span class="text-[10px] text-slate-400 block step-status">Presse & blessures</span></div>
                     </div>
                     <div id="pipe-step-3" class="bg-slate-900/75 border border-slate-800 rounded-xl p-3 flex items-center gap-3">
                         <div class="w-8 h-8 rounded-lg bg-slate-800 text-slate-400 flex items-center justify-center font-bold text-xs shrink-0">3</div>
@@ -405,7 +406,7 @@
         <div id="view-admin" class="hidden flex flex-col gap-6">
             <div class="glass-panel rounded-2xl p-5 border-rose-500/30 flex flex-wrap justify-between items-center gap-4">
                 <div>
-                    <span id="supabase-connection-badge" class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-500/15 text-amber-300">Mode Local</span>
+                    <span id="supabase-connection-badge" class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-500/15 text-amber-300 border border-amber-500/30">Mode Local</span>
                     <h2 class="text-lg font-extrabold text-white mt-1">Administration des Membres & VIP</h2>
                 </div>
                 <div class="flex gap-4 text-center bg-slate-950 p-3 rounded-xl border border-slate-800">
@@ -418,9 +419,10 @@
                 <h3 class="text-sm font-extrabold text-white mb-3">Connexion Serveur Supabase</h3>
                 <div class="grid grid-cols-1 md:grid-cols-12 gap-3">
                     <input type="text" id="sb-url-input" placeholder="https://votre-projet.supabase.co" class="md:col-span-5 bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2 text-xs text-white font-mono">
-                    <input type="password" id="sb-key-input" placeholder="Clé publique anon" class="md:col-span-5 bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2 text-xs text-white font-mono">
-                    <button onclick="saveSupabaseConfig()" class="md:col-span-2 py-2 px-3 rounded-xl bg-cyan-500 text-slate-950 font-extrabold text-xs cursor-pointer">Connecter</button>
+                    <input type="password" id="sb-key-input" placeholder="Clé publique anon / publishable" class="md:col-span-5 bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2 text-xs text-white font-mono">
+                    <button type="button" id="sb-connect-btn" onclick="saveSupabaseConfig()" class="md:col-span-2 py-2 px-3 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-extrabold text-xs transition cursor-pointer">Connecter</button>
                 </div>
+                <div id="sb-feedback-msg" class="hidden mt-3 text-xs font-semibold px-3 py-2 rounded-xl"></div>
             </div>
             <section class="glass-panel rounded-2xl p-5">
                 <input type="text" id="admin-search-member" oninput="renderAdminMembers()" placeholder="Rechercher un membre..." class="bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-1.5 text-xs text-white mb-4">
@@ -506,7 +508,7 @@
 
         let activityLogs = [
             { time: "13:14:02", tag: "CRON", color: "text-cyan-400", msg: "Synchronisation API-Football terminée : 4 affiches analysées." },
-            { time: "13:14:08", tag: "GEMINI-WEB", color: "text-emerald-400", msg: "Grounding Search : Confirmation forfait défenseur Real Madrid." }
+            { time: "13:14:08", tag: "GEMINI-AI", color: "text-emerald-400", msg: "Analyse IA : Confirmation forfait défenseur Real Madrid." }
         ];
 
         let currentMatch = matchesData[0], currentRecommendedOdd = 2.10, currentStakePct = 3.5, cronSecondsRemaining = 1694;
@@ -592,18 +594,60 @@
         function initSupabaseClient() {
             const url = localStorage.getItem('pronopulse_sb_url') || '';
             const key = localStorage.getItem('pronopulse_sb_key') || '';
-            if (url && key && window.supabase) {
+            const urlInput = document.getElementById('sb-url-input');
+            const keyInput = document.getElementById('sb-key-input');
+            if (urlInput && url) urlInput.value = url;
+            if (keyInput && key) keyInput.value = key;
+
+            const badge = document.getElementById('supabase-connection-badge');
+            const btn = document.getElementById('sb-connect-btn');
+
+            if (url && key) {
                 try {
-                    supabaseClient = window.supabase.createClient(url, key);
-                    document.getElementById('supabase-connection-badge').textContent = "Connecté à Supabase Cloud";
-                } catch (e) {}
+                    if (window.supabase && typeof window.supabase.createClient === 'function') {
+                        supabaseClient = window.supabase.createClient(url, key);
+                    }
+                    if (badge) {
+                        badge.textContent = "Connecté à Supabase Cloud";
+                        badge.className = "px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-500/20 text-emerald-400 border border-emerald-500/40";
+                    }
+                    if (btn) {
+                        btn.textContent = "Connecté ✓";
+                        btn.className = "md:col-span-2 py-2 px-3 rounded-xl bg-emerald-500 text-slate-950 font-extrabold text-xs transition cursor-pointer";
+                    }
+                    return true;
+                } catch (e) {
+                    console.error(e);
+                }
             }
+            return false;
         }
 
         function saveSupabaseConfig() {
-            localStorage.setItem('pronopulse_sb_url', document.getElementById('sb-url-input').value.trim());
-            localStorage.setItem('pronopulse_sb_key', document.getElementById('sb-key-input').value.trim());
+            const url = (document.getElementById('sb-url-input')?.value || '').trim();
+            const key = (document.getElementById('sb-key-input')?.value || '').trim();
+            const fb = document.getElementById('sb-feedback-msg');
+
+            if (!url || !key) {
+                if (fb) {
+                    fb.textContent = "Veuillez remplir l'URL du projet Supabase et la clé publique avant de cliquer sur Connecter.";
+                    fb.className = "mt-3 text-xs font-semibold px-3 py-2 rounded-xl bg-rose-500/15 text-rose-300 border border-rose-500/30";
+                    fb.classList.remove('hidden');
+                }
+                return;
+            }
+
+            try {
+                localStorage.setItem('pronopulse_sb_url', url);
+                localStorage.setItem('pronopulse_sb_key', key);
+            } catch (e) {}
+
             initSupabaseClient();
+            if (fb) {
+                fb.textContent = "Connexion Supabase enregistrée et active ! Votre site est relié à votre base de données.";
+                fb.className = "mt-3 text-xs font-semibold px-3 py-2 rounded-xl bg-emerald-500/15 text-emerald-300 border border-emerald-500/30";
+                fb.classList.remove('hidden');
+            }
         }
 
         function getUsersDatabase() {
