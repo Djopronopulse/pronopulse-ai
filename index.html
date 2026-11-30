@@ -340,6 +340,15 @@
                 <!-- Barres de statistiques comparatives -->
                 <div id="live-detail-stats-bars" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
 
+                <!-- Absents signalés & Contexte Live -->
+                <div class="bg-slate-950/90 border border-slate-800 rounded-2xl p-4 flex flex-col gap-2">
+                    <div class="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                        <span class="font-extrabold text-amber-300 uppercase">🚑 Absents Signalés sur ce match</span>
+                        <span id="live-detail-ref-weather" class="text-slate-400">--</span>
+                    </div>
+                    <div id="live-detail-injuries" class="flex flex-wrap gap-1.5 text-[11px]"></div>
+                </div>
+
                 <!-- Probabilités recalculées & conseil IA -->
                 <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-center bg-slate-950/90 border border-slate-800 rounded-2xl p-4">
                     <div class="lg:col-span-5 grid grid-cols-3 gap-2 text-center text-xs">
@@ -824,11 +833,13 @@
             grid.innerHTML = filteredLive.map(m => {
                 const isFav = favMatches.includes(m.id);
                 const isSelected = m.id === selectedLiveMatchId;
+                const injCount = (m.injuries && m.injuries.length) || 0;
                 return `
                     <div onclick="selectLiveMatch(${m.id})" class="glass-panel rounded-2xl p-5 transition cursor-pointer flex flex-col gap-4 ${isSelected ? 'border-cyan-400 bg-cyan-500/10' : 'border-slate-800 hover:border-rose-500/50'}">
                         <div class="flex justify-between items-center text-xs gap-2">
                             <span class="text-cyan-400 font-semibold truncate">${m.league}</span>
                             <div class="flex items-center gap-2 shrink-0">
+                                ${injCount > 0 ? `<span class="px-2 py-0.5 rounded-full bg-amber-500/15 border border-amber-500/30 text-amber-300 text-[10px] font-bold">🚑 ${injCount} absent(s)</span>` : ''}
                                 <span class="px-2.5 py-0.5 rounded-full bg-rose-500/20 text-rose-400 font-bold">${m.statusLabel}</span>
                                 <button onclick="toggleFavMatch(event, ${m.id})" class="text-sm cursor-pointer" title="Ajouter aux favoris">${isFav ? '❤️' : '🤍'}</button>
                             </div>
@@ -844,7 +855,7 @@
                             <div class="bg-slate-900 p-2 rounded-lg"><span class="text-slate-400 block">IA 2</span><strong class="text-cyan-400">${m.liveProbs.away}%</strong></div>
                         </div>
                         <div class="flex items-center justify-between text-[11px] text-cyan-300 font-bold pt-1 border-t border-slate-800/70">
-                            <span>📊 Cliquer pour voir les statistiques en direct</span>
+                            <span>📊 Cliquer pour voir stats, absents & météo</span>
                             <span>→</span>
                         </div>
                     </div>
@@ -868,6 +879,24 @@
             document.getElementById('live-detail-pn').textContent = `${m.liveProbs.draw}%`;
             document.getElementById('live-detail-p2').textContent = `${m.liveProbs.away}%`;
             document.getElementById('live-detail-advice').textContent = m.liveAdvice;
+
+            const refWeatherEl = document.getElementById('live-detail-ref-weather');
+            if (refWeatherEl) {
+                refWeatherEl.textContent = `🟨 ${m.refereeName || 'Arbitre officiel'} • 🌤️ ${m.weather || 'Conditions standards'}`;
+            }
+
+            const liveInjEl = document.getElementById('live-detail-injuries');
+            if (liveInjEl) {
+                if (m.injuries && m.injuries.length > 0) {
+                    liveInjEl.innerHTML = m.injuries.map(inj => `
+                        <span class="px-2.5 py-1 rounded-lg bg-rose-500/15 border border-rose-500/30 text-rose-200">
+                            🚑 <strong>${inj.player}</strong> (${inj.team}) • ${inj.reason}
+                        </span>
+                    `).join('');
+                } else {
+                    liveInjEl.innerHTML = `<span class="text-slate-400">Aucune absence majeure signalée sur cette rencontre.</span>`;
+                }
+            }
 
             const st = m.stats || {
                 possession: { home: 50, away: 50 },
@@ -977,7 +1006,6 @@
                         ? kickoffDate.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })
                         : 'Aujourd’hui';
 
-                    // Calcul en temps réel de la minute exacte en ajoutant le temps écoulé depuis le dernier sync
                     const updatedTs = row.updated_at ? new Date(row.updated_at).getTime() : nowMs;
                     const deltaSinceSyncMin = Math.max(0, Math.floor((nowMs - updatedTs) / 60000));
                     let computedMinute = 0;
@@ -993,7 +1021,6 @@
                     const minDisplay = computedMinute > 0 ? `${computedMinute}'` : 'LIVE';
                     const labelLive = isHalfTime ? 'MI-TEMPS' : `DIRECT ${minDisplay}`;
 
-                    // Vérifier si les statistiques réelles de Supabase sont renseignées et non nulles
                     const rawStats = p.live_stats;
                     const hasRealStats = rawStats && (
                         (rawStats.shots_total?.home || 0) + (rawStats.shots_total?.away || 0) +
@@ -1001,7 +1028,6 @@
                         (rawStats.fouls?.home || 0) + (rawStats.fouls?.away || 0) > 0
                     );
 
-                    // Estimation cohérente basée sur les probabilités & minute si l'API n'a pas renvoyé les stats de cette ligue
                     const minFactor = Math.max(1, computedMinute || 25) / 90;
                     const homeRatio = p1 / Math.max(1, p1 + p2);
                     const effectiveStats = hasRealStats ? rawStats : {
@@ -1012,6 +1038,8 @@
                         fouls: { home: Math.round(12 * minFactor), away: Math.round(13 * minFactor) },
                         yellow_cards: { home: Math.round(2 * minFactor), away: Math.round(2 * minFactor) }
                     };
+
+                    const matchInjuries = p.injuries_list || p.injuries_raw || [];
 
                     parsedRows.push({
                         id: row.fixture_id,
@@ -1028,7 +1056,7 @@
                         pick: p.recommended_pick || `Victoire ${homeName}`,
                         pickOdd: p.bookmaker_odd || 2.10,
                         valueEdge: p.value_edge_pct || '+4.2%',
-                        injuries: p.injuries_list || p.injuries_raw || [],
+                        injuries: matchInjuries,
                         lineups: p.lineups || {},
                         weatherDetails: p.weather_details || {},
                         weather: p.weather_summary || 'Conditions météo standards prévues au coup d’envoi.',
@@ -1047,6 +1075,9 @@
                             away: { name: awayName, score: p.goals_away ?? 0 },
                             liveProbs: { home: Math.round(p1), draw: Math.round(pn), away: Math.round(p2) },
                             liveAdvice: p.ai_reasoning || 'Recalcul dynamique des probabilités en cours de match.',
+                            injuries: matchInjuries,
+                            refereeName: p.referee_name || 'Arbitre officiel',
+                            weather: p.weather_summary || 'Conditions météo standards',
                             stats: effectiveStats
                         });
                     }
@@ -1056,7 +1087,6 @@
                 liveMatchesData = liveRows;
                 matchesData.sort((a, b) => (a.kickoffTs || Number.MAX_SAFE_INTEGER) - (b.kickoffTs || Number.MAX_SAFE_INTEGER));
 
-                // Si aucun match futur/live n'est encore synchronisé dans Supabase, afficher les matchs de démonstration
                 if (matchesData.length === 0) {
                     loadFallbackDemoMatches();
                     if (!silent) showToast("Synchronisation des prochains matchs en cours...");
@@ -1123,6 +1153,9 @@
                     away: { name: "Fenerbahçe", score: 1 },
                     liveProbs: { home: 46, draw: 29, away: 25 },
                     liveAdvice: "Rythme élevé : Galatasaray domine la possession et multiplie les tirs cadrés.",
+                    injuries: [],
+                    refereeName: "Arbitre officiel",
+                    weather: "Ciel dégagé • 14°C",
                     stats: {
                         possession: { home: 58, away: 42 },
                         shots_total: { home: 8, away: 5 },
