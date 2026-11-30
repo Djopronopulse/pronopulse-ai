@@ -337,7 +337,7 @@
                     </div>
                 </div>
 
-                <!-- Barres de statistiques comparatives -->
+                <!-- Statistiques côte à côte : Équipe Hôte à gauche, Équipe Visiteuse à droite -->
                 <div id="live-detail-stats-bars" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
 
                 <!-- Absents signalés & Contexte Live -->
@@ -942,24 +942,41 @@
                 { label: 'Cartons jaunes', h: st.yellow_cards?.home ?? 0, a: st.yellow_cards?.away ?? 0, suffix: '' }
             ];
 
-            document.getElementById('live-detail-stats-bars').innerHTML = metrics.map(item => {
-                const total = (item.h + item.a) || 1;
-                const hPct = item.suffix === '%' ? item.h : Math.round((item.h / total) * 100);
-                const aPct = item.suffix === '%' ? item.a : (100 - hPct);
-                return `
-                    <div class="bg-slate-950 border border-slate-800 rounded-xl p-3 flex flex-col gap-1.5 text-xs">
-                        <div class="flex justify-between font-bold">
-                            <span class="text-emerald-400">${item.h}${item.suffix}</span>
-                            <span class="text-slate-400">${item.label}</span>
-                            <span class="text-cyan-400">${item.a}${item.suffix}</span>
+            const renderTeamStatsColumn = (teamName, badgeLabel, accentColor, barColor, sideKey) => {
+                const rowsHtml = metrics.map(item => {
+                    const val = sideKey === 'home' ? item.h : item.a;
+                    const total = (item.h + item.a) || 1;
+                    const pct = item.suffix === '%' ? val : Math.round((val / total) * 100);
+                    return `
+                        <div class="flex flex-col gap-1 text-xs">
+                            <div class="flex justify-between items-center">
+                                <span class="text-slate-400">${item.label}</span>
+                                <strong class="${accentColor} font-black">${val}${item.suffix}</strong>
+                            </div>
+                            <div class="w-full h-1.5 bg-slate-800 rounded-full overflow-hidden">
+                                <div style="width: ${pct}%" class="${barColor} h-full rounded-full"></div>
+                            </div>
                         </div>
-                        <div class="w-full h-2 bg-slate-800 rounded-full overflow-hidden flex">
-                            <div style="width: ${hPct}%" class="bg-emerald-500 h-full"></div>
-                            <div style="width: ${aPct}%" class="bg-cyan-500 h-full"></div>
+                    `;
+                }).join('');
+
+                return `
+                    <div class="bg-slate-950 border border-slate-800 rounded-2xl p-4 flex flex-col gap-3">
+                        <div class="flex items-center justify-between border-b border-slate-800 pb-2.5">
+                            <strong class="text-sm sm:text-base font-black text-white truncate">${teamName}</strong>
+                            <span class="px-2 py-0.5 rounded bg-slate-900 border border-slate-700 ${accentColor} text-[10px] font-extrabold uppercase shrink-0">${badgeLabel}</span>
+                        </div>
+                        <div class="flex flex-col gap-2.5">
+                            ${rowsHtml}
                         </div>
                     </div>
                 `;
-            }).join('');
+            };
+
+            document.getElementById('live-detail-stats-bars').innerHTML = `
+                ${renderTeamStatsColumn(m.home.name, '🏠 Domicile', 'text-emerald-400', 'bg-emerald-500', 'home')}
+                ${renderTeamStatsColumn(m.away.name, '✈️ Extérieur', 'text-cyan-400', 'bg-cyan-500', 'away')}
+            `;
 
             panel.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
         }
