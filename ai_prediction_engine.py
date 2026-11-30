@@ -37,6 +37,10 @@ SUPABASE_SERVICE_KEY = os.environ.get("SUPABASE_SERVICE_KEY", "").strip()
 
 API_FOOTBALL_BASE = "https://v3.football.api-sports.io"
 ESPN_SOCCER_BASE = "https://site.api.espn.com/apis/site/v2/sports/soccer"
+BROWSER_HEADERS = {
+    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36",
+    "Accept": "application/json",
+}
 
 client = genai.Client(api_key=GEMINI_API_KEY) if GEMINI_API_KEY else None
 
@@ -239,7 +243,7 @@ def fetch_espn_event_details(slug: str, event_id: str) -> Tuple[List[Dict[str, s
 
     try:
         url = f"{ESPN_SOCCER_BASE}/{slug}/summary"
-        resp = requests.get(url, params={"event": event_id}, timeout=8)
+        resp = requests.get(url, params={"event": event_id}, headers=BROWSER_HEADERS, timeout=8)
         if resp.status_code != 200:
             return injuries_out, lineups_out, referee_name
 
@@ -291,9 +295,10 @@ def fetch_espn_event_details(slug: str, event_id: str) -> Tuple[List[Dict[str, s
 
 
 def fetch_espn_fallback_fixtures(max_matches: int = 80) -> List[Dict]:
-    """Récupère les matchs en direct et à venir via l'API publique ESPN (sans quota)."""
+    """Récupère les matchs en direct et à venir dans les 24h via l'API publique ESPN."""
     collected: List[Dict] = []
     now_utc = datetime.now(timezone.utc)
+    cutoff_24h = now_utc + timedelta(hours=24)
     dates_str = f"{now_utc.strftime('%Y%m%d')}-{(now_utc + timedelta(days=1)).strftime('%Y%m%d')}"
 
     for slug, league_label in ESPN_LEAGUES:
@@ -301,7 +306,7 @@ def fetch_espn_fallback_fixtures(max_matches: int = 80) -> List[Dict]:
             break
         try:
             url = f"{ESPN_SOCCER_BASE}/{slug}/scoreboard"
-            resp = requests.get(url, params={"dates": dates_str}, timeout=8)
+            resp = requests.get(url, params={"dates": dates_str}, headers=BROWSER_HEADERS, timeout=8)
             if resp.status_code != 200:
                 continue
 
@@ -315,6 +320,15 @@ def fetch_espn_fallback_fixtures(max_matches: int = 80) -> List[Dict]:
                 state = st_type.get("state", "pre")  # pre, in, post
                 if state == "post":
                     continue
+
+                kickoff_str = ev.get("date", "")
+                if state == "pre" and kickoff_str:
+                    try:
+                        ko_dt = datetime.fromisoformat(kickoff_str.replace("Z", "+00:00"))
+                        if ko_dt > cutoff_24h or ko_dt < (now_utc - timedelta(minutes=15)):
+                            continue
+                    except Exception:
+                        pass
 
                 competitions = ev.get("competitions") or []
                 if not competitions:
@@ -433,18 +447,10 @@ def fetch_all_matches() -> Tuple[List[Dict], List[Dict]]:
                         "elapsed": st.get("elapsed"),
                         "goals_home": gl.get("home"),
                         "goals_away": gl.get("away"),
-                        "bookmaker_odds": {"home": 2.10, "draw": 3.30, "away": 3.20},
-                        "injuries_raw": [],
-                        "lineups": {},
-                        "referee_name": fx.get("referee") or "",
-                        "live_stats": {},
-                    })
-        except Exception:
-            quota_exceeded = True
-
-        # 2. Matchs du jour et de demain
+        # 2. Matchs du jour et de demain (strictement dans les 24 prochaines heures)
         if not quota_exceeded:
             now_utc = datetime.now(timezone.utc)
+            cutoff_24h = now_utc + timedelta(hours=24)
             for offset in [0, 1]:
                 date_str = (now_utc + timedelta(days=offset)).strftime("%Y-%m-%d")
                 try:
@@ -467,6 +473,14 @@ def fetch_all_matches() -> Tuple[List[Dict], List[Dict]]:
                         st = (fx.get("status") or {}).get("short") or "NS"
                         if st in {"FT", "AET", "PEN", "CANC", "PST", "ABD", "AWD", "WO"}:
                             continue
+                        kickoff_str = fx.get("date", "")
+                        if kickoff_str:
+                            try:
+                                ko_dt = datetime.fromisoformat(kickoff_str.replace("Z", "+00:00"))
+                                if ko_dt > cutoff_24h:
+                                    continue
+                            except Exception:
+                                pass
                         tm = item.get("teams") or {}
                         gl = item.get("goals") or {}
                         vn = fx.get("venue") or {}
