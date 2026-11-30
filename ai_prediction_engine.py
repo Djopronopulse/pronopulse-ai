@@ -14,10 +14,10 @@ from google import genai
 from google.genai import types
 
 # Configuration des clés API (définies dans les Secrets GitHub Actions)
-API_FOOTBALL_KEY = os.getenv("API_FOOTBALL_KEY", "VOTRE_CLE_API_FOOTBALL")
-GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "VOTRE_CLE_API_GEMINI")
-SUPABASE_URL = os.getenv("SUPABASE_URL", "https://votre-projet.supabase.co")
-SUPABASE_SERVICE_KEY = os.getenv("SUPABASE_SERVICE_KEY", "VOTRE_CLE_SERVICE_ROLE_SUPABASE")
+API_FOOTBALL_KEY = os.getenv("API_FOOTBALL_KEY", "VOTRE_CLE_API_FOOTBALL").strip()
+GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "VOTRE_CLE_API_GEMINI").strip()
+SUPABASE_URL = os.getenv("SUPABASE_URL", "https://votre-projet.supabase.co").strip().rstrip("/")
+SUPABASE_SERVICE_KEY = os.getenv("SUPABASE_SERVICE_KEY", "VOTRE_CLE_SERVICE_ROLE_SUPABASE").strip()
 
 # Initialisation du client officiel Google GenAI
 client = genai.Client(api_key=GEMINI_API_KEY)
@@ -211,6 +211,11 @@ def sync_prediction_to_supabase(fixture_id: int, prediction: Dict) -> bool:
     de Supabase via son API REST officielle.
     """
     if "votre-projet.supabase.co" in SUPABASE_URL or not SUPABASE_URL:
+        print("[Erreur Config] SUPABASE_URL manquant ou vide dans les Secrets GitHub.")
+        return False
+
+    if not SUPABASE_SERVICE_KEY or "VOTRE_CLE" in SUPABASE_SERVICE_KEY:
+        print("[Erreur Config] SUPABASE_SERVICE_KEY manquant ou vide dans les Secrets GitHub.")
         return False
 
     headers = {
@@ -227,6 +232,8 @@ def sync_prediction_to_supabase(fixture_id: int, prediction: Dict) -> bool:
     }
     try:
         resp = requests.post(f"{SUPABASE_URL}/rest/v1/predictions", headers=headers, json=payload, timeout=10)
+        if resp.status_code not in (200, 201):
+            print(f"[Erreur HTTP Supabase {resp.status_code}] {resp.text}")
         return resp.status_code in (200, 201)
     except Exception as e:
         print(f"[Erreur Sync Supabase] {e}")
