@@ -26,6 +26,5 @@ uses: actions/checkout@v4
     env:
       SUPABASE_URL: \${{ secrets.SUPABASE_URL }}
       SUPABASE_SERVICE_KEY: \${{ secrets.SUPABASE_SERVICE_KEY }}
-      SUPABASE_SERVICE_ROLE_KEY: \${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
       GEMINI_API_KEY: \${{ secrets.GEMINI_API_KEY }}
     run: python ai_prediction_engine.py
