@@ -101,6 +101,23 @@ def fetch_today_real_fixtures(max_matches: int = 80) -> List[Dict]:
     other_fixtures = [f for f in all_fixtures if f.get("league", {}).get("id") not in TOP_LEAGUE_IDS]
     combined = top_fixtures + other_fixtures
     return combined[:max_matches]
+
+
+def fetch_match_quantitative_data(fixture_obj: Dict, fetch_injuries: bool = True) -> Dict:
+    """
+    Extrait les informations officielles d'un match et interroge API-Football
+    pour récupérer la liste des joueurs blessés/suspendus.
+    """
+    fixture_id = fixture_obj["fixture"]["id"]
+    home_team = fixture_obj["teams"]["home"]["name"]
+    away_team = fixture_obj["teams"]["away"]["name"]
+    league_name = f"{fixture_obj['league']['name']} • {fixture_obj['league']['country']}"
+    kickoff_iso = fixture_obj["fixture"]["date"]
+    venue_name = fixture_obj["fixture"].get("venue", {}).get("name") or "Stade officiel"
+
+    headers = {
+        "x-rapidapi-host": "v3.football.api-sports.io",
+        "x-rapidapi-key": API_FOOTBALL_KEY,
     }
 
     injuries_raw = []
