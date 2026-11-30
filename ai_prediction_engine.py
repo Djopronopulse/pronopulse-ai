@@ -125,10 +125,66 @@ def fetch_live_fixtures_snapshot() -> List[Dict]:
         return []
 
 
-def fetch_match_quantitative_data(fixture_obj: Dict, fetch_injuries: bool = True) -> Dict:
+def fetch_live_match_statistics(fixture_id: int) -> Dict:
+    """
+    Récupère les statistiques en direct d'un match en cours (possession, tirs,
+    tirs cadrés, corners, fautes, cartons) via API-Football.
+    """
+    default_stats = {
+        "possession": {"home": 50, "away": 50},
+        "shots_total": {"home": 0, "away": 0},
+        "shots_on_goal": {"home": 0, "away": 0},
+        "corners": {"home": 0, "away": 0},
+        "fouls": {"home": 0, "away": 0},
+        "yellow_cards": {"home": 0, "away": 0},
+        "red_cards": {"home": 0, "away": 0},
+    }
+    if "VOTRE_CLE" in API_FOOTBALL_KEY or not API_FOOTBALL_KEY:
+        return default_stats
+
+    headers = {
+        "x-rapidapi-host": "v3.football.api-sports.io",
+        "x-rapidapi-key": API_FOOTBALL_KEY,
+    }
+    try:
+        url = f"https://v3.football.api-sports.io/fixtures/statistics?fixture={fixture_id}"
+        resp = requests.get(url, headers=headers, timeout=10).json()
+        teams_stats = resp.get("response", [])
+        if len(teams_stats) < 2:
+            return default_stats
+
+        def parse_stat_map(team_entry: Dict) -> Dict:
+            mapping = {}
+            for s in team_entry.get("statistics", []):
+                val = s.get("value")
+                if isinstance(val, str) and val.endswith("%"):
+                    val = int(val.replace("%", "").strip() or 0)
+                elif val is None:
+                    val = 0
+                mapping[s.get("type", "")] = val
+            return mapping
+
+        h_map = parse_stat_map(teams_stats[0])
+        a_map = parse_stat_map(teams_stats[1])
+
+        return {
+            "possession": {"home": int(h_map.get("Ball Possession", 50)), "away": int(a_map.get("Ball Possession", 50))},
+            "shots_total": {"home": int(h_map.get("Total Shots", 0)), "away": int(a_map.get("Total Shots", 0))},
+            "shots_on_goal": {"home": int(h_map.get("Shots on Goal", 0)), "away": int(a_map.get("Shots on Goal", 0))},
+            "corners": {"home": int(h_map.get("Corner Kicks", 0)), "away": int(a_map.get("Corner Kicks", 0))},
+            "fouls": {"home": int(h_map.get("Fouls", 0)), "away": int(a_map.get("Fouls", 0))},
+            "yellow_cards": {"home": int(h_map.get("Yellow Cards", 0)), "away": int(a_map.get("Yellow Cards", 0))},
+            "red_cards": {"home": int(h_map.get("Red Cards", 0)), "away": int(a_map.get("Red Cards", 0))},
+        }
+    except Exception as e:
+        print(f"[Info Stats Live API-Football] {e}")
+        return default_stats
+
+
+def fetch_match_quantitative_data(fixture_obj: Dict, fetch_injuries: bool = True, fetch_live_stats: bool = False) -> Dict:
     """
     Extrait les informations officielles d'un match et interroge API-Football
-    pour récupérer la liste des joueurs blessés/suspendus ainsi que le score live.
+    pour récupérer la liste des joueurs blessés/suspendus ainsi que le score et les stats live.
     """
     fixture_id = fixture_obj["fixture"]["id"]
     home_team = fixture_obj["teams"]["home"]["name"]
@@ -144,6 +200,42 @@ def fetch_match_quantitative_data(fixture_obj: Dict, fetch_injuries: bool = True
     headers = {
         "x-rapidapi-host": "v3.football.api-sports.io",
         "x-rapidapi-key": API_FOOTBALL_KEY,
+    }
+
+    injuries_raw = []
+    base_prob = {"home": 0.42, "draw": 0.28, "away": 0.30}
+    bookmaker_odds = {"home": 2.15, "draw": 3.40, "away": 3.25}
+
+    if fetch_injuries:
+        try:
+            inj_url = f"https://v3.football.api-sports.io/injuries?fixture={fixture_id}"
+            inj_resp = requests.get(inj_url, headers=headers, timeout=10).json()
+            for item in inj_resp.get("response", [])[:8]:
+                injuries_raw.append({
+                    "team": item.get("team", {}).get("name", ""),
+                    "player": item.get("player", {}).get("name", ""),
+                    "reason": item.get("player", {}).get("reason", "Absent"),
+                })
+        except Exception as e:
+            print(f"[Info blessures API-Football] {e}")
+
+    live_stats = fetch_live_match_statistics(fixture_id) if fetch_live_stats else None
+
+    return {
+        "fixture_id": fixture_id,
+        "league": league_name,
+        "kickoff": kickoff_iso,
+        "venue": venue_name,
+        "status_short": status_short,
+        "elapsed": elapsed_min,
+        "goals_home": goals_home if goals_home is not None else 0,
+        "goals_away": goals_away if goals_away is not None else 0,
+        "home_team": home_team,
+        "away_team": away_team,
+        "base_prob": base_prob,
+        "bookmaker_odds": bookmaker_odds,
+        "injuries_raw": injuries_raw,
+        "live_stats": live_stats,
     }
 
     injuries_raw = []
@@ -215,17 +307,16 @@ def analyze_context_with_gemini(home_team: str, away_team: str, injuries: List[D
             home_injury_impact=-min(20, home_abs * 4),
             away_injury_impact=-min(20, away_abs * 4),
             home_locker_room_score=3,
-            away_locker_room_score=0,
-            key_signals_summary=f"Analyse statistique officielle : {home_abs} absent(s) côté {home_team}, {away_abs} côté {away_team}.",
-        )
-
-
-def compute_final_prediction(fixture_obj: Dict, fetch_injuries: bool = True) -> Dict:
+def compute_final_prediction(fixture_obj: Dict, fetch_injuries: bool = True, fetch_live_stats: bool = False) -> Dict:
     """
     Orchestre le calcul final en combinant probabilités mathématiques,
     analyse IA des absences et détection de Value Bet.
     """
-    quant_data = fetch_match_quantitative_data(fixture_obj, fetch_injuries=fetch_injuries)
+    quant_data = fetch_match_quantitative_data(
+        fixture_obj,
+        fetch_injuries=fetch_injuries,
+        fetch_live_stats=fetch_live_stats,
+    )
     if not quant_data:
         return {"error": "Impossible de récupérer les données du match."}
 
@@ -256,6 +347,7 @@ def compute_final_prediction(fixture_obj: Dict, fetch_injuries: bool = True) -> 
         "elapsed": quant_data["elapsed"],
         "goals_home": quant_data["goals_home"],
         "goals_away": quant_data["goals_away"],
+        "live_stats": quant_data["live_stats"],
         "home_team": quant_data["home_team"],
         "away_team": quant_data["away_team"],
         "match": f"{quant_data['home_team']} vs {quant_data['away_team']}",
@@ -333,13 +425,13 @@ def cleanup_old_predictions_in_supabase(active_fixture_ids: List[int]) -> None:
 if __name__ == "__main__":
     active_ids = []
 
-    # 1. Mise à jour rapide des matchs en direct (1 seule requête API)
+    # 1. Mise à jour rapide des matchs en direct avec leurs statistiques live
     live_now = fetch_live_fixtures_snapshot()
     print(f"[{datetime.now().strftime('%H:%M')}] {len(live_now)} match(s) en direct détecté(s).")
-    for lfx in live_now:
+    for idx_live, lfx in enumerate(live_now):
         lfid = lfx["fixture"]["id"]
         active_ids.append(lfid)
-        lres = compute_final_prediction(lfx, fetch_injuries=False)
+        lres = compute_final_prediction(lfx, fetch_injuries=False, fetch_live_stats=(idx_live < 15))
         sync_prediction_to_supabase(fixture_id=lfid, prediction=lres)
 
     # 2. Analyse des matchs du jour et de demain
