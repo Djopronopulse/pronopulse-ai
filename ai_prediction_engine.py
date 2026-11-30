@@ -395,7 +395,7 @@ def analyze_match_with_gemini_search(match: Dict) -> Dict:
 
         client = genai.Client(api_key=GEMINI_API_KEY)
         prompt = f"""
-Effectue une recherche web en temps réel sur le match de football :
+Effectue une recherche Google en temps réel sur l'actualité d'aujourd'hui pour le match de football :
 - Compétition : {match['league']}
 - Rencontre : {match['home_team']} vs {match['away_team']}
 - Date / Coup d'envoi : {match['kickoff']}
@@ -404,7 +404,10 @@ Effectue une recherche web en temps réel sur le match de football :
 - Arbitre déjà identifié : {ref_raw}
 - Absents déjà connus : {json.dumps(match.get('injuries_raw') or [], ensure_ascii=False)}
 
-Réponds UNIQUEMENT avec un objet JSON valide (sans markdown autour) contenant exactement ces clés :
+Cherche spécifiquement : "{match['home_team']} {match['away_team']} blessés suspendus absents composition probable arbitre" et vérifie les conférences de presse d'avant-match.
+IMPORTANT : Ne liste dans "injuries" QUE les vrais joueurs officiellement blessés, malades ou suspendus pour ce match précis (jamais de joueurs valides ou titulaires).
+
+Réponds UNIQUEMENT avec un objet JSON valide (sans texte avant ni après) contenant exactement ces clés :
 {{
   "reasoning": "Analyse tactique approfondie en 3 phrases en français (forme actuelle, enjeux, rapport de force).",
   "weather_summary": "Comment la météo ({weather_raw}) va influencer le rythme et le style de jeu.",
@@ -412,8 +415,7 @@ Réponds UNIQUEMENT avec un objet JSON valide (sans markdown autour) contenant e
   "referee_strictness": "Sévère" ou "Équilibré" ou "Permissif",
   "referee_summary": "Moyenne de cartons jaunes/rouges de cet arbitre et son historique statistique avec {match['home_team']} et {match['away_team']}.",
   "injuries": [
-    {{"team": "{match['home_team']}", "player": "Nom du joueur absent", "reason": "Blessé ou Suspendu"}},
-    {{"team": "{match['away_team']}", "player": "Nom du joueur absent", "reason": "Blessé ou Suspendu"}}
+    {{"team": "{match['home_team']}", "player": "Prénom Nom du joueur réellement absent", "reason": "Blessé (nature) ou Suspendu"}}
   ],
   "lineups": {{
     "home": {{"team": "{match['home_team']}", "formation": "4-3-3", "starters": ["11 titulaires probables ou officiels"]}},
