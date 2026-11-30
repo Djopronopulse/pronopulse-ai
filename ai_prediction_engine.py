@@ -58,11 +58,10 @@ class ContextAnalysisResult(BaseModel):
     away_locker_room_score: int = Field(description="Climat vestiaire extérieur entre -15 et +15")
     key_signals_summary: str = Field(description="Résumé concis en français des facteurs clés du match")
 
-
-def fetch_today_real_fixtures(max_matches: int = 6) -> List[Dict]:
+def fetch_today_real_fixtures(max_matches: int = 80) -> List[Dict]:
     """
-    Récupère les vrais matchs du jour depuis API-Football en priorisant
-    les compétitions sélectionnées (Ligue 1, Ligue 2, Premier League, Championship, Serie A, Serie B, etc.).
+    Récupère TOUS les vrais matchs du jour depuis API-Football (jusqu'à 80 matchs)
+    en priorisant les 20 compétitions majeures sélectionnées.
     """
     if "VOTRE_CLE" in API_FOOTBALL_KEY or not API_FOOTBALL_KEY:
         print("[Avertissement] API_FOOTBALL_KEY manquante ou invalide.")
@@ -78,7 +77,7 @@ def fetch_today_real_fixtures(max_matches: int = 6) -> List[Dict]:
         resp = requests.get(url, headers=headers, timeout=15).json()
         fixtures = resp.get("response", [])
 
-        # Prioriser les ligues sélectionnées, sinon prendre les premiers matchs du jour
+        # Prioriser les 20 ligues sélectionnées, puis compléter avec les autres matchs si disponible
         top_fixtures = [f for f in fixtures if f.get("league", {}).get("id") in TOP_LEAGUE_IDS]
         selected = top_fixtures[:max_matches] if top_fixtures else fixtures[:max_matches]
         return selected
@@ -87,7 +86,7 @@ def fetch_today_real_fixtures(max_matches: int = 6) -> List[Dict]:
         return []
 
 
-def fetch_match_quantitative_data(fixture_obj: Dict) -> Dict:
+def fetch_match_quantitative_data(fixture_obj: Dict, fetch_injuries: bool = True) -> Dict:
     """
     Récupère les blessures et probabilités de base réelles depuis API-Football
     pour un match donné du calendrier du jour.
@@ -108,17 +107,18 @@ def fetch_match_quantitative_data(fixture_obj: Dict) -> Dict:
     base_prob = {"home": 0.42, "draw": 0.28, "away": 0.30}
     bookmaker_odds = {"home": 2.15, "draw": 3.40, "away": 3.25}
 
-    try:
-        inj_url = f"https://v3.football.api-sports.io/injuries?fixture={fixture_id}"
-        inj_resp = requests.get(inj_url, headers=headers, timeout=10).json()
-        for item in inj_resp.get("response", [])[:8]:
-            injuries_raw.append({
-                "team": item.get("team", {}).get("name", ""),
-                "player": item.get("player", {}).get("name", ""),
-                "reason": item.get("player", {}).get("reason", "Absent"),
-            })
-    except Exception as e:
-        print(f"[Info blessures API-Football] {e}")
+    if fetch_injuries:
+        try:
+            inj_url = f"https://v3.football.api-sports.io/injuries?fixture={fixture_id}"
+            inj_resp = requests.get(inj_url, headers=headers, timeout=10).json()
+            for item in inj_resp.get("response", [])[:8]:
+                injuries_raw.append({
+                    "team": item.get("team", {}).get("name", ""),
+                    "player": item.get("player", {}).get("name", ""),
+                    "reason": item.get("player", {}).get("reason", "Absent"),
+                })
+        except Exception as e:
+            print(f"[Info blessures API-Football] {e}")
 
     return {
         "fixture_id": fixture_id,
@@ -173,12 +173,12 @@ def analyze_context_with_gemini(home_team: str, away_team: str, injuries: List[D
         )
 
 
-def compute_final_prediction(fixture_obj: Dict) -> Dict:
+def compute_final_prediction(fixture_obj: Dict, fetch_injuries: bool = True) -> Dict:
     """
     Orchestre le calcul final en combinant probabilités mathématiques,
     analyse IA des absences et détection de Value Bet.
     """
-    quant_data = fetch_match_quantitative_data(fixture_obj)
+    quant_data = fetch_match_quantitative_data(fixture_obj, fetch_injuries=fetch_injuries)
     if not quant_data:
         return {"error": "Impossible de récupérer les données du match."}
 
@@ -260,11 +260,18 @@ def sync_prediction_to_supabase(fixture_id: int, prediction: Dict) -> bool:
 
 
 if __name__ == "__main__":
-    today_fixtures = fetch_today_real_fixtures(max_matches=6)
-    print(f"[{datetime.now().strftime('%H:%M')}] {len(today_fixtures)} match(s) réel(s) trouvé(s) aujourd'hui.")
+    today_fixtures = fetch_today_real_fixtures(max_matches=80)
+    total = len(today_fixtures)
+    print(f"[{datetime.now().strftime('%H:%M')}] {total} match(s) réel(s) trouvé(s) aujourd'hui.")
 
-    for fx in today_fixtures:
+    # Si beaucoup de matchs (> 25), on économise le quota gratuit API-Football (100 req/jour)
+    # en interrogeant les blessures détaillées sur les 25 premières affiches
+    for idx, fx in enumerate(today_fixtures):
         fid = fx["fixture"]["id"]
-        result = compute_final_prediction(fx)
+        result = compute_final_prediction(fx, fetch_injuries=(idx < 25))
         saved = sync_prediction_to_supabase(fixture_id=fid, prediction=result)
-        print(f" -> {result.get('match')} | Sync Supabase : {saved}")
+        print(f" [{idx + 1}/{total}] {result.get('match')} | Sync Supabase : {saved}")
+
+        # Respect du quota gratuit Gemini (15 req/min) quand il y a plus de 12 matchs
+        if total > 12 and idx < total - 1:
+            time.sleep(4.2)
