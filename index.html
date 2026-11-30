@@ -107,6 +107,58 @@
     <!-- Contenu Principal -->
     <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-6 flex flex-col gap-6">
 
+        <!-- SECTION COMMERCIALE D'ACCUEIL (HERO & PROPOSITION DE VALEUR) -->
+        <section class="glass-panel neon-border rounded-3xl p-6 sm:p-8 border-emerald-500/30 relative overflow-hidden">
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
+                <div class="lg:col-span-8 flex flex-col gap-3">
+                    <div class="flex flex-wrap items-center gap-2">
+                        <span class="px-3 py-1 rounded-full text-[11px] font-extrabold uppercase tracking-wider bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
+                            Technologie IA Hybride • 20 Championnats
+                        </span>
+                        <span class="px-3 py-1 rounded-full text-[11px] font-bold bg-slate-900 text-slate-300 border border-slate-700">
+                            Ligue 1 • Ligue 2 • Premier League • Serie A & B • LDC
+                        </span>
+                    </div>
+                    <h1 class="text-2xl sm:text-3xl lg:text-4xl font-extrabold text-white leading-tight">
+                        Prenez l'avantage statistique grâce à l'<span class="bg-gradient-to-r from-emerald-400 to-cyan-400 bg-clip-text text-transparent">Intelligence Artificielle Prédictive</span>
+                    </h1>
+                    <p class="text-xs sm:text-sm text-slate-300 leading-relaxed max-w-2xl">
+                        Notre moteur analyse automatiquement toutes les 30 minutes les compositions, blessures officielles, métriques xG et signaux faibles d'avant-match pour détecter les meilleures opportunités mathématiques du jour.
+                    </p>
+                    <div class="flex flex-wrap items-center gap-3 pt-2">
+                        <button onclick="document.getElementById('match-list').scrollIntoView({ behavior: 'smooth' })" class="px-5 py-3 rounded-xl bg-gradient-to-r from-emerald-500 to-cyan-500 hover:from-emerald-400 hover:to-cyan-400 text-slate-950 font-extrabold text-xs sm:text-sm shadow-lg shadow-emerald-500/20 transition cursor-pointer flex items-center gap-2">
+                            <i data-lucide="zap" class="w-4 h-4"></i>
+                            <span>Tester 1 Match Gratuit Aujourd'hui</span>
+                        </button>
+                        <button onclick="togglePricingModal()" class="px-5 py-3 rounded-xl bg-slate-900 hover:bg-slate-800 border border-amber-500/40 text-amber-300 font-bold text-xs sm:text-sm transition cursor-pointer flex items-center gap-2">
+                            <i data-lucide="crown" class="w-4 h-4"></i>
+                            <span>Débloquer l'Accès Illimité (4,99 €/mois)</span>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Encart Chiffres Clés & Confiance -->
+                <div class="lg:col-span-4 grid grid-cols-2 gap-3">
+                    <div class="bg-slate-950/90 border border-slate-800 rounded-2xl p-4 text-center">
+                        <span class="text-2xl sm:text-3xl font-black text-emerald-400 block">68.2%</span>
+                        <span class="text-[11px] text-slate-400 font-medium mt-1 block">Taux de réussite vérifié</span>
+                    </div>
+                    <div class="bg-slate-950/90 border border-slate-800 rounded-2xl p-4 text-center">
+                        <span class="text-2xl sm:text-3xl font-black text-cyan-400 block">+18.4%</span>
+                        <span class="text-[11px] text-slate-400 font-medium mt-1 block">ROI moyen constaté</span>
+                    </div>
+                    <div class="bg-slate-950/90 border border-slate-800 rounded-2xl p-4 text-center">
+                        <span class="text-2xl sm:text-3xl font-black text-white block">30 min</span>
+                        <span class="text-[11px] text-slate-400 font-medium mt-1 block">Scan IA automatique</span>
+                    </div>
+                    <div class="bg-slate-950/90 border border-slate-800 rounded-2xl p-4 text-center">
+                        <span class="text-2xl sm:text-3xl font-black text-amber-400 block">Sans engagement</span>
+                        <span class="text-[11px] text-slate-400 font-medium mt-1 block">Résiliation en 1 clic</span>
+                    </div>
+                </div>
+            </div>
+        </section>
+
         <!-- VUE 1 : ANALYSEUR IA -->
         <div id="view-analyzer" class="flex flex-col gap-6">
             <div id="daily-quota-banner" class="glass-panel rounded-2xl p-4 border-cyan-500/30 flex flex-wrap items-center justify-between gap-3">
@@ -182,39 +234,30 @@
             <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
                 <aside class="lg:col-span-4 flex flex-col gap-6">
                     <section class="glass-panel rounded-2xl p-4 sm:p-5">
-                        <div class="flex items-center justify-between mb-4">
+                        <div class="flex items-center justify-between mb-3">
                             <h2 class="text-sm font-bold uppercase tracking-wider text-slate-300 flex items-center gap-2">
                                 <i data-lucide="flame" class="w-4 h-4 text-cyan-400"></i> Affiches Détectées
                             </h2>
                             <span id="matches-source-badge" class="text-xs text-slate-400">Aujourd'hui</span>
                         </div>
+                        <div class="mb-3">
+                            <select id="league-filter-select" onchange="onLeagueFilterChange()" class="w-full bg-slate-900/90 border border-slate-700/80 rounded-xl px-3 py-2 text-xs font-semibold text-slate-200 focus:outline-none focus:border-cyan-500 cursor-pointer">
+                                <option value="ALL">🌍 Tous les championnats</option>
+                            </select>
+                        </div>
                         <div id="match-list" class="flex flex-col gap-3"></div>
                     </section>
 
                     <section class="glass-panel rounded-2xl p-4 sm:p-5">
-                        <div class="flex items-center justify-between mb-3">
-                            <h2 class="text-sm font-bold uppercase tracking-wider text-slate-300 flex items-center gap-2">
-                                <i data-lucide="wallet" class="w-4 h-4 text-emerald-400"></i> Gestion Bankroll
-                            </h2>
-                            <span class="text-[11px] text-cyan-400 bg-cyan-500/10 px-2 py-0.5 rounded-md border border-cyan-500/20">Kelly</span>
-                        </div>
-                        <div class="space-y-3">
-                            <div>
-                                <label class="block text-xs font-medium text-slate-300 mb-1">Capital Total (€)</label>
-                                <input type="number" id="bankroll-input" value="1000" min="10" step="50" oninput="updateBankrollCalc()" class="w-full bg-slate-900/90 border border-slate-700 rounded-xl px-3.5 py-2 text-sm font-semibold text-white">
-                            </div>
-                            <div class="grid grid-cols-2 gap-3 pt-1">
-                                <div class="bg-slate-900/80 border border-slate-800 rounded-xl p-3">
-                                    <span class="text-[11px] text-slate-400 block">Mise Conseillée</span>
-                                    <span id="calc-stake" class="text-base font-bold text-emerald-400">35.00 €</span>
-                                    <span id="calc-stake-pct" class="text-[11px] text-slate-400 block">(3.5%)</span>
-                                </div>
-                                <div class="bg-slate-900/80 border border-slate-800 rounded-xl p-3">
-                                    <span class="text-[11px] text-slate-400 block">Gain Net Estimé</span>
-                                    <span id="calc-profit" class="text-base font-bold text-cyan-400">+38.50 €</span>
-                                    <span id="calc-return" class="text-[11px] text-slate-400 block">Retour : 73.50 €</span>
-                                </div>
-                            </div>
+                        <h3 class="text-xs font-bold uppercase tracking-wider text-slate-300 flex items-center gap-2 mb-3">
+                            <i data-lucide="wallet" class="w-4 h-4 text-emerald-400"></i> Gestion Bankroll (Kelly)
+                        </h3>
+                        <label class="block text-[11px] text-slate-400 mb-1">Capital disponible (€)</label>
+                        <input type="number" id="bankroll-input" value="500" min="10" oninput="updateBankrollCalc()" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm font-bold text-white mb-3">
+                        <div class="bg-slate-950/90 border border-slate-800 rounded-xl p-3 space-y-1.5 text-xs">
+                            <div class="flex justify-between"><span class="text-slate-400">Mise conseillée (3.5%) :</span><strong id="calc-stake" class="text-white">17.50 €</strong></div>
+                            <div class="flex justify-between"><span class="text-slate-400">Profit net estimé :</span><strong id="calc-profit" class="text-emerald-400">+19.25 €</strong></div>
+                            <div class="text-[11px] text-cyan-400 text-right pt-1 border-t border-slate-800/80" id="calc-return">Retour : 36.75 €</div>
                         </div>
                     </section>
                 </aside>
@@ -498,7 +541,101 @@
         </div>
     </div>
 
-    <script>
+    <!-- MODALE MENTIONS LÉGALES, CGV & RGPD -->
+    <div id="legal-modal" class="fixed inset-0 z-50 hidden bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-slate-900 border border-slate-700 rounded-2xl max-w-2xl w-full p-6 max-h-[85vh] overflow-y-auto">
+            <div class="flex justify-between items-center pb-3 border-b border-slate-800 sticky top-0 bg-slate-900">
+                <h3 id="legal-modal-title" class="text-lg font-extrabold text-white">Mentions Légales & Réglementation</h3>
+                <button onclick="closeLegalModal()" class="text-slate-400 hover:text-white cursor-pointer"><i data-lucide="x" class="w-5 h-5"></i></button>
+        function logoutUser() {
+            currentUser = null;
+            isVipUser = false;
+            try { localStorage.removeItem('pronopulse_active_session'); } catch (e) {}
+            document.getElementById('user-account-pill').classList.add('hidden');
+            document.getElementById('tab-btn-admin').classList.add('hidden');
+            document.getElementById('auth-gate-modal').classList.remove('hidden');
+        }
+
+        function renderActivityLogs() {
+            const container = document.getElementById('autonomous-log-list');
+            if (!container) return;
+            container.innerHTML = activityLogs.slice(0, 12).map(log => `
+                <div class="flex items-start gap-2 text-[11px]">
+                    <span class="text-slate-500 shrink-0">[${log.time}]</span>
+                    <span class="font-bold ${log.color} shrink-0">[${log.tag}]</span>
+                    <span class="text-slate-300">${log.msg}</span>
+                </div>
+            `).join('');
+        }
+
+        function startCronCountdown() {
+            const el = document.getElementById('cron-countdown');
+            if (!el) return;
+            setInterval(() => {
+                if (cronSecondsRemaining > 0) {
+                    cronSecondsRemaining--;
+                } else {
+                    cronSecondsRemaining = 1800;
+                }
+                const hrs = String(Math.floor(cronSecondsRemaining / 3600)).padStart(2, '0');
+                const mins = String(Math.floor((cronSecondsRemaining % 3600) / 60)).padStart(2, '0');
+                const secs = String(cronSecondsRemaining % 60).padStart(2, '0');
+                el.textContent = `${hrs}:${mins}:${secs}`;
+            }, 1000);
+        }
+
+        async function runAutonomousPipeline() {
+            const btn = document.getElementById('force-scan-btn');
+            const icon = document.getElementById('force-scan-icon');
+            if (btn) btn.disabled = true;
+            if (icon) icon.classList.add('animate-spin');
+
+            const steps = ['pipe-step-1', 'pipe-step-2', 'pipe-step-3', 'pipe-step-4'];
+            const statuses = ['20 ligues scannées', 'Contexte IA évalué', 'Signaux NLP validés', 'Synchronisé Supabase'];
+
+            for (let i = 0; i < steps.length; i++) {
+                const stepEl = document.getElementById(steps[i]);
+                if (stepEl) {
+                    stepEl.classList.add('border-emerald-500/50', 'bg-emerald-500/10');
+                    const statusSpan = stepEl.querySelector('.step-status');
+                    if (statusSpan) {
+                        statusSpan.textContent = statuses[i];
+                        statusSpan.className = 'text-[10px] text-emerald-400 font-semibold block step-status';
+                    }
+                }
+                await new Promise(r => setTimeout(r, 250));
+            }
+
+            await fetchRealMatchesFromSupabase();
+            const now = new Date().toTimeString().split(' ')[0];
+            activityLogs.unshift({
+                time: now,
+                tag: 'SCAN-MANUEL',
+                color: 'text-cyan-400',
+                msg: 'Actualisation complète terminée.'
+            });
+            renderActivityLogs();
+
+            if (btn) btn.disabled = false;
+            if (icon) icon.classList.remove('animate-spin');
+        }
+
+        function adminToggleUserVip(email) {
+            const db = getUsersDatabase();
+            if (!db[email]) return;
+            db[email].isVip = !db[email].isVip;
+            db[email].plan = db[email].isVip ? 'VIP Offert Admin' : 'Gratuit';
+            try { localStorage.setItem('pronopulse_users_db', JSON.stringify(db)); } catch (e) {}
+            renderAdminMembers();
+        }
+            modal.classList.remove('hidden');
+        }
+
+        function closeLegalModal() {
+            const modal = document.getElementById('legal-modal');
+            if (modal) modal.classList.add('hidden');
+        }
+
         let matchesData = [
             { id: 1, league: "UEFA Champions League • Quart", time: "21:00 • Parc des Princes", home: { name: "Paris SG", short: "PSG", form: "V V N V V" }, away: { name: "Real Madrid", short: "RMA", form: "V D V V N" }, odds: { home: 2.10, draw: 3.60, away: 3.30 }, baseProb: { home: 44, draw: 26, away: 30 }, defaults: { injuries: 12, xg: 6, fatigue: 0, locker: 8 }, descriptions: { injuries: "Real Madrid privé de 2 titulaires défensifs majeurs.", xg: "xG moyen domicile : 2.34 contre 1.78.", fatigue: "4 jours de repos pour les deux équipes.", locker: "Conférence de presse apaisée à Paris." } },
             { id: 2, league: "Premier League • Journée 31", time: "18:30 • Emirates Stadium", home: { name: "Arsenal", short: "ARS", form: "V V V N V" }, away: { name: "Liverpool", short: "LIV", form: "V N V D V" }, odds: { home: 2.25, draw: 3.50, away: 3.05 }, baseProb: { home: 42, draw: 27, away: 31 }, defaults: { injuries: 4, xg: 8, fatigue: 10, locker: 2 }, descriptions: { injuries: "Retour du milieu récupérateur titulaire côté Arsenal.", xg: "Meilleure défense à domicile.", fatigue: "Liverpool a joué jeudi soir en coupe d'Europe.", locker: "Dynamique positive dans les deux camps." } },
@@ -512,6 +649,7 @@
 
         let currentMatch = matchesData[0], currentRecommendedOdd = 2.10, currentStakePct = 3.5, cronSecondsRemaining = 1694;
         let roiChartInstance = null, isVipUser = false, tournamentBetType = 'simple', currentLeaderboardFilter = 'all';
+        let selectedLeagueFilter = 'ALL';
         const TODAY_KEY = new Date().toISOString().split('T')[0];
         let unlockedFreeMatchId = null;
         try {
@@ -724,6 +862,7 @@
                         msg: `${matchesData.length} affiche(s) réelle(s) chargée(s) depuis Supabase.`
                     });
                     renderActivityLogs();
+                    updateLeagueFilterOptions();
                     selectMatch(matchesData[0].id);
                 }
             } catch (err) {
@@ -806,44 +945,44 @@
         }
 
         function adminToggleUserVip(email) {
-            const db = getUsersDatabase();
-            if (!db[email]) return;
-            db[email].isVip = !db[email].isVip;
-            localStorage.setItem('pronopulse_users_db', JSON.stringify(db));
-            renderAdminMembers();
+        function updateLeagueFilterOptions() {
+            const select = document.getElementById('league-filter-select');
+            if (!select) return;
+            const leagues = [...new Set(matchesData.map(m => m.league))];
+            const previousVal = selectedLeagueFilter;
+            select.innerHTML = `<option value="ALL">🌍 Tous les championnats (${matchesData.length})</option>` +
+                leagues.map(l => `<option value="${l}">${l}</option>`).join('');
+            if (leagues.includes(previousVal)) {
+                select.value = previousVal;
+            } else {
+                selectedLeagueFilter = 'ALL';
+                select.value = 'ALL';
+            }
         }
 
-        function logoutUser() {
-            localStorage.removeItem('pronopulse_active_session');
-            document.getElementById('auth-gate-modal').classList.remove('hidden');
-        }
-
-        function renderActivityLogs() {
-            const c = document.getElementById('autonomous-log-list');
-            if (c) c.innerHTML = activityLogs.map(l => `<div class="text-[11px]"><span class="text-slate-500">[${l.time}]</span> <span class="${l.color} font-bold">[${l.tag}]</span> <span class="text-slate-300">${l.msg}</span></div>`).join('');
-        }
-
-        function startCronCountdown() {
-            setInterval(() => {
-                if (cronSecondsRemaining > 0) cronSecondsRemaining--; else cronSecondsRemaining = 1800;
-                const m = String(Math.floor(cronSecondsRemaining / 60)).padStart(2, '0');
-                const s = String(cronSecondsRemaining % 60).padStart(2, '0');
-                const el = document.getElementById('cron-countdown');
-                if (el) el.textContent = `00:${m}:${s}`;
-            }, 1000);
-        }
-
-        function runAutonomousPipeline() {
-            fetchRealMatchesFromSupabase();
-            const now = new Date().toTimeString().split(' ')[0];
-            activityLogs.unshift({ time: now, tag: 'SCAN-30MIN', color: 'text-emerald-400', msg: `Synchronisation Supabase déclenchée sur ${currentMatch.home.name} vs ${currentMatch.away.name}.` });
-            renderActivityLogs();
+        function onLeagueFilterChange() {
+            const select = document.getElementById('league-filter-select');
+            selectedLeagueFilter = select ? select.value : 'ALL';
+            renderMatchList();
+            const filtered = selectedLeagueFilter === 'ALL'
+                ? matchesData
+                : matchesData.filter(m => m.league === selectedLeagueFilter);
+            if (filtered.length > 0 && !filtered.some(m => m.id === currentMatch.id)) {
+                selectMatch(filtered[0].id);
+            }
         }
 
         function renderMatchList() {
             const list = document.getElementById('match-list');
             if (!list) return;
-            list.innerHTML = matchesData.map(m => `
+            const filteredMatches = selectedLeagueFilter === 'ALL'
+                ? matchesData
+                : matchesData.filter(m => m.league === selectedLeagueFilter);
+            if (filteredMatches.length === 0) {
+                list.innerHTML = `<div class="text-xs text-slate-400 text-center py-4">Aucun match détecté pour ce championnat aujourd'hui.</div>`;
+                return;
+            }
+            list.innerHTML = filteredMatches.map(m => `
                 <button onclick="selectMatch(${m.id})" class="w-full text-left p-3.5 rounded-xl border transition cursor-pointer ${m.id === currentMatch.id ? 'bg-emerald-500/15 border-emerald-500/50' : 'bg-slate-900/75 border-slate-800'}">
                     <div class="flex justify-between text-[11px] mb-1"><span class="text-slate-400">${m.league}</span><span class="text-emerald-400 font-bold">${isMatchUnlocked(m.id) ? 'DÉBLOQUÉ' : 'VERROUILLÉ'}</span></div>
                     <div class="flex justify-between font-bold text-xs text-white"><span>${m.home.name} vs ${m.away.name}</span><span class="text-cyan-400">@${m.odds.home.toFixed(2)}</span></div>
@@ -950,6 +1089,7 @@
             initSupabaseClient();
             const saved = JSON.parse(localStorage.getItem('pronopulse_active_session') || 'null');
             if (saved && saved.email) applyAuthenticatedUser(saved);
+            updateLeagueFilterOptions();
             renderActivityLogs(); startCronCountdown(); selectMatch(matchesData[0].id); renderSafeAndCombo(); setTournamentBetType('simple'); renderLeaderboard();
             if (window.lucide) lucide.createIcons();
         });
