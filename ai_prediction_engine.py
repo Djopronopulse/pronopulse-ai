@@ -391,6 +391,42 @@ def fetch_espn_event_details(slug: str, event_id: int) -> Dict:
     except Exception:
         pass
     return result
+
+
+def fetch_espn_fallback_fixtures(max_matches: int = 80) -> List[Dict]:
+    """
+    Source de secours gratuite et illimitée (API publique ESPN Soccer) lorsque
+    API-Football atteint son quota gratuit de 100 requêtes/jour.
+    """
+    today_dt = datetime.utcnow()
+    date_params = [
+        today_dt.strftime("%Y%m%d"),
+        (today_dt + timedelta(days=1)).strftime("%Y%m%d"),
+    ]
+    all_fixtures = []
+    seen_ids = set()
+
+    for slug, league_label in ESPN_LEAGUES:
+        for d_param in date_params:
+            try:
+                url = f"https://site.api.espn.com/apis/site/v2/sports/soccer/{slug}/scoreboard?dates={d_param}"
+                resp = requests.get(url, timeout=10).json()
+                for ev in resp.get("events", []):
+                    raw_id = str(ev.get("id", ""))
+                    if not raw_id.isdigit():
+                        continue
+                    fid = int(raw_id)
+                    if fid in seen_ids:
+                        continue
+
+                    comp = (ev.get("competitions") or [{}])[0]
+                    competitors = comp.get("competitors") or []
+                    if len(competitors) < 2:
+                        continue
+
+                    home_comp = next((c for c in competitors if c.get("homeAway") == "home"), competitors[0])
+                    away_comp = next((c for c in competitors if c.get("homeAway") == "away"), competitors[1])
+
                     status_obj = ev.get("status", {})
                     state = status_obj.get("type", {}).get("state", "pre")
                     if state == "post":
