@@ -43,6 +43,13 @@ TOP_LEAGUE_IDS = {
     94,   # Primeira Liga (Portugal)
     88,   # Eredivisie (Pays-Bas)
     144,  # Jupiler Pro League (Belgique)
+    203,  # Süper Lig (Turquie)
+    253,  # MLS (États-Unis)
+    71,   # Serie A (Brésil)
+    128,  # Liga Profesional (Argentine)
+}
+
+
 class AbsenceItem(BaseModel):
     team: str = Field(description="Nom de l'équipe concernée")
     player: str = Field(description="Nom du joueur absent ou incertain")
@@ -195,8 +202,8 @@ def fetch_match_quantitative_data(fixture_obj: Dict, fetch_injuries: bool = True
     venue_name = fixture_obj["fixture"].get("venue", {}).get("name") or "Stade officiel"
     status_short = fixture_obj["fixture"].get("status", {}).get("short", "NS")
     elapsed_min = fixture_obj["fixture"].get("status", {}).get("elapsed") or 0
-    goals_home = fixture_obj["goals", {}).get("home")
-    goals_away = fixture_obj["goals", {}).get("away")
+    goals_home = fixture_obj.get("goals", {}).get("home")
+    goals_away = fixture_obj.get("goals", {}).get("away")
 
     headers = {
         "x-rapidapi-host": "v3.football.api-sports.io",
