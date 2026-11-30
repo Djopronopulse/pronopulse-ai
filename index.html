@@ -246,8 +246,9 @@
 
                         <!-- Encarts Météo & Arbitre -->
                         <div class="grid grid-cols-1 md:grid-cols-2 gap-3 mt-3 pt-3 border-t border-slate-800/80">
-                            <div class="bg-slate-900/80 border border-slate-800 rounded-xl p-3">
-                                <span class="text-[11px] font-extrabold text-sky-400 uppercase block mb-1">🌤️ Conditions Météo Stade</span>
+                            <div class="bg-slate-900/80 border border-slate-800 rounded-xl p-3 flex flex-col gap-2">
+                                <span class="text-[11px] font-extrabold text-sky-400 uppercase block">🌤️ Conditions Météo Stade</span>
+                                <div id="detail-weather-metrics" class="flex flex-wrap gap-1.5 text-[11px]"></div>
                                 <p id="detail-weather" class="text-xs text-slate-300 leading-relaxed">--</p>
                             </div>
                             <div class="bg-slate-900/80 border border-slate-800 rounded-xl p-3">
@@ -699,6 +700,19 @@
                 document.getElementById('detail-reasoning').textContent = m.reasoning;
 
                 const weatherEl = document.getElementById('detail-weather');
+                const weatherMetricsEl = document.getElementById('detail-weather-metrics');
+                if (weatherMetricsEl) {
+                    const wd = m.weatherDetails || {};
+                    if (wd.temp_c !== undefined && wd.temp_c !== null) {
+                        weatherMetricsEl.innerHTML = `
+                            <span class="px-2 py-0.5 rounded bg-sky-500/15 border border-sky-500/30 text-sky-300 font-bold">🌡️ ${wd.temp_c}°C</span>
+                            <span class="px-2 py-0.5 rounded bg-slate-800 border border-slate-700 text-slate-200 font-bold">💨 Vent ${wd.wind_kmh ?? '--'} km/h</span>
+                            <span class="px-2 py-0.5 rounded bg-slate-800 border border-slate-700 text-slate-200 font-bold">💧 ${wd.humidity ?? '--'}% (${wd.precip_mm ?? 0} mm)</span>
+                        `;
+                    } else {
+                        weatherMetricsEl.innerHTML = '';
+                    }
+                }
                 if (weatherEl) weatherEl.textContent = m.weather || 'Conditions météo standards prévues au coup d’envoi.';
 
                 const refNameEl = document.getElementById('detail-referee-name');
@@ -969,6 +983,7 @@
                         pickOdd: p.bookmaker_odd || 2.10,
                         valueEdge: p.value_edge_pct || '+4.2%',
                         injuries: p.injuries_list || p.injuries_raw || [],
+                        weatherDetails: p.weather_details || {},
                         weather: p.weather_summary || 'Conditions météo standards prévues au coup d’envoi.',
                         refereeName: p.referee_name || 'Arbitre officiel désigné',
                         refereeStrictness: p.referee_strictness || 'Équilibré',
