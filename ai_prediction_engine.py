@@ -305,31 +305,31 @@ ESPN_TO_ODDS_API_SPORT = {
 
 
 def _norm_team(name: str) -> str:
-    return re.sub(r"[^a-z0-9]", "", (name or "").lower())
+    cleaned = (name or "").lower()
+    for prefix in ("fc ", "cf ", "ac ", "as ", "sc ", "rc ", "ogc ", "olympique ", "real ", "sporting ", "athletic ", "inter "):
+        if cleaned.startswith(prefix):
+            cleaned = cleaned[len(prefix):]
+    return re.sub(r"[^a-z0-9]", "", cleaned)
 
 
-def fetch_french_bookmakers_odds_cache() -> Dict[str, Dict]:
-    """Récupère les cotes officielles France (Betclic, Winamax, Unibet, ParionsSport) si ODDS_API_KEY est défini."""
-    if not ODDS_API_KEY:
-        return {}
-    odds_cache: Dict[str, Dict] = {}
+def _find_fr_odds_for_match(home: str, away: str, odds_cache: Dict[str, Dict]) -> Optional[Dict]:
+    """Associe un match ESPN aux vraies cotes bookmakers FR même si l'orthographe diffère (ex: Inter vs Internazionale)."""
+    nh = _norm_team(home)
+    na = _norm_team(away)
+    exact_key = f"{nh}_{na}"
+    if exact_key in odds_cache:
+        return odds_cache[exact_key]
 
-    def _fetch_sport_odds(sport_key: str):
-        local_map = {}
-        try:
-            r = requests.get(
-                f"https://api.the-odds-api.com/v4/sports/{sport_key}/odds",
-                params={
-                    "apiKey": ODDS_API_KEY,
-                    "regions": "fr",
-                    "markets": "h2h,totals",
-                    "oddsFormat": "decimal",
-                },
-                timeout=6,
-            )
-            if r.status_code != 200:
-                return local_map
-            for ev in r.json() or []:
+    for key, val in odds_cache.items():
+        parts = key.split("_", 1)
+        if len(parts) != 2:
+            continue
+        kh, ka = parts
+        home_ok = (nh[:5] and nh[:5] in kh) or (kh[:5] and kh[:5] in nh)
+        away_ok = (na[:5] and na[:5] in ka) or (ka[:5] and ka[:5] in na)
+        if home_ok and away_ok:
+            return val
+    return None
                 h_team = ev.get("home_team") or ""
                 a_team = ev.get("away_team") or ""
                 key = f"{_norm_team(h_team)}_{_norm_team(a_team)}"
@@ -682,10 +682,10 @@ def upsert_prediction_to_supabase(fixture_id: int, match_label: str, payload: Di
 def _process_single_match(m: Dict, fr_odds_cache: Dict[str, Dict]) -> Tuple[str, int, bool]:
     """Analyse un match via Gemini Search + Bookmakers FR et le synchronise dans Supabase."""
     label = f"{m['home_team']} vs {m['away_team']}"
-    key = f"{_norm_team(m['home_team'])}_{_norm_team(m['away_team'])}"
-    fr_entry = fr_odds_cache.get(key)
+    fr_entry = _find_fr_odds_for_match(m["home_team"], m["away_team"], fr_odds_cache)
     ctx = analyze_match_with_gemini_search(m, fr_entry)
     payload = compute_final_prediction(m, ctx)
+    payload["odds_source"] = "official_fr" if fr_entry else "ai_estimated"
     ok = upsert_prediction_to_supabase(m["fixture_id"], label, payload)
     abs_count = len(payload.get("injuries_list") or [])
     return label, abs_count, ok
