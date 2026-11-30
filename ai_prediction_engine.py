@@ -43,11 +43,10 @@ TOP_LEAGUE_IDS = {
     94,   # Primeira Liga (Portugal)
     88,   # Eredivisie (Pays-Bas)
     144,  # Jupiler Pro League (Belgique)
-    203,  # Süper Lig (Turquie)
-    253,  # MLS (États-Unis)
-    71,   # Serie A (Brésil)
-    307,  # Saudi Pro League (Arabie Saoudite)
-}
+class AbsenceItem(BaseModel):
+    team: str = Field(description="Nom de l'équipe concernée")
+    player: str = Field(description="Nom du joueur absent ou incertain")
+    reason: str = Field(description="Motif court (ex: Blessure musculaire, Suspendu)")
 
 
 class ContextAnalysisResult(BaseModel):
@@ -56,7 +55,9 @@ class ContextAnalysisResult(BaseModel):
     away_injury_impact: int = Field(description="Impact négatif des absences extérieur entre -25 et 0")
     home_locker_room_score: int = Field(description="Climat vestiaire domicile entre -15 et +15")
     away_locker_room_score: int = Field(description="Climat vestiaire extérieur entre -15 et +15")
+    reported_absences: List[AbsenceItem] = Field(default_factory=list, description="Liste des joueurs blessés ou suspendus identifiés pour les deux équipes")
     key_signals_summary: str = Field(description="Résumé concis en français des facteurs clés du match")
+
 
 def fetch_today_real_fixtures(max_matches: int = 80) -> List[Dict]:
     """
@@ -187,9 +188,6 @@ def fetch_match_quantitative_data(fixture_obj: Dict, fetch_injuries: bool = True
     pour récupérer la liste des joueurs blessés/suspendus ainsi que le score et les stats live.
     """
     fixture_id = fixture_obj["fixture"]["id"]
-    home_id = fixture_obj["teams"]["home"]["id"]
-    away_id = fixture_obj["teams"]["away"]["id"]
-    season_year = fixture_obj.get("league", {}).get("season") or datetime.utcnow().year
     home_team = fixture_obj["teams"]["home"]["name"]
     away_team = fixture_obj["teams"]["away"]["name"]
     league_name = f"{fixture_obj['league']['name']} • {fixture_obj['league']['country']}"
@@ -197,8 +195,8 @@ def fetch_match_quantitative_data(fixture_obj: Dict, fetch_injuries: bool = True
     venue_name = fixture_obj["fixture"].get("venue", {}).get("name") or "Stade officiel"
     status_short = fixture_obj["fixture"].get("status", {}).get("short", "NS")
     elapsed_min = fixture_obj["fixture"].get("status", {}).get("elapsed") or 0
-    goals_home = fixture_obj.get("goals", {}).get("home")
-    goals_away = fixture_obj.get("goals", {}).get("away")
+    goals_home = fixture_obj["goals", {}).get("home")
+    goals_away = fixture_obj["goals", {}).get("away")
 
     headers = {
         "x-rapidapi-host": "v3.football.api-sports.io",
@@ -214,13 +212,6 @@ def fetch_match_quantitative_data(fixture_obj: Dict, fetch_injuries: bool = True
             inj_url = f"https://v3.football.api-sports.io/injuries?fixture={fixture_id}"
             inj_resp = requests.get(inj_url, headers=headers, timeout=10).json()
             raw_items = inj_resp.get("response", [])
-
-            # Secours par équipe/saison si l'endpoint fixture est vide (fréquent en Süper Lig, Ligue 2, etc.)
-            if not raw_items and home_id and away_id:
-                for tid in (home_id, away_id):
-                    t_url = f"https://v3.football.api-sports.io/injuries?team={tid}&season={season_year}"
-                    t_resp = requests.get(t_url, headers=headers, timeout=10).json()
-                    raw_items.extend(t_resp.get("response", [])[:4])
 
             seen_players = set()
             for item in raw_items[:10]:
@@ -258,17 +249,17 @@ def fetch_match_quantitative_data(fixture_obj: Dict, fetch_injuries: bool = True
 def analyze_context_with_gemini(home_team: str, away_team: str, injuries: List[Dict]) -> ContextAnalysisResult:
     """
     Utilise Gemini (forfait gratuit AI Studio) en un seul appel structuré
-    pour évaluer l'impact réel des blessures et du contexte avant-match.
+    pour évaluer l'impact réel des blessures et lister les absents connus.
     """
     prompt = f"""
     Tu es un analyste sportif expert spécialisé dans la détection de signaux faibles avant-match.
     Analyse la rencontre : {home_team} (Domicile) vs {away_team} (Extérieur).
 
-    Liste officielle connue des absents :
+    Liste officielle connue des absents via flux API :
     {json.dumps(injuries, ensure_ascii=False)}
 
-    Évalue l'impact tactique et psychologique des absents et du contexte de cette affiche,
-    puis retourne directement le résultat au format JSON structuré.
+    1. Si la liste API ci-dessus est vide ou incomplète, identifie les joueurs blessés ou suspendus connus des effectifs de {home_team} et {away_team} dans `reported_absences` (sans inventer de faux joueurs : uniquement les absences avérées ou récurrentes de l'effectif).
+    2. Évalue l'impact tactique et psychologique des absents et du contexte de cette affiche, puis retourne le résultat au format JSON structuré.
     """
 
     try:
@@ -291,6 +282,7 @@ def analyze_context_with_gemini(home_team: str, away_team: str, injuries: List[D
             away_injury_impact=-min(20, away_abs * 4),
             home_locker_room_score=3,
             away_locker_room_score=0,
+            reported_absences=[AbsenceItem(**i) for i in injuries if "player" in i],
             key_signals_summary="Analyse statistique et impact des absences calculés automatiquement.",
         )
 
@@ -325,6 +317,17 @@ def compute_final_prediction(fixture_obj: Dict, fetch_injuries: bool = True, fet
     implied_prob_home = 1 / odds_home
     value_edge_home = round((prob_home - implied_prob_home) * 100, 2)
 
+    merged_injuries = list(quant_data["injuries_raw"])
+    seen_names = {x.get("player", "").lower() for x in merged_injuries}
+    for abs_item in context.reported_absences:
+        if abs_item.player and abs_item.player.lower() not in seen_names:
+            seen_names.add(abs_item.player.lower())
+            merged_injuries.append({
+                "team": abs_item.team,
+                "player": abs_item.player,
+                "reason": abs_item.reason,
+            })
+
     return {
         "fixture_id": quant_data["fixture_id"],
         "timestamp": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
@@ -351,7 +354,7 @@ def compute_final_prediction(fixture_obj: Dict, fetch_injuries: bool = True, fet
         "value_edge_pct": f"+{value_edge_home}%" if value_edge_home > 0 else f"{value_edge_home}%",
         "injuries_impact": context.away_injury_impact - context.home_injury_impact,
         "locker_impact": context.home_locker_room_score - context.away_locker_room_score,
-        "injuries_list": quant_data["injuries_raw"],
+        "injuries_list": merged_injuries,
         "ai_reasoning": context.key_signals_summary,
     }
 
