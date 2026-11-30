@@ -255,8 +255,8 @@ def fetch_match_quantitative_data(fixture_obj: Dict, fetch_injuries: bool = True
 
 def analyze_context_with_gemini(home_team: str, away_team: str, injuries: List[Dict]) -> ContextAnalysisResult:
     """
-    Utilise Gemini (forfait gratuit AI Studio) en un seul appel structuré
-    pour évaluer l'impact réel des blessures et lister les absents connus.
+    Utilise Gemini 2.5 Flash avec recherche web intégrée pour récupérer les derniers
+    blessés et suspendus annoncés avant le match et évaluer leur impact réel.
     """
     prompt = f"""
     Tu es un analyste sportif expert spécialisé dans la détection de signaux faibles avant-match.
@@ -265,15 +265,16 @@ def analyze_context_with_gemini(home_team: str, away_team: str, injuries: List[D
     Liste officielle connue des absents via flux API :
     {json.dumps(injuries, ensure_ascii=False)}
 
-    1. Si la liste API ci-dessus est vide ou incomplète, identifie les joueurs blessés ou suspendus connus des effectifs de {home_team} et {away_team} dans `reported_absences` (sans inventer de faux joueurs : uniquement les absences avérées ou récurrentes de l'effectif).
+    1. Recherche les informations récentes d'avant-match (blessures, suspensions, forfaits de dernière minute) pour {home_team} et {away_team}, et liste tous les joueurs absents ou très incertains dans `reported_absences` (sans inventer de faux joueurs : uniquement des joueurs réels de l'effectif actuel).
     2. Évalue l'impact tactique et psychologique des absents et du contexte de cette affiche, puis retourne le résultat au format JSON structuré.
     """
 
     try:
         structured_response = client.models.generate_content(
-            model="gemini-3.5-flash-lite",
+            model="gemini-2.5-flash",
             contents=prompt,
             config=types.GenerateContentConfig(
+                tools=[{"google_search": {}}],
                 response_mime_type="application/json",
                 response_schema=ContextAnalysisResult,
                 temperature=0.2,
@@ -436,7 +437,7 @@ if __name__ == "__main__":
         sync_prediction_to_supabase(fixture_id=lfid, prediction=lres)
 
     # 2. Analyse des matchs du jour et de demain (sans écraser les matchs déjà traités en Live)
-    today_fixtures = fetch_today_real_fixtures(max_matches=80)
+    today_fixtures = fetch_today_real_fixtures(max_matches=40)
     pending_fixtures = [fx for fx in today_fixtures if fx["fixture"]["id"] not in live_fixture_ids]
     total = len(pending_fixtures)
     print(f"[{datetime.now().strftime('%H:%M')}] {total} match(s) à venir trouvé(s).")
@@ -445,13 +446,16 @@ if __name__ == "__main__":
         fid = fx["fixture"]["id"]
         if fid not in active_ids:
             active_ids.append(fid)
-        result = compute_final_prediction(fx, fetch_injuries=(idx < 55))
+        result = compute_final_prediction(fx, fetch_injuries=(idx < 12))
         saved = sync_prediction_to_supabase(fixture_id=fid, prediction=result)
-        print(f" [{idx + 1}/{total}] {result.get('match')} | Sync Supabase : {saved}")
+        print(f" [{idx + 1}/{total}] {result.get('match')} | Absents : {len(result.get('injuries_list', []))} | Sync Supabase : {saved}")
 
-        # Respect du quota gratuit Gemini (15 req/min) quand il y a plus de 12 matchs
-        if total > 12 and idx < total - 1:
-            time.sleep(4.2)
+        # Pause courte (2.5s) pour respecter le quota Gemini tout en finissant en ~2 minutes
+        if total > 10 and idx < total - 1:
+            time.sleep(2.5)
 
-    # 3. Nettoyage automatique des anciens matchs terminés dans Supabase
-    cleanup_old_predictions_in_supabase(active_ids)
+    # 3. Nettoyage automatique uniquement si de nouveaux matchs ont bien été récupérés
+    if len(active_ids) > 0:
+        cleanup_old_predictions_in_supabase(active_ids)
+    else:
+        print("[Info] Aucun nouveau match récupéré (quota API-Football atteint ?) : conservation des matchs actuels.")
