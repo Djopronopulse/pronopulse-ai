@@ -261,7 +261,6 @@ def fetch_all_matches(max_matches: int = 80) -> List[Dict]:
     print(f"[{now_hhmm}] {live_cnt} match(s) en direct détecté(s).", flush=True)
     print(f"[{now_hhmm}] {pre_cnt} match(s) à venir sous 24h trouvé(s).", flush=True)
 
-    # Enrichissement météo parallèle
     def _attach_weather(m: Dict) -> Dict:
         m["weather_details"] = fetch_stadium_weather(m.get("city") or m.get("venue") or "", m.get("kickoff") or "")
         return m
@@ -573,7 +572,6 @@ def compute_final_prediction(match: Dict, ai_ctx: Dict) -> Dict:
     pn_pct = round((pn / tot) * 100, 1)
     p2_pct = round(100.0 - p1_pct - pn_pct, 1)
 
-    # Calcul des marchés secondaires : Double Chance, Mi-Temps, Over/Under 2.5, BTTS
     dc_1x_prob = round(min(96.0, p1_pct + pn_pct), 1)
     dc_12_prob = round(min(96.0, p1_pct + p2_pct), 1)
     dc_x2_prob = round(min(96.0, pn_pct + p2_pct), 1)
