@@ -447,6 +447,15 @@ def fetch_all_matches() -> Tuple[List[Dict], List[Dict]]:
                         "elapsed": st.get("elapsed"),
                         "goals_home": gl.get("home"),
                         "goals_away": gl.get("away"),
+                        "bookmaker_odds": {"home": 2.10, "draw": 3.30, "away": 3.20},
+                        "injuries_raw": [],
+                        "lineups": {},
+                        "referee_name": fx.get("referee") or "",
+                        "live_stats": {},
+                    })
+        except Exception:
+            quota_exceeded = True
+
         # 2. Matchs du jour et de demain (strictement dans les 24 prochaines heures)
         if not quota_exceeded:
             now_utc = datetime.now(timezone.utc)
