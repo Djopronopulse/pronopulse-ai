@@ -61,14 +61,14 @@
                 </div>
 
                 <button onclick="toggleHistoryModal()" class="flex items-center gap-2 px-3 py-2 rounded-xl bg-slate-800/90 hover:bg-slate-800 border border-slate-700/80 text-xs font-medium text-slate-200 transition shadow-sm cursor-pointer">
-                    <i data-lucide="shield-check" class="w-4 h-4 text-emerald-400"></i>
-                    <span class="hidden sm:inline">Bilan (86V / 40D)</span>
-                    <span class="sm:hidden">Bilan</span>
-                </button>
-
-                <button id="header-vip-btn" onclick="togglePricingModal()" class="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-slate-950 font-extrabold text-xs shadow-lg shadow-amber-500/20 transition cursor-pointer">
+                <button id="header-vip-btn" onclick="openAuthOrPricing()" class="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-slate-950 font-extrabold text-xs shadow-lg shadow-amber-500/20 transition cursor-pointer">
                     <i data-lucide="crown" class="w-4 h-4"></i>
                     <span id="header-vip-label">Pass VIP • 4,99€</span>
+                </button>
+
+                <button id="header-login-btn" onclick="openAuthModal('register')" class="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/40 text-emerald-300 font-bold text-xs transition cursor-pointer">
+                    <i data-lucide="user-plus" class="w-4 h-4"></i>
+                    <span>Inscription / Connexion</span>
                 </button>
 
                 <div id="user-account-pill" class="hidden flex items-center gap-2 bg-slate-900 border border-slate-700/80 px-3 py-1.5 rounded-xl text-xs">
@@ -131,11 +131,11 @@
                             Fini les paris au hasard ou à l'instinct. <strong>PronoPulse AI</strong> croise en continu les données statistiques avancées (xG, forme, calendrier) avec l'analyse sémantique des conférences de presse et des listes officielles de blessés pour isoler les véritables <em>Value Bets</em>.
                         </p>
                         <div class="flex flex-wrap items-center gap-3 pt-2">
-                            <button onclick="switchMainTab('analyzer')" class="px-6 py-3.5 rounded-xl bg-gradient-to-r from-emerald-500 to-cyan-500 hover:from-emerald-400 hover:to-cyan-400 text-slate-950 font-extrabold text-xs sm:text-sm shadow-lg shadow-emerald-500/20 transition cursor-pointer flex items-center gap-2">
+                            <button onclick="openAuthModal('register')" class="px-6 py-3.5 rounded-xl bg-gradient-to-r from-emerald-500 to-cyan-500 hover:from-emerald-400 hover:to-cyan-400 text-slate-950 font-extrabold text-xs sm:text-sm shadow-lg shadow-emerald-500/20 transition cursor-pointer flex items-center gap-2">
                                 <i data-lucide="zap" class="w-4 h-4"></i>
-                                <span>Voir les Matchs & Tester 1 Prono Gratuit</span>
+                                <span>Créer mon compte & Tester 1 Prono Gratuit</span>
                             </button>
-                            <button onclick="togglePricingModal()" class="px-6 py-3.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-amber-500/40 text-amber-300 font-bold text-xs sm:text-sm transition cursor-pointer flex items-center gap-2">
+                            <button onclick="openAuthOrPricing()" class="px-6 py-3.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-amber-500/40 text-amber-300 font-bold text-xs sm:text-sm transition cursor-pointer flex items-center gap-2">
                                 <i data-lucide="crown" class="w-4 h-4"></i>
                                 <span>Pass VIP Illimité • 4,99 €/mois</span>
                             </button>
@@ -256,7 +256,7 @@
                                     <li>✓ Calculateur de mise Kelly</li>
                                 </ul>
                             </div>
-                            <button onclick="switchMainTab('analyzer')" class="w-full py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-bold text-xs transition cursor-pointer">
+                            <button onclick="openAuthModal('register')" class="w-full py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-bold text-xs transition cursor-pointer">
                                 Choisir mon match gratuit
                             </button>
                         </div>
@@ -270,7 +270,7 @@
                                     <li>✓ Résiliation en 1 clic sans engagement</li>
                                 </ul>
                             </div>
-                            <button onclick="togglePricingModal()" class="w-full py-2 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 text-slate-950 font-extrabold text-xs transition cursor-pointer">
+                            <button onclick="openAuthOrPricing()" class="w-full py-2 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 text-slate-950 font-extrabold text-xs transition cursor-pointer">
                                 Activer le Pass VIP
                             </button>
                         </div>
@@ -280,12 +280,15 @@
         </div>
 
         <!-- VUE 1 : ANALYSEUR IA -->
-        <div id="view-analyzer" class="hidden flex flex-col gap-6">
-                <div class="lg:col-span-8 flex flex-col gap-6 relative">
-                    <div id="match-quota-lock-overlay" class="hidden absolute inset-0 z-30 bg-slate-950/90 backdrop-blur-md rounded-2xl border border-cyan-500/40 flex flex-col items-center justify-center p-6 text-center">
-                        <div class="w-14 h-14 rounded-2xl bg-cyan-500/15 border border-cyan-500/40 text-cyan-400 flex items-center justify-center mb-4">
-                            <i data-lucide="lock" class="w-7 h-7"></i>
-                        </div>
+    <div id="auth-gate-modal" class="fixed inset-0 z-50 hidden bg-slate-950/90 backdrop-blur-xl flex items-center justify-center p-4">
+        <div class="bg-slate-900 border border-slate-700 rounded-3xl max-w-md w-full p-6 sm:p-8 shadow-2xl relative">
+            <button type="button" onclick="closeAuthModal()" title="Retourner à la page d'accueil" class="absolute top-5 right-5 text-slate-400 hover:text-white cursor-pointer">
+                <i data-lucide="x" class="w-5 h-5"></i>
+            </button>
+            <div class="text-center mb-6">
+                <h2 class="text-xl font-extrabold text-white">Rejoignez PronoPulse AI</h2>
+                <p class="text-xs text-slate-400 mt-1">Créez votre compte gratuit en 10 secondes pour accéder aux prédictions IA du jour.</p>
+            </div>
                         <h3 id="lock-overlay-title" class="text-xl font-extrabold text-white">Analyse IA Verrouillée</h3>
                         <p id="lock-overlay-desc" class="text-xs sm:text-sm text-slate-300 max-w-md mt-2 mb-6"></p>
                         <div class="flex flex-col sm:flex-row items-center gap-3">
@@ -610,13 +613,39 @@
     </footer>
 
     <script>
+        let pendingTabAfterAuth = null;
+
+        function openAuthModal(mode = 'register', targetTab = null) {
+            pendingTabAfterAuth = targetTab;
+            switchAuthMode(mode);
+            const modal = document.getElementById('auth-gate-modal');
+            if (modal) modal.classList.remove('hidden');
+        }
+
+        function closeAuthModal() {
+            pendingTabAfterAuth = null;
+            const modal = document.getElementById('auth-gate-modal');
+            if (modal) modal.classList.add('hidden');
+        }
+
+        function openAuthOrPricing() {
+            if (!currentUser) {
+                openAuthModal('register', 'analyzer');
+                return;
+            }
+            togglePricingModal();
+        }
+
         function logoutUser() {
             currentUser = null;
             isVipUser = false;
             try { localStorage.removeItem('pronopulse_active_session'); } catch (e) {}
             document.getElementById('user-account-pill').classList.add('hidden');
+            const loginBtn = document.getElementById('header-login-btn');
+            if (loginBtn) loginBtn.classList.remove('hidden');
             document.getElementById('tab-btn-admin').classList.add('hidden');
-            document.getElementById('auth-gate-modal').classList.remove('hidden');
+            document.getElementById('header-vip-label').textContent = 'Pass VIP • 4,99€';
+            switchMainTab('home');
         }
 
         function renderActivityLogs() {
@@ -772,6 +801,10 @@
         ];
 
         function switchMainTab(tabName) {
+            if (tabName !== 'home' && !currentUser) {
+                openAuthModal('register', tabName);
+                return;
+            }
             ['home', 'analyzer', 'live', 'safe-combo', 'tournament', 'admin'].forEach(v => {
                 const el = document.getElementById(`view-${v}`);
                 const btn = document.getElementById(`tab-btn-${v}`);
@@ -1390,6 +1423,8 @@
             saveActiveSession(user);
 
             document.getElementById('auth-gate-modal').classList.add('hidden');
+            const loginBtn = document.getElementById('header-login-btn');
+            if (loginBtn) loginBtn.classList.add('hidden');
             document.getElementById('user-account-pill').classList.remove('hidden');
             document.getElementById('header-username').textContent = user.username;
             if (isVipUser) {
@@ -1402,32 +1437,11 @@
             }
             checkMatchQuotaLock();
             renderMatchList();
-        }
 
-        function handleAuthSubmit(event) {
-            event.preventDefault();
-            const email = document.getElementById('auth-email').value.trim().toLowerCase();
-            const username = document.getElementById('auth-username').value.trim() || email.split('@')[0];
-            const errEl = document.getElementById('auth-error-msg');
-            errEl.classList.add('hidden');
-
-            const db = getUsersDatabase();
-            if (authMode === 'register') {
-                let existing = db.find(u => u.email.toLowerCase() === email);
-                if (!existing) {
-                    existing = { id: 'u-' + Date.now(), username, email, role: 'member', isVip: false, vipPlan: 'Gratuit' };
-                    db.push(existing);
-                    saveUsersDatabase(db);
-                }
-                applyUserSession(existing);
-            } else {
-                const found = db.find(u => u.email.toLowerCase() === email);
-                if (!found) {
-                    errEl.textContent = "Aucun compte trouvé avec cet email. Créez un compte gratuitement.";
-                    errEl.classList.remove('hidden');
-                    return;
-                }
-                applyUserSession(found);
+            if (pendingTabAfterAuth) {
+                const target = pendingTabAfterAuth;
+                pendingTabAfterAuth = null;
+                switchMainTab(target);
             }
         }
 
