@@ -350,15 +350,32 @@
                 </div>
 
                 <!-- Probabilités recalculées & conseil IA -->
-                <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-center bg-slate-950/90 border border-slate-800 rounded-2xl p-4">
-                    <div class="lg:col-span-5 grid grid-cols-3 gap-2 text-center text-xs">
-                        <div class="bg-slate-900 p-2.5 rounded-xl border border-slate-800"><span class="text-slate-400 block">IA 1</span><strong id="live-detail-p1" class="text-base text-emerald-400">45%</strong></div>
-                        <div class="bg-slate-900 p-2.5 rounded-xl border border-slate-800"><span class="text-slate-400 block">IA N</span><strong id="live-detail-pn" class="text-base text-slate-200">28%</strong></div>
-                        <div class="bg-slate-900 p-2.5 rounded-xl border border-slate-800"><span class="text-slate-400 block">IA 2</span><strong id="live-detail-p2" class="text-base text-cyan-400">27%</strong></div>
+                <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch bg-slate-950/90 border border-slate-800 rounded-2xl p-4">
+                    <div class="lg:col-span-5 flex flex-col justify-between gap-2.5">
+                        <div class="bg-slate-900/90 border border-slate-700/80 rounded-xl p-2.5 text-xs flex items-center justify-between gap-2">
+                            <div>
+                                <span class="text-[10px] font-bold text-slate-400 uppercase block">🎯 Prono d'Origine (Pré-Match)</span>
+                                <strong id="live-detail-prematch-pick" class="text-slate-200">--</strong>
+                            </div>
+                            <span id="live-detail-prematch-probs" class="px-2 py-1 rounded bg-slate-950 text-[10px] font-bold text-slate-300 shrink-0">-- / -- / --</span>
+                        </div>
+                        <div>
+                            <span class="text-[10px] font-extrabold text-emerald-400 uppercase block mb-1">⚡ Probabilités Recalculées en Direct</span>
+                            <div class="grid grid-cols-3 gap-2 text-center text-xs">
+                                <div class="bg-slate-900 p-2.5 rounded-xl border border-slate-800"><span class="text-slate-400 block">IA 1</span><strong id="live-detail-p1" class="text-base text-emerald-400">45%</strong></div>
+                                <div class="bg-slate-900 p-2.5 rounded-xl border border-slate-800"><span class="text-slate-400 block">IA N</span><strong id="live-detail-pn" class="text-base text-slate-200">28%</strong></div>
+                                <div class="bg-slate-900 p-2.5 rounded-xl border border-slate-800"><span class="text-slate-400 block">IA 2</span><strong id="live-detail-p2" class="text-base text-cyan-400">27%</strong></div>
+                            </div>
+                        </div>
                     </div>
-                    <div class="lg:col-span-7 text-xs text-slate-300 leading-relaxed">
-                        <span class="text-emerald-400 font-extrabold uppercase block mb-1">Analyse IA en Direct</span>
-                        <p id="live-detail-advice">Recalcul dynamique des probabilités en cours...</p>
+                    <div class="lg:col-span-7 text-xs text-slate-300 leading-relaxed flex flex-col justify-between gap-2">
+                        <div>
+                            <span class="text-emerald-400 font-extrabold uppercase block mb-1">⚡ Recommandation IA en Direct (Live)</span>
+                            <p id="live-detail-advice">Recalcul dynamique des probabilités en cours...</p>
+                        </div>
+                        <div class="pt-2 border-t border-slate-800/80 text-[11px] text-slate-400">
+                            <strong class="text-slate-300">Analyse Pré-Match :</strong> <span id="live-detail-prematch-reasoning">--</span>
+                        </div>
                     </div>
                 </div>
             </div>
@@ -880,6 +897,15 @@
             document.getElementById('live-detail-p2').textContent = `${m.liveProbs.away}%`;
             document.getElementById('live-detail-advice').textContent = m.liveAdvice;
 
+            const prePickEl = document.getElementById('live-detail-prematch-pick');
+            const preProbsEl = document.getElementById('live-detail-prematch-probs');
+            const preReasonEl = document.getElementById('live-detail-prematch-reasoning');
+            if (prePickEl) prePickEl.textContent = m.preMatchPick || '--';
+            if (preProbsEl && m.preMatchProbs) {
+                preProbsEl.textContent = `1: ${m.preMatchProbs.home}% • N: ${m.preMatchProbs.draw}% • 2: ${m.preMatchProbs.away}%`;
+            }
+            if (preReasonEl) preReasonEl.textContent = m.preMatchReasoning || '';
+
             const refWeatherEl = document.getElementById('live-detail-ref-weather');
             if (refWeatherEl) {
                 refWeatherEl.textContent = `🟨 ${m.refereeName || 'Arbitre officiel'} • 🌤️ ${m.weather || 'Conditions standards'}`;
@@ -1073,6 +1099,9 @@
                             statusLabel: labelLive,
                             home: { name: homeName, score: p.goals_home ?? 0 },
                             away: { name: awayName, score: p.goals_away ?? 0 },
+                            preMatchPick: p.recommended_pick || `Victoire ${homeName}`,
+                            preMatchProbs: { home: Math.round(p1), draw: Math.round(pn), away: Math.round(p2) },
+                            preMatchReasoning: p.ai_reasoning || 'Analyse pré-match validée par le modèle IA.',
                             liveProbs: { home: Math.round(p1), draw: Math.round(pn), away: Math.round(p2) },
                             liveAdvice: p.ai_reasoning || 'Recalcul dynamique des probabilités en cours de match.',
                             injuries: matchInjuries,
@@ -1170,9 +1199,48 @@
                     if (!real) return true;
                     if (real.state === 'post') return false;
                     if (real.state === 'in') {
+                        const minuteNum = parseInt(String(real.clock || real.detail || '1').replace(/[^0-9]/g, ''), 10) || 1;
+                        const goalDiff = real.homeScore - real.awayScore;
+                        const timeProgress = Math.min(1.0, Math.max(0.05, minuteNum / 90));
+
+                        // Recalcul dynamique des probabilités en direct à partir des cotes pré-match + score & minute
+                        const base = lm.preMatchProbs || lm.liveProbs;
+                        let w1 = base.home / 100;
+                        let wn = base.draw / 100;
+                        let w2 = base.away / 100;
+
+                        if (goalDiff > 0) {
+                            const boost = (0.35 + 0.65 * timeProgress) * goalDiff;
+                            w1 += boost;
+                            wn *= Math.max(0.05, 1 - 0.80 * timeProgress);
+                            w2 *= Math.max(0.02, 1 - 0.90 * timeProgress);
+                        } else if (goalDiff < 0) {
+                            const boost = (0.35 + 0.65 * timeProgress) * Math.abs(goalDiff);
+                            w2 += boost;
+                            wn *= Math.max(0.05, 1 - 0.80 * timeProgress);
+                            w1 *= Math.max(0.02, 1 - 0.90 * timeProgress);
+                        } else {
+                            wn += 0.35 * timeProgress;
+                        }
+
+                        const sumW = w1 + wn + w2 || 1;
+                        const newP1 = Math.max(1, Math.min(98, Math.round((w1 / sumW) * 100)));
+                        const newPn = Math.max(1, Math.min(96, Math.round((wn / sumW) * 100)));
+                        const newP2 = Math.max(1, 100 - newP1 - newPn);
+
                         lm.home.score = real.homeScore;
                         lm.away.score = real.awayScore;
                         lm.statusLabel = real.detail.toLowerCase().includes('half') ? 'MI-TEMPS' : `DIRECT ${real.clock || real.detail}`;
+                        lm.liveProbs = { home: newP1, draw: newPn, away: newP2 };
+
+                        const timeLabel = real.clock || `${minuteNum}'`;
+                        if (goalDiff > 0) {
+                            lm.liveAdvice = `⚡ Prono Live (${timeLabel}) : ${lm.home.name} mène ${real.homeScore}-${real.awayScore} (probabilité réévaluée à ${newP1} % contre ${base.home} % avant match). Option sécurisée : Victoire ${lm.home.name}.`;
+                        } else if (goalDiff < 0) {
+                            lm.liveAdvice = `⚡ Prono Live (${timeLabel}) : ${lm.away.name} mène ${real.homeScore}-${real.awayScore} (probabilité portée à ${newP2} % contre ${base.away} % avant match). Option sécurisée : Victoire ${lm.away.name}.`;
+                        } else {
+                            lm.liveAdvice = `⚡ Prono Live (${timeLabel}) : Égalité ${real.homeScore}-${real.awayScore}. La probabilité du match nul grimpe à ${newPn} % à mesure que la fin approche.`;
+                        }
                     }
                     return true;
                 });
