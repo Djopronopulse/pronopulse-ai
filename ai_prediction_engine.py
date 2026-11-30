@@ -642,7 +642,108 @@ def main():
             label, abs_count, ok = fut.result()
             print(f" [{idx}/{len(items)}] {label} | Absents : {abs_count} | Sync Supabase : {ok}", flush=True)
 
-    print(f"[Terminé] {len(items)} match(s) analysés et synchronisés en {round(time.time() - t0, 1)}s.", flush=True)
+    settled_count = settle_finished_predictions_in_supabase()
+    print(f"[Terminé] {len(items)} match(s) analysés et synchronisés ({settled_count} clôturé(s)) en {round(time.time() - t0, 1)}s.", flush=True)
+
+
+def settle_finished_predictions_in_supabase() -> int:
+    """Évalue automatiquement les pronostics en attente dont le match est terminé (FT) sur ESPN."""
+    if not SUPABASE_URL or not SUPABASE_SERVICE_KEY:
+        return 0
+
+    headers = {
+        "apikey": SUPABASE_SERVICE_KEY,
+        "Authorization": f"Bearer {SUPABASE_SERVICE_KEY}",
+        "Content-Type": "application/json",
+        "Prefer": "resolution=merge-duplicates",
+    }
+
+    try:
+        res = requests.get(
+            f"{SUPABASE_URL}/rest/v1/predictions?select=fixture_id,match_label,payload&order=updated_at.desc&limit=150",
+            headers=headers,
+            timeout=10,
+        )
+        if res.status_code != 200:
+            return 0
+        rows = res.json() or []
+    except Exception:
+        return 0
+
+    # Récupère les scores finaux des matchs terminés sur ESPN (aujourd'hui et hier)
+    now_utc = datetime.now(timezone.utc)
+    yesterday_str = (now_utc - timedelta(days=1)).strftime("%Y%m%d")
+    today_str = now_utc.strftime("%Y%m%d")
+    finished_espn: Dict[int, Tuple[int, int]] = {}
+
+    def _scan_finished_league(slug: str):
+        local_done = {}
+        url = f"https://site.api.espn.com/apis/site/v2/sports/soccer/{slug}/scoreboard"
+        for d_str in (yesterday_str, today_str):
+            try:
+                r = requests.get(url, params={"dates": d_str}, headers=BROWSER_HEADERS, timeout=4)
+                if r.status_code != 200:
+                    continue
+                for ev in r.json().get("events") or []:
+                    st = ((ev.get("status") or {}).get("type") or {}).get("state", "").lower()
+                    if st != "post":
+                        continue
+                    ev_id = str(ev.get("id") or "")
+                    if not ev_id.isdigit():
+                        continue
+                    fid = int(ev_id) % 2000000000
+                    comps = (ev.get("competitions") or [{}])[0].get("competitors") or []
+                    hc = next((c for c in comps if c.get("homeAway") == "home"), {})
+                    ac = next((c for c in comps if c.get("homeAway") == "away"), {})
+                    local_done[fid] = (int(hc.get("score") or 0), int(ac.get("score") or 0))
+            except Exception:
+                continue
+        return local_done
+
+    with ThreadPoolExecutor(max_workers=12) as pool:
+        for done_map in pool.map(_scan_finished_league, [s for s, _ in ESPN_LEAGUES]):
+            finished_espn.update(done_map)
+
+    settled = 0
+    for row in rows:
+        fid = row.get("fixture_id")
+        payload = row.get("payload") or {}
+        if payload.get("settlement_status") in ("won", "lost"):
+            continue
+        if fid not in finished_espn:
+            continue
+
+        gh, ga = finished_espn[fid]
+        home_team = (payload.get("home_team") or "").lower()
+        away_team = (payload.get("away_team") or "").lower()
+        pick = (payload.get("recommended_pick") or "").lower()
+
+        if gh > ga:
+            actual_outcome = "1"
+        elif ga > gh:
+            actual_outcome = "2"
+        else:
+            actual_outcome = "N"
+
+        if "nul" in pick:
+            predicted_outcome = "N"
+        elif away_team and away_team in pick:
+            predicted_outcome = "2"
+        elif home_team and home_team in pick:
+            predicted_outcome = "1"
+        else:
+            predicted_outcome = "1"
+
+        payload["status_short"] = "FT"
+        payload["goals_home"] = gh
+        payload["goals_away"] = ga
+        payload["settlement_status"] = "won" if predicted_outcome == actual_outcome else "lost"
+
+        if upsert_prediction_to_supabase(fid, row.get("match_label") or "", payload):
+            settled += 1
+            print(f" [Clôture FT] {row.get('match_label')} ({gh}-{ga}) -> {payload['settlement_status'].upper()}", flush=True)
+
+    return settled
 
 
 if __name__ == "__main__":
