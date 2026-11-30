@@ -340,6 +340,31 @@
                 <!-- Statistiques côte à côte : Équipe Hôte à gauche, Équipe Visiteuse à droite -->
                 <div id="live-detail-stats-bars" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
 
+                <!-- Radar Tactique Live : Pression Offensive, Solidité Défensive & Risque de Contre -->
+                <div id="live-tactical-radar" class="bg-slate-950/95 border border-cyan-500/30 rounded-2xl p-4 flex flex-col gap-3">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <span class="text-xs font-extrabold text-cyan-400 uppercase">📡 Radar Tactique Live • Pression & Risque de Contre-Attaque</span>
+                        <span id="live-tactical-badge" class="px-2.5 py-0.5 rounded-full bg-cyan-500/15 border border-cyan-500/30 text-cyan-300 text-[10px] font-bold">Analyse Momentum</span>
+                    </div>
+                    <div class="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
+                        <div class="bg-slate-900/90 border border-slate-800 rounded-xl p-3">
+                            <span class="text-[11px] text-slate-400 block">🔥 Pression Offensive (Dom / Ext)</span>
+                            <strong id="live-pressure-index" class="text-sm font-black text-white mt-0.5 block">50% vs 50%</strong>
+                            <span id="live-pressure-note" class="text-[10px] text-slate-400 block mt-1">Équilibre territorial</span>
+                        </div>
+                        <div class="bg-slate-900/90 border border-slate-800 rounded-xl p-3">
+                            <span class="text-[11px] text-slate-400 block">🛡️ Tenue Défensive sous Pressing</span>
+                            <strong id="live-defense-stability" class="text-sm font-black text-emerald-400 mt-0.5 block">Bloc Compact</strong>
+                            <span id="live-counter-risk" class="text-[10px] text-amber-300 block mt-1">Risque de contre : Modéré</span>
+                        </div>
+                        <div class="bg-slate-900/90 border border-slate-800 rounded-xl p-3">
+                            <span class="text-[11px] text-slate-400 block">⚽ Probabilité Prochain But</span>
+                            <strong id="live-next-goal-prob" class="text-sm font-black text-cyan-400 mt-0.5 block">--% / --%</strong>
+                            <span id="live-next-goal-note" class="text-[10px] text-slate-400 block mt-1">Calculé selon xG & transitions</span>
+                        </div>
+                    </div>
+                </div>
+
                 <!-- Absents signalés & Contexte Live -->
                 <div class="bg-slate-950/90 border border-slate-800 rounded-2xl p-4 flex flex-col gap-2">
                     <div class="flex flex-wrap items-center justify-between gap-2 text-[11px]">
@@ -376,6 +401,17 @@
                         <div class="pt-2 border-t border-slate-800/80 text-[11px] text-slate-400">
                             <strong class="text-slate-300">Analyse Pré-Match :</strong> <span id="live-detail-prematch-reasoning">--</span>
                         </div>
+                    </div>
+                </div>
+
+                <!-- Fil des Commentaires & Temps Forts en Direct (ESPN Commentary / Key Events) -->
+                <div class="bg-slate-950/90 border border-slate-800 rounded-2xl p-4 flex flex-col gap-2.5">
+                    <div class="flex items-center justify-between">
+                        <span class="text-xs font-extrabold text-rose-400 uppercase">🎙️ Commentaires & Temps Forts en Direct</span>
+                        <span class="text-[10px] text-slate-400">Détection auto des occasions, arrêts & contres</span>
+                    </div>
+                    <div id="live-detail-commentary" class="flex flex-col gap-1.5 max-h-56 overflow-y-auto pr-1 text-xs">
+                        <span class="text-slate-400">Chargement du fil de match en direct...</span>
                     </div>
                 </div>
             </div>
@@ -535,6 +571,26 @@
         let currentUser = null;
         let authMode = 'register';
         let liveAutoRefreshTimer = null;
+
+        function initSupabaseClient() {
+            try {
+                if (window.supabase && typeof window.supabase.createClient === 'function') {
+                    supabaseClient = window.supabase.createClient(DEFAULT_SUPABASE_URL, DEFAULT_SUPABASE_ANON_KEY);
+                }
+            } catch (e) {
+                console.warn("Initialisation Supabase ignorée :", e);
+            }
+        }
+
+        function closeLiveDetailPanel() {
+            selectedLiveMatchId = null;
+            document.getElementById('live-detail-panel')?.classList.add('hidden');
+            renderLiveMatches();
+        }
+
+        function refreshLiveMatches() {
+            fetchRealMatchesFromSupabase(false);
+        }
 
         function showToast(msg) {
             const box = document.getElementById('toast-box');
@@ -897,6 +953,40 @@
             document.getElementById('live-detail-p2').textContent = `${m.liveProbs.away}%`;
             document.getElementById('live-detail-advice').textContent = m.liveAdvice;
 
+            // Affichage du Radar Tactique (Momentum + Risque de Contre + Prochain But)
+            const tac = m.tacticalLive || computeLiveTacticalDynamics(m);
+            const pressEl = document.getElementById('live-pressure-index');
+            const pressNoteEl = document.getElementById('live-pressure-note');
+            const defEl = document.getElementById('live-defense-stability');
+            const counterEl = document.getElementById('live-counter-risk');
+            const nextGoalEl = document.getElementById('live-next-goal-prob');
+            const nextGoalNoteEl = document.getElementById('live-next-goal-note');
+            const tacBadgeEl = document.getElementById('live-tactical-badge');
+
+            if (pressEl) pressEl.textContent = `${m.home.name} ${tac.homePressure}% • ${tac.awayPressure}% ${m.away.name}`;
+            if (pressNoteEl) pressNoteEl.textContent = tac.pressureNote;
+            if (defEl) defEl.textContent = tac.defenseStability;
+            if (counterEl) counterEl.textContent = tac.counterRiskLabel;
+            if (nextGoalEl) nextGoalEl.textContent = `But ${m.home.name} : ${tac.nextGoalHome}% • But ${m.away.name} : ${tac.nextGoalAway}%`;
+            if (nextGoalNoteEl) nextGoalNoteEl.textContent = tac.nextGoalNote;
+            if (tacBadgeEl) tacBadgeEl.textContent = tac.badge;
+
+            // Rendu du fil de commentaires en direct
+            const commBox = document.getElementById('live-detail-commentary');
+            if (commBox) {
+                const events = m.commentary || [];
+                if (events.length > 0) {
+                    commBox.innerHTML = events.map(ev => `
+                        <div class="flex items-start gap-2.5 bg-slate-900/80 border border-slate-800/80 rounded-xl px-3 py-2">
+                            <span class="px-1.5 py-0.5 rounded bg-slate-950 text-cyan-400 font-black text-[10px] shrink-0">${ev.clock || '--\''}</span>
+                            <span class="text-slate-200 leading-snug">${ev.text}</span>
+                        </div>
+                    `).join('');
+                } else {
+                    commBox.innerHTML = `<span class="text-slate-400">En attente des prochains faits marquants du match sur le flux officiel...</span>`;
+                }
+            }
+
             const prePickEl = document.getElementById('live-detail-prematch-pick');
             const preProbsEl = document.getElementById('live-detail-prematch-probs');
             const preReasonEl = document.getElementById('live-detail-prematch-reasoning');
@@ -924,82 +1014,454 @@
                 }
             }
 
-            const st = m.stats || {
-                possession: { home: 50, away: 50 },
-                shots_total: { home: 0, away: 0 },
-                shots_on_goal: { home: 0, away: 0 },
-                corners: { home: 0, away: 0 },
-                fouls: { home: 0, away: 0 },
-                yellow_cards: { home: 0, away: 0 }
-            };
+            const renderCommentaryAndStats = (matchObj) => {
+                const commBox = document.getElementById('live-detail-commentary');
+                const commCount = document.getElementById('live-detail-events-count');
+                const eventsList = matchObj.commentary || [];
 
-            const metrics = [
-                { label: 'Possession de balle (%)', h: st.possession?.home ?? 50, a: st.possession?.away ?? 50, suffix: '%' },
-                { label: 'Tirs totaux', h: st.shots_total?.home ?? 0, a: st.shots_total?.away ?? 0, suffix: '' },
-                { label: 'Tirs cadrés', h: st.shots_on_goal?.home ?? 0, a: st.shots_on_goal?.away ?? 0, suffix: '' },
-                { label: 'Corners', h: st.corners?.home ?? 0, a: st.corners?.away ?? 0, suffix: '' },
-                { label: 'Fautes commises', h: st.fouls?.home ?? 0, a: st.fouls?.away ?? 0, suffix: '' },
-                { label: 'Cartons jaunes', h: st.yellow_cards?.home ?? 0, a: st.yellow_cards?.away ?? 0, suffix: '' }
-            ];
-
-            const renderTeamStatsColumn = (teamName, badgeLabel, accentColor, barColor, sideKey) => {
-                const rowsHtml = metrics.map(item => {
-                    const val = sideKey === 'home' ? item.h : item.a;
-                    const total = (item.h + item.a) || 1;
-                    const pct = item.suffix === '%' ? val : Math.round((val / total) * 100);
-                    return `
-                        <div class="flex flex-col gap-1 text-xs">
-                            <div class="flex justify-between items-center">
-                                <span class="text-slate-400">${item.label}</span>
-                                <strong class="${accentColor} font-black">${val}${item.suffix}</strong>
+                if (commCount) {
+                    commCount.textContent = eventsList.length > 0 ? `${eventsList.length} fait(s) marquant(s)` : 'Direct actif';
+                }
+                if (commBox) {
+                    if (eventsList.length > 0) {
+                        commBox.innerHTML = eventsList.map(ev => `
+                            <div class="flex items-start gap-2.5 bg-slate-900/90 border border-slate-800/90 rounded-xl px-3 py-2">
+                                <span class="px-2 py-0.5 rounded bg-slate-950 border border-slate-700 text-cyan-400 font-black text-[11px] shrink-0">${ev.minute || 'LIVE'}</span>
+                                <span class="text-sm shrink-0">${ev.icon || '⚽'}</span>
+                                <div class="text-slate-200 leading-snug">
+                                    ${ev.team ? `<strong class="text-white">${ev.team} :</strong> ` : ''}${ev.text}
+                                </div>
                             </div>
-                            <div class="w-full h-1.5 bg-slate-800 rounded-full overflow-hidden">
-                                <div style="width: ${pct}%" class="${barColor} h-full rounded-full"></div>
+                        `).join('');
+                    } else {
+                        commBox.innerHTML = `<p class="text-slate-400">Aucun événement majeur (but, carton, remplacement) enregistré pour l'instant.</p>`;
+                    }
+                }
+
+                const st = matchObj.stats || {
+                    possession: { home: 50, away: 50 },
+                    shots_total: { home: 0, away: 0 },
+                    shots_on_goal: { home: 0, away: 0 },
+                    corners: { home: 0, away: 0 },
+                    fouls: { home: 0, away: 0 },
+                    yellow_cards: { home: 0, away: 0 }
+                };
+
+                const metrics = [
+                    { label: 'Possession de balle (%)', h: st.possession?.home ?? 50, a: st.possession?.away ?? 50, suffix: '%' },
+                    { label: 'Tirs totaux', h: st.shots_total?.home ?? 0, a: st.shots_total?.away ?? 0, suffix: '' },
+                    { label: 'Tirs cadrés', h: st.shots_on_goal?.home ?? 0, a: st.shots_on_goal?.away ?? 0, suffix: '' },
+                    { label: 'Corners', h: st.corners?.home ?? 0, a: st.corners?.away ?? 0, suffix: '' },
+                    { label: 'Fautes commises', h: st.fouls?.home ?? 0, a: st.fouls?.away ?? 0, suffix: '' },
+                    { label: 'Cartons jaunes', h: st.yellow_cards?.home ?? 0, a: st.yellow_cards?.away ?? 0, suffix: '' }
+                ];
+
+                const renderTeamStatsColumn = (teamName, badgeLabel, accentColor, barColor, sideKey) => {
+                    const rowsHtml = metrics.map(item => {
+                        const val = sideKey === 'home' ? item.h : item.a;
+                        const total = (item.h + item.a) || 1;
+                        const pct = item.suffix === '%' ? val : Math.round((val / total) * 100);
+                        return `
+                            <div class="flex flex-col gap-1 text-xs">
+                                <div class="flex justify-between items-center">
+                                    <span class="text-slate-400">${item.label}</span>
+                                    <strong class="${accentColor} font-black">${val}${item.suffix}</strong>
+                                </div>
+                                <div class="w-full h-1.5 bg-slate-800 rounded-full overflow-hidden">
+                                    <div style="width: ${pct}%" class="${barColor} h-full rounded-full"></div>
+                                </div>
+                            </div>
+                        `;
+                    }).join('');
+
+                    return `
+                        <div class="bg-slate-950 border border-slate-800 rounded-2xl p-4 flex flex-col gap-3">
+                            <div class="flex items-center justify-between border-b border-slate-800 pb-2.5">
+                                <strong class="text-sm sm:text-base font-black text-white truncate">${teamName}</strong>
+                                <span class="px-2 py-0.5 rounded bg-slate-900 border border-slate-700 ${accentColor} text-[10px] font-extrabold uppercase shrink-0">${badgeLabel}</span>
+                            </div>
+                            <div class="flex flex-col gap-2.5">
+                                ${rowsHtml}
                             </div>
                         </div>
                     `;
-                }).join('');
+                };
 
-                return `
-                    <div class="bg-slate-950 border border-slate-800 rounded-2xl p-4 flex flex-col gap-3">
-                        <div class="flex items-center justify-between border-b border-slate-800 pb-2.5">
-                            <strong class="text-sm sm:text-base font-black text-white truncate">${teamName}</strong>
-                            <span class="px-2 py-0.5 rounded bg-slate-900 border border-slate-700 ${accentColor} text-[10px] font-extrabold uppercase shrink-0">${badgeLabel}</span>
-                        </div>
-                        <div class="flex flex-col gap-2.5">
-                            ${rowsHtml}
-                        </div>
-                    </div>
+                document.getElementById('live-detail-stats-bars').innerHTML = `
+                    ${renderTeamStatsColumn(matchObj.home.name, '🏠 Domicile', 'text-emerald-400', 'bg-emerald-500', 'home')}
+                    ${renderTeamStatsColumn(matchObj.away.name, '✈️ Extérieur', 'text-cyan-400', 'bg-cyan-500', 'away')}
                 `;
             };
 
-            document.getElementById('live-detail-stats-bars').innerHTML = `
-                ${renderTeamStatsColumn(m.home.name, '🏠 Domicile', 'text-emerald-400', 'bg-emerald-500', 'home')}
-                ${renderTeamStatsColumn(m.away.name, '✈️ Extérieur', 'text-cyan-400', 'bg-cyan-500', 'away')}
-            `;
-
+            renderCommentaryAndStats(m);
             panel.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+
+            // Charger en direct les vraies stats boxscore + commentaires ESPN si disponibles
+            if (m.espnSlug && m.espnEventId) {
+                fetchLiveMatchSummaryFromESPN(m);
+            }
         }
 
-        function closeLiveDetailPanel() {
-            selectedLiveMatchId = null;
-            const panel = document.getElementById('live-detail-panel');
-            if (panel) panel.classList.add('hidden');
-            renderLiveMatches();
+        // Calcule le momentum offensif, la tenue défensive sous pressing et le risque de contre-attaque
+        function computeLiveTacticalDynamics(m) {
+            const st = m.stats || {};
+            const hPoss = st.possession?.home ?? 50;
+            const aPoss = st.possession?.away ?? 50;
+            const hShots = st.shots_total?.home ?? 0;
+            const aShots = st.shots_total?.away ?? 0;
+            const hSot = st.shots_on_goal?.home ?? 0;
+            const aSot = st.shots_on_goal?.away ?? 0;
+            const hCorn = st.corners?.home ?? 0;
+            const aCorn = st.corners?.away ?? 0;
+            const hFouls = st.fouls?.home ?? 0;
+            const aFouls = st.fouls?.away ?? 0;
+
+            const commText = (m.commentary || []).slice(0, 8).map(c => (c.text || '').toLowerCase()).join(' ');
+            const homeNameLow = (m.home.name || '').toLowerCase();
+            const awayNameLow = (m.away.name || '').toLowerCase();
+
+            // Indice de pression offensive (volume de tirs, tirs cadrés, corners, possession)
+            let hAttack = (hPoss * 0.4) + (hShots * 2.2) + (hSot * 4.5) + (hCorn * 2.5);
+            let aAttack = (aPoss * 0.4) + (aShots * 2.2) + (aSot * 4.5) + (aCorn * 2.5);
+
+            // Bonus de momentum récent détecté dans les derniers commentaires
+            if (commText.includes(homeNameLow) && (commText.includes('tir') || commText.includes('corner') || commText.includes('arrêt') || commText.includes('poteau') || commText.includes('shot') || commText.includes('save'))) {
+                hAttack += 12;
+            }
+            if (commText.includes(awayNameLow) && (commText.includes('tir') || commText.includes('corner') || commText.includes('arrêt') || commText.includes('poteau') || commText.includes('shot') || commText.includes('save'))) {
+                aAttack += 12;
+            }
+
+            const sumAtt = Math.max(1, hAttack + aAttack);
+            const homePressure = Math.max(15, Math.min(85, Math.round((hAttack / sumAtt) * 100)));
+            const awayPressure = 100 - homePressure;
+
+            // Analyse pressing haut vs solidité défensive & risque de contre-attaque
+            let defenseStability = "Bloc Équilibré";
+            let counterRiskLabel = "Risque de contre : Faible à modéré";
+            let badge = "Rythme Contrôlé";
+            let hCounterBonus = 0;
+            let aCounterBonus = 0;
+
+            // Si l'équipe hôte presse haut (possession >= 58% ou pression >= 62%)
+            if (homePressure >= 62 || hPoss >= 58) {
+                const awayEfficiency = aShots > 0 ? (aSot / aShots) : 0;
+                if (aSot === 0 && aShots <= 2) {
+                    defenseStability = `Pressing Haut Maîtrisé (${m.home.name})`;
+                    counterRiskLabel = `Contre-pressing étouffant • ${m.away.name} muselé`;
+                    badge = `🔥 Siège de ${m.home.name}`;
+                } else if (aSot >= 2 || awayEfficiency >= 0.45 || hFouls >= 10) {
+                    defenseStability = `Bloc Haut Exposé (${m.home.name})`;
+                    counterRiskLabel = `⚠️ Alerte Contre-Attaque Létale pour ${m.away.name} !`;
+                    badge = `⚡ Pressing vs Contre Fatal`;
+                    aCounterBonus = 11;
+                } else {
+                    defenseStability = `Domination Territoriale (${m.home.name})`;
+                    counterRiskLabel = `Transitions surveillées (${aSot} tir(s) cadré(s) subi(s))`;
+                    badge = `🔥 Pression ${m.home.name}`;
+                }
+            } else if (awayPressure >= 62 || aPoss >= 58) {
+                const homeEfficiency = hShots > 0 ? (hSot / hShots) : 0;
+                if (hSot === 0 && hShots <= 2) {
+                    defenseStability = `Pressing Haut Maîtrisé (${m.away.name})`;
+                    counterRiskLabel = `Contre-pressing étouffant • ${m.home.name} muselé`;
+                    badge = `🔥 Siège de ${m.away.name}`;
+                } else if (hSot >= 2 || homeEfficiency >= 0.45 || aFouls >= 10) {
+                    defenseStability = `Bloc Haut Exposé (${m.away.name})`;
+                    counterRiskLabel = `⚠️ Alerte Contre-Attaque Létale pour ${m.home.name} !`;
+                    badge = `⚡ Pressing vs Contre Fatal`;
+                    hCounterBonus = 11;
+                } else {
+                    defenseStability = `Domination Territoriale (${m.away.name})`;
+                    counterRiskLabel = `Transitions surveillées (${hSot} tir(s) cadré(s) subi(s))`;
+                    badge = `🔥 Pression ${m.away.name}`;
+                }
+            }
+
+            // Probabilité de marquer le prochain but (intégrant pressing + risque de contre)
+            const rawNextH = Math.max(12, Math.min(82, Math.round(homePressure * 0.85 + hCounterBonus)));
+            const rawNextA = Math.max(12, Math.min(82, Math.round(awayPressure * 0.85 + aCounterBonus)));
+            const normNext = rawNextH + rawNextA || 1;
+            const nextGoalHome = Math.round((rawNextH / normNext) * 100);
+            const nextGoalAway = 100 - nextGoalHome;
+
+            const pressureNote = homePressure >= 60
+                ? `${m.home.name} installe le jeu dans le camp adverse`
+                : awayPressure >= 60
+                    ? `${m.away.name} impose un pressing soutenu`
+                    : `Bataille équilibrée au milieu de terrain`;
+
+            const nextGoalNote = (hCounterBonus > 0 || aCounterBonus > 0)
+                ? `Match ouvert : forte probabilité de but sur attaque placée ou contre rapide`
+                : `Basé sur le volume de tirs cadrés, corners et possession récente`;
+
+            return {
+                homePressure,
+                awayPressure,
+                pressureNote,
+                defenseStability,
+                counterRiskLabel,
+                nextGoalHome,
+                nextGoalAway,
+                nextGoalNote,
+                badge,
+                hCounterBonus,
+                aCounterBonus
+            };
         }
 
-        async function refreshLiveMatches() {
-            await fetchRealMatchesFromSupabase(true);
-            renderLiveMatches();
-            showToast("Matchs en direct & statistiques synchronisés !");
+        // Récupère les vraies statistiques du match et le fil de commentaires en direct depuis ESPN Summary
+        async function fetchLiveMatchSummaryFromESPN(m) {
+            try {
+                const url = `https://site.api.espn.com/apis/site/v2/sports/soccer/${m.espnSlug}/summary?event=${m.espnEventId}`;
+                const res = await fetch(url);
+                if (!res.ok) return;
+                const data = await res.json();
+
+                // 1. Extraction des vraies statistiques d'équipe (possession, tirs, corners, fautes, cartons)
+                const teamsBox = data.boxscore?.teams || [];
+                if (teamsBox.length >= 2) {
+                    const homeBox = teamsBox.find(t => t.homeAway === 'home') || teamsBox[0];
+                    const awayBox = teamsBox.find(t => t.homeAway === 'away') || teamsBox[1];
+
+                    const getStatVal = (box, statNames) => {
+                        const item = (box.statistics || []).find(s => statNames.includes((s.name || '').toLowerCase()));
+                        return item ? (parseFloat(String(item.displayValue || '0').replace('%', '')) || 0) : null;
+                    };
+
+                    const hPoss = getStatVal(homeBox, ['possessionpct', 'possession']);
+                    const aPoss = getStatVal(awayBox, ['possessionpct', 'possession']);
+                    const hShots = getStatVal(homeBox, ['totalshots', 'shots']);
+                    const aShots = getStatVal(awayBox, ['totalshots', 'shots']);
+                    const hSot = getStatVal(homeBox, ['shotsontarget', 'shotsongoal']);
+                    const aSot = getStatVal(awayBox, ['shotsontarget', 'shotsongoal']);
+                    const hCorn = getStatVal(homeBox, ['woncorners', 'corners']);
+                    const aCorn = getStatVal(awayBox, ['woncorners', 'corners']);
+                    const hFouls = getStatVal(homeBox, ['foulscommitted', 'fouls']);
+                    const aFouls = getStatVal(awayBox, ['foulscommitted', 'fouls']);
+                    const hYellow = getStatVal(homeBox, ['yellowcards']);
+                    const aYellow = getStatVal(awayBox, ['yellowcards']);
+
+                    if (hPoss !== null || hShots !== null || hCorn !== null) {
+                        m.stats = {
+                            possession: { home: hPoss ?? m.stats.possession.home, away: aPoss ?? m.stats.possession.away },
+                            shots_total: { home: hShots ?? m.stats.shots_total.home, away: aShots ?? m.stats.shots_total.away },
+                            shots_on_goal: { home: hSot ?? m.stats.shots_on_goal.home, away: aSot ?? m.stats.shots_on_goal.away },
+                            corners: { home: hCorn ?? m.stats.corners.home, away: aCorn ?? m.stats.corners.away },
+                            fouls: { home: hFouls ?? m.stats.fouls.home, away: aFouls ?? m.stats.fouls.away },
+                            yellow_cards: { home: hYellow ?? m.stats.yellow_cards.home, away: aYellow ?? m.stats.yellow_cards.away }
+                        };
+                    }
+                }
+
+                // 2. Extraction des commentaires et faits marquants en direct (commentary + keyEvents)
+                const rawComm = data.commentary || data.keyEvents || [];
+                const parsedComm = rawComm
+                    .map(ev => ({
+                        clock: ev.time?.displayValue || ev.clock?.displayValue || '',
+                        text: ev.text || ev.shortText || ev.type?.text || ''
+                    }))
+                    .filter(ev => ev.text && ev.text.length > 3)
+                    .reverse()
+                    .slice(0, 20);
+
+                if (parsedComm.length > 0) {
+                    m.commentary = parsedComm;
+                }
+
+                // 3. Recalculer le prono live en intégrant la pression offensive + risque de contre
+                recalculateLivePredictionWithMomentum(m);
+
+                // Mettre à jour l'affichage si ce match est toujours ouvert
+                if (selectedLiveMatchId === m.id) {
+                    const tac = computeLiveTacticalDynamics(m);
+                    m.tacticalLive = tac;
+                    document.getElementById('live-detail-p1').textContent = `${m.liveProbs.home}%`;
+                    document.getElementById('live-detail-pn').textContent = `${m.liveProbs.draw}%`;
+                    document.getElementById('live-detail-p2').textContent = `${m.liveProbs.away}%`;
+                    document.getElementById('live-detail-advice').textContent = m.liveAdvice;
+
+                    const pressEl = document.getElementById('live-pressure-index');
+                    const pressNoteEl = document.getElementById('live-pressure-note');
+                    const defEl = document.getElementById('live-defense-stability');
+                    const counterEl = document.getElementById('live-counter-risk');
+                    const nextGoalEl = document.getElementById('live-next-goal-prob');
+                    const nextGoalNoteEl = document.getElementById('live-next-goal-note');
+                    const tacBadgeEl = document.getElementById('live-tactical-badge');
+
+                    if (pressEl) pressEl.textContent = `${m.home.name} ${tac.homePressure}% • ${tac.awayPressure}% ${m.away.name}`;
+                    if (pressNoteEl) pressNoteEl.textContent = tac.pressureNote;
+                    if (defEl) defEl.textContent = tac.defenseStability;
+                    if (counterEl) counterEl.textContent = tac.counterRiskLabel;
+                    if (nextGoalEl) nextGoalEl.textContent = `But ${m.home.name} : ${tac.nextGoalHome}% • But ${m.away.name} : ${tac.nextGoalAway}%`;
+                    if (nextGoalNoteEl) nextGoalNoteEl.textContent = tac.nextGoalNote;
+                    if (tacBadgeEl) tacBadgeEl.textContent = tac.badge;
+
+                    const commBox = document.getElementById('live-detail-commentary');
+                    if (commBox && m.commentary && m.commentary.length > 0) {
+                        commBox.innerHTML = m.commentary.map(ev => `
+                            <div class="flex items-start gap-2.5 bg-slate-900/80 border border-slate-800/80 rounded-xl px-3 py-2">
+                                <span class="px-1.5 py-0.5 rounded bg-slate-950 text-cyan-400 font-black text-[10px] shrink-0">${ev.clock || '--\''}</span>
+                                <span class="text-slate-200 leading-snug">${ev.text}</span>
+                            </div>
+                        `).join('');
+                    }
+                }
+            } catch (err) {
+                console.warn("Détails live ESPN non disponibles :", err);
+            }
         }
 
-        // =========================================================================
-        // CONNEXION SUPABASE & LECTURE DES DONNÉES
-        // =========================================================================
-        function initSupabaseClient() {
-            if (window.supabase && DEFAULT_SUPABASE_URL.startsWith('http') && !DEFAULT_SUPABASE_URL.includes('votre-projet')) {
-                supabaseClient = window.supabase.createClient(DEFAULT_SUPABASE_URL, DEFAULT_SUPABASE_ANON_KEY);
+        function recalculateLivePredictionWithMomentum(lm) {
+            const minuteNum = parseInt(String(lm.statusLabel || '1').replace(/[^0-9]/g, ''), 10) || 1;
+            const goalDiff = (lm.home.score || 0) - (lm.away.score || 0);
+            const timeProgress = Math.min(1.0, Math.max(0.05, minuteNum / 90));
+            const tac = computeLiveTacticalDynamics(lm);
+            lm.tacticalLive = tac;
+
+            const base = lm.preMatchProbs || lm.liveProbs;
+            let w1 = base.home / 100;
+            let wn = base.draw / 100;
+            let w2 = base.away / 100;
+
+            if (goalDiff > 0) {
+                const boost = (0.35 + 0.65 * timeProgress) * goalDiff;
+                w1 += boost;
+                wn *= Math.max(0.05, 1 - 0.80 * timeProgress);
+                w2 *= Math.max(0.02, 1 - 0.90 * timeProgress);
+            } else if (goalDiff < 0) {
+                const boost = (0.35 + 0.65 * timeProgress) * Math.abs(goalDiff);
+                w2 += boost;
+                wn *= Math.max(0.05, 1 - 0.80 * timeProgress);
+                w1 *= Math.max(0.02, 1 - 0.90 * timeProgress);
+            } else {
+                wn += 0.32 * timeProgress;
+            }
+
+            // Ajustement dynamique selon la pression offensive & le risque de contre-attaque
+            const pressureDelta = (tac.homePressure - 50) / 100;
+            const remainingTimeFactor = 1 - (timeProgress * 0.5);
+            w1 = Math.max(0.02, w1 + (pressureDelta * 0.28 * remainingTimeFactor) + (tac.hCounterBonus / 100));
+            w2 = Math.max(0.02, w2 - (pressureDelta * 0.28 * remainingTimeFactor) + (tac.aCounterBonus / 100));
+
+            const sumW = w1 + wn + w2 || 1;
+            const newP1 = Math.max(1, Math.min(98, Math.round((w1 / sumW) * 100)));
+            const newPn = Math.max(1, Math.min(96, Math.round((wn / sumW) * 100)));
+            const newP2 = Math.max(1, 100 - newP1 - newPn);
+
+            lm.liveProbs = { home: newP1, draw: newPn, away: newP2 };
+
+            let tacticalNote = "";
+            if (tac.aCounterBonus > 0) {
+                tacticalNote = ` ⚠️ Attention : ${lm.home.name} presse haut (${tac.homePressure}%) mais s'expose aux contres rapides de ${lm.away.name} (${tac.nextGoalAway}% de chance de marquer).`;
+            } else if (tac.hCounterBonus > 0) {
+                tacticalNote = ` ⚠️ Attention : ${lm.away.name} presse haut (${tac.awayPressure}%) mais laisse des espaces dans son dos exploitables en contre par ${lm.home.name} (${tac.nextGoalHome}% de chance de marquer).`;
+            } else if (tac.homePressure >= 62) {
+                tacticalNote = ` 🔥 Forte pression maîtrisée de ${lm.home.name} (${tac.homePressure}% de momentum, ${tac.nextGoalHome}% de chance d'inscrire le prochain but).`;
+            } else if (tac.awayPressure >= 62) {
+                tacticalNote = ` 🔥 Forte pression maîtrisée de ${lm.away.name} (${tac.awayPressure}% de momentum, ${tac.nextGoalAway}% de chance d'inscrire le prochain but).`;
+            }
+
+            if (goalDiff > 0) {
+                lm.liveAdvice = `⚡ Prono Live (${lm.statusLabel}) : ${lm.home.name} mène ${lm.home.score}-${lm.away.score} (probabilité ajustée à ${newP1} % contre ${base.home} % avant match).${tacticalNote}`;
+            } else if (goalDiff < 0) {
+                lm.liveAdvice = `⚡ Prono Live (${lm.statusLabel}) : ${lm.away.name} mène ${lm.home.score}-${lm.away.score} (probabilité ajustée à ${newP2} % contre ${base.away} % avant match).${tacticalNote}`;
+            } else {
+                lm.liveAdvice = `⚡ Prono Live (${lm.statusLabel}) : Égalité ${lm.home.score}-${lm.away.score} (Nul à ${newPn} %).${tacticalNote}`;
+            }
+        }
+
+        async function fetchLiveSummaryDetails(matchObj) {
+            try {
+                const url = `https://site.api.espn.com/apis/site/v2/sports/soccer/${matchObj.espnSlug}/summary?event=${matchObj.espnEventId}`;
+                const res = await fetch(url);
+                if (!res.ok) return false;
+                const data = await res.json();
+
+                // 1. Extraction des vraies statistiques d'équipe (boxscore)
+                const teamsBox = data.boxscore?.teams || [];
+                if (teamsBox.length >= 2) {
+                    const homeBox = teamsBox.find(t => t.homeAway === 'home') || teamsBox[0];
+                    const awayBox = teamsBox.find(t => t.homeAway === 'away') || teamsBox[1];
+                    const getStat = (box, names) => {
+                        const item = (box.statistics || []).find(s => names.includes((s.name || '').toLowerCase()));
+                        return item ? parseFloat(String(item.displayValue || '0').replace('%', '')) || 0 : null;
+                    };
+
+                    const hPoss = getStat(homeBox, ['possessionpct', 'possession']);
+                    const aPoss = getStat(awayBox, ['possessionpct', 'possession']);
+                    const hShots = getStat(homeBox, ['totalshots', 'shots']);
+                    const aShots = getStat(awayBox, ['totalshots', 'shots']);
+                    const hSog = getStat(homeBox, ['shotsontarget', 'shotsongoal']);
+                    const aSog = getStat(awayBox, ['shotsontarget', 'shotsongoal']);
+                    const hCorn = getStat(homeBox, ['woncorners', 'corners']);
+                    const aCorn = getStat(awayBox, ['woncorners', 'corners']);
+                    const hFouls = getStat(homeBox, ['foulscommitted', 'fouls']);
+                    const aFouls = getStat(awayBox, ['foulscommitted', 'fouls']);
+                    const hYel = getStat(homeBox, ['yellowcards']);
+                    const aYel = getStat(awayBox, ['yellowcards']);
+
+                    if (hPoss !== null || hShots !== null || hCorn !== null) {
+                        matchObj.stats = {
+                            possession: { home: hPoss ?? matchObj.stats.possession.home, away: aPoss ?? matchObj.stats.possession.away },
+                            shots_total: { home: hShots ?? matchObj.stats.shots_total.home, away: aShots ?? matchObj.stats.shots_total.away },
+                            shots_on_goal: { home: hSog ?? matchObj.stats.shots_on_goal.home, away: aSog ?? matchObj.stats.shots_on_goal.away },
+                            corners: { home: hCorn ?? matchObj.stats.corners.home, away: aCorn ?? matchObj.stats.corners.away },
+                            fouls: { home: hFouls ?? matchObj.stats.fouls.home, away: aFouls ?? matchObj.stats.fouls.away },
+                            yellow_cards: { home: hYel ?? matchObj.stats.yellow_cards.home, away: aYel ?? matchObj.stats.yellow_cards.away }
+                        };
+                    }
+                }
+
+                // 2. Extraction des commentaires & faits marquants (buts, cartons, remplacements, commentary)
+                const parsedEvents = [];
+                const rawCommentary = data.commentary || [];
+                rawCommentary.forEach(c => {
+                    const txt = (c.text || '').trim();
+                    if (!txt) return;
+                    const minStr = c.time?.displayValue || '';
+                    let icon = '🎙️';
+                    const low = txt.toLowerCase();
+                    if (low.includes('goal') || low.includes('but')) icon = '⚽';
+                    else if (low.includes('yellow card') || low.includes('carton jaune')) icon = '🟨';
+                    else if (low.includes('red card') || low.includes('carton rouge')) icon = '🟥';
+                    else if (low.includes('substitution') || low.includes('remplacement')) icon = '🔄';
+                    else if (low.includes('corner')) icon = '🚩';
+                    else if (low.includes('foul') || low.includes('faute')) icon = '⚠️';
+                    parsedEvents.push({ minute: minStr || 'LIVE', icon, team: '', text: txt });
+                });
+
+                // Si commentary est vide, utiliser keyEvents / details (buts, cartons, remplacements)
+                if (parsedEvents.length === 0) {
+                    const keyEvents = data.keyEvents || data.header?.competitions?.[0]?.details || [];
+                    keyEvents.forEach(ev => {
+                        const minStr = ev.clock?.displayValue || ev.time?.displayValue || '';
+                        const typeTxt = (ev.type?.text || '').toLowerCase();
+                        const teamName = ev.team?.displayName || '';
+                        const players = (ev.participants || ev.athletesInvolved || []).map(p => p.athlete?.displayName || p.displayName).filter(Boolean);
+                        let icon = '⚡';
+                        let label = ev.text || ev.shortText || ev.type?.text || 'Fait de jeu';
+                        if (ev.scoringPlay || typeTxt.includes('goal')) {
+                            icon = '⚽';
+                            label = players.length ? `But de ${players[0]}${players[1] ? ` (passe : ${players[1]})` : ''}` : label;
+                        } else if (typeTxt.includes('yellow')) {
+                            icon = '🟨';
+                            label = players.length ? `Carton jaune pour ${players[0]}` : label;
+                        } else if (typeTxt.includes('red')) {
+                            icon = '🟥';
+                            label = players.length ? `Carton rouge pour ${players[0]}` : label;
+                        } else if (typeTxt.includes('sub')) {
+                            icon = '🔄';
+                            label = players.length >= 2 ? `Remplacement : entrée de ${players[0]} à la place de ${players[1]}` : label;
+                        }
+                        parsedEvents.push({ minute: minStr || 'LIVE', icon, team: teamName, text: label });
+                    });
+                }
+
+                matchObj.commentary = parsedEvents.slice(-25).reverse();
+                return true;
+            } catch (e) {
+                return false;
             }
         }
 
@@ -1168,13 +1630,14 @@
 
             try {
                 const results = await Promise.allSettled(
-                    slugs.map(slug => fetch(`https://site.api.espn.com/apis/site/v2/sports/soccer/${slug}/scoreboard`).then(r => r.ok ? r.json() : null))
+                    slugs.map(slug => fetch(`https://site.api.espn.com/apis/site/v2/sports/soccer/${slug}/scoreboard`).then(r => r.ok ? r.json().then(d => ({ slug, data: d })) : null))
                 );
 
                 const liveEspnMap = new Map();
                 results.forEach(res => {
-                    if (res.status !== 'fulfilled' || !res.value || !res.value.events) return;
-                    res.value.events.forEach(ev => {
+                    if (res.status !== 'fulfilled' || !res.value || !res.value.data || !res.value.data.events) return;
+                    const currentSlug = res.value.slug;
+                    res.value.data.events.forEach(ev => {
                         const comp = ev.competitions?.[0];
                         if (!comp) return;
                         const homeC = comp.competitors?.find(c => c.homeAway === 'home');
@@ -1186,6 +1649,8 @@
                         const detail = ev.status?.type?.shortDetail || '';
                         const clock = ev.status?.displayClock || '';
                         liveEspnMap.set(key, {
+                            eventId: String(ev.id || ''),
+                            slug: slug,
                             state: st,
                             detail: detail,
                             clock: clock,
@@ -1216,48 +1681,12 @@
                     if (!real) return true;
                     if (real.state === 'post') return false;
                     if (real.state === 'in') {
-                        const minuteNum = parseInt(String(real.clock || real.detail || '1').replace(/[^0-9]/g, ''), 10) || 1;
-                        const goalDiff = real.homeScore - real.awayScore;
-                        const timeProgress = Math.min(1.0, Math.max(0.05, minuteNum / 90));
-
-                        // Recalcul dynamique des probabilités en direct à partir des cotes pré-match + score & minute
-                        const base = lm.preMatchProbs || lm.liveProbs;
-                        let w1 = base.home / 100;
-                        let wn = base.draw / 100;
-                        let w2 = base.away / 100;
-
-                        if (goalDiff > 0) {
-                            const boost = (0.35 + 0.65 * timeProgress) * goalDiff;
-                            w1 += boost;
-                            wn *= Math.max(0.05, 1 - 0.80 * timeProgress);
-                            w2 *= Math.max(0.02, 1 - 0.90 * timeProgress);
-                        } else if (goalDiff < 0) {
-                            const boost = (0.35 + 0.65 * timeProgress) * Math.abs(goalDiff);
-                            w2 += boost;
-                            wn *= Math.max(0.05, 1 - 0.80 * timeProgress);
-                            w1 *= Math.max(0.02, 1 - 0.90 * timeProgress);
-                        } else {
-                            wn += 0.35 * timeProgress;
-                        }
-
-                        const sumW = w1 + wn + w2 || 1;
-                        const newP1 = Math.max(1, Math.min(98, Math.round((w1 / sumW) * 100)));
-                        const newPn = Math.max(1, Math.min(96, Math.round((wn / sumW) * 100)));
-                        const newP2 = Math.max(1, 100 - newP1 - newPn);
-
+                        lm.espnEventId = real.eventId;
+                        lm.espnSlug = real.slug;
                         lm.home.score = real.homeScore;
                         lm.away.score = real.awayScore;
                         lm.statusLabel = real.detail.toLowerCase().includes('half') ? 'MI-TEMPS' : `DIRECT ${real.clock || real.detail}`;
-                        lm.liveProbs = { home: newP1, draw: newPn, away: newP2 };
-
-                        const timeLabel = real.clock || `${minuteNum}'`;
-                        if (goalDiff > 0) {
-                            lm.liveAdvice = `⚡ Prono Live (${timeLabel}) : ${lm.home.name} mène ${real.homeScore}-${real.awayScore} (probabilité réévaluée à ${newP1} % contre ${base.home} % avant match). Option sécurisée : Victoire ${lm.home.name}.`;
-                        } else if (goalDiff < 0) {
-                            lm.liveAdvice = `⚡ Prono Live (${timeLabel}) : ${lm.away.name} mène ${real.homeScore}-${real.awayScore} (probabilité portée à ${newP2} % contre ${base.away} % avant match). Option sécurisée : Victoire ${lm.away.name}.`;
-                        } else {
-                            lm.liveAdvice = `⚡ Prono Live (${timeLabel}) : Égalité ${real.homeScore}-${real.awayScore}. La probabilité du match nul grimpe à ${newPn} % à mesure que la fin approche.`;
-                        }
+                        recalculateLivePredictionWithMomentum(lm);
                     }
                     return true;
                 });
