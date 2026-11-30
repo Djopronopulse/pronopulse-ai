@@ -281,10 +281,9 @@ def analyze_context_with_gemini(
         if not client:
             raise RuntimeError("Client Gemini non initialisé (vérifiez GEMINI_API_KEY dans les Secrets GitHub)")
         response = client.models.generate_content(
-            model="gemini-3.8-flash",
+            model="gemini-3.8-flash-lite",
             contents=prompt,
             config=types.GenerateContentConfig(
-                tools=[{"google_search": {}}],
                 temperature=0.2,
             ),
         )
@@ -830,8 +829,8 @@ if __name__ == "__main__":
         saved = sync_prediction_to_supabase(fixture_id=fid, prediction=result)
         print(f" [{idx + 1}/{total}] {result.get('match')} | Absents : {len(result.get('injuries_list', []))} | Sync Supabase : {saved}")
 
-        if total > 10 and idx < total - 1:
-            time.sleep(2.5)
+        if idx < total - 1:
+            time.sleep(4.2)
 
     # 3. Nettoyage automatique uniquement si de nouveaux matchs ont bien été récupérés
     if len(active_ids) > 0:
