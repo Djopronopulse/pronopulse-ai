@@ -591,9 +591,13 @@
         let authMode = 'register', currentUser = null, supabaseClient = null;
         const ADMIN_EMAIL = 'admin@pronopulse.ai';
 
+        // Colle ton URL et ta clé publique Supabase ici pour que TOUS les visiteurs voient les vrais matchs du jour :
+        const DEFAULT_SUPABASE_URL = '';
+        const DEFAULT_SUPABASE_ANON_KEY = '';
+
         function initSupabaseClient() {
-            const url = localStorage.getItem('pronopulse_sb_url') || '';
-            const key = localStorage.getItem('pronopulse_sb_key') || '';
+            const url = (localStorage.getItem('pronopulse_sb_url') || DEFAULT_SUPABASE_URL || '').trim();
+            const key = (localStorage.getItem('pronopulse_sb_key') || DEFAULT_SUPABASE_ANON_KEY || '').trim();
             const urlInput = document.getElementById('sb-url-input');
             const keyInput = document.getElementById('sb-key-input');
             if (urlInput && url) urlInput.value = url;
@@ -624,59 +628,38 @@
             return false;
         }
 
-        async function fetchRealMatchesFromSupabase() {
-            if (!supabaseClient) return;
-            try {
-                const { data, error } = await supabaseClient
-                    .from('predictions')
-                    .select('*')
-                    .order('updated_at', { ascending: false })
-                    .limit(6);
+        function saveSupabaseConfig() {
+            const urlInput = document.getElementById('sb-url-input');
+            const keyInput = document.getElementById('sb-key-input');
+            const feedback = document.getElementById('sb-feedback-msg');
+            const url = urlInput ? urlInput.value.trim().replace(/\/+$/, '') : '';
+            const key = keyInput ? keyInput.value.trim() : '';
 
-                if (!error && data && data.length > 0) {
-                    const realList = data.map(row => {
-                        const p = row.payload || {};
-                        const homeName = p.home_team || (row.match_label || 'Équipe A').split(' vs ')[0];
-                        const awayName = p.away_team || (row.match_label || 'Équipe B').split(' vs ')[1] || 'Équipe B';
-                        const p1 = parseFloat((p.final_probabilities?.['1'] || '45').replace('%', '')) || 45;
-                        const pn = parseFloat((p.final_probabilities?.['N'] || '27').replace('%', '')) || 27;
-                        const p2 = parseFloat((p.final_probabilities?.['2'] || '28').replace('%', '')) || 28;
-                        const odds = p.bookmaker_odds || { home: 2.10, draw: 3.40, away: 3.30 };
-                        const kickoffTime = p.kickoff ? new Date(p.kickoff).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }) : "Aujourd'hui";
-
-                        return {
-                            id: row.fixture_id,
-                            league: `${p.league || 'Compétition Officielle'} • LIVE IA`,
-                            time: `${kickoffTime} • ${p.venue || 'Stade officiel'}`,
-                            home: { name: homeName, short: homeName.slice(0, 3).toUpperCase(), form: "V V N V" },
-                            away: { name: awayName, short: awayName.slice(0, 3).toUpperCase(), form: "V N D V" },
-                            odds: { home: Number(odds.home || 2.10), draw: Number(odds.draw || 3.40), away: Number(odds.away || 3.30) },
-                            baseProb: { home: Math.round(p1), draw: Math.round(pn), away: Math.round(p2) },
-                            defaults: { injuries: Math.max(-25, Math.min(25, p.injuries_impact || 0)), xg: 4, fatigue: 0, locker: Math.max(-25, Math.min(25, p.locker_impact || 0)) },
-                            descriptions: {
-                                injuries: p.ai_reasoning || "Analyse officielle des absences et effectifs.",
-                                xg: "Modèle statistique API-Football synchronisé.",
-                                fatigue: "Calcul basé sur le calendrier officiel.",
-                                locker: "Analyse contextuelle Gemini AI."
-                            }
-                        };
-                    });
-
-                    matchesData.length = 0;
-                    realList.forEach(m => matchesData.push(m));
-                    selectMatch(matchesData[0].id);
-
-                    const now = new Date().toTimeString().split(' ')[0];
-                    activityLogs.unshift({
-                        time: now,
-                        tag: 'SUPABASE-LIVE',
-                        color: 'text-emerald-400',
-                        msg: `${realList.length} vrai(s) match(s) du jour chargé(s) en direct depuis Supabase !`
-                    });
-                    renderActivityLogs();
+            if (!url || !url.startsWith('https://')) {
+                if (feedback) {
+                    feedback.textContent = "Veuillez saisir une URL Supabase valide (https://xxxx.supabase.co).";
+                    feedback.className = "mt-3 text-xs font-semibold px-3 py-2 rounded-xl bg-rose-500/15 text-rose-300 border border-rose-500/30";
+                    feedback.classList.remove('hidden');
                 }
-            } catch (e) {
-                console.error("Erreur lecture matchs Supabase:", e);
+                return;
+            }
+            if (!key || key.length < 20) {
+                if (feedback) {
+                    feedback.textContent = "Veuillez saisir votre clé publique Supabase (anon / publishable).";
+                    feedback.className = "mt-3 text-xs font-semibold px-3 py-2 rounded-xl bg-rose-500/15 text-rose-300 border border-rose-500/30";
+                    feedback.classList.remove('hidden');
+                }
+                return;
+            }
+
+            localStorage.setItem('pronopulse_sb_url', url);
+            localStorage.setItem('pronopulse_sb_key', key);
+            initSupabaseClient();
+
+            if (feedback) {
+                feedback.textContent = "Connexion Supabase enregistrée ! Chargement des vrais matchs du jour...";
+                feedback.className = "mt-3 text-xs font-semibold px-3 py-2 rounded-xl bg-emerald-500/15 text-emerald-300 border border-emerald-500/30";
+                feedback.classList.remove('hidden');
             }
         }
 
