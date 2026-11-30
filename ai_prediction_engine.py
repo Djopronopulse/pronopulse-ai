@@ -330,6 +330,32 @@ def _find_fr_odds_for_match(home: str, away: str, odds_cache: Dict[str, Dict]) -
         if home_ok and away_ok:
             return val
     return None
+
+
+def fetch_french_bookmakers_odds_cache() -> Dict[str, Dict]:
+    """Récupère en parallèle les cotes officielles des bookmakers agréés ANJ en France via The Odds API."""
+    odds_cache: Dict[str, Dict] = {}
+    if not ODDS_API_KEY:
+        return odds_cache
+
+    def _fetch_sport_odds(sport_key: str) -> Dict[str, Dict]:
+        local_map: Dict[str, Dict] = {}
+        try:
+            url = f"https://api.the-odds-api.com/v4/sports/{sport_key}/odds"
+            res = requests.get(
+                url,
+                params={
+                    "apiKey": ODDS_API_KEY,
+                    "regions": "fr",
+                    "markets": "h2h,totals",
+                    "oddsFormat": "decimal",
+                },
+                timeout=6,
+            )
+            if res.status_code != 200:
+                return local_map
+
+            for ev in res.json() or []:
                 h_team = ev.get("home_team") or ""
                 a_team = ev.get("away_team") or ""
                 key = f"{_norm_team(h_team)}_{_norm_team(a_team)}"
