@@ -103,10 +103,32 @@ def fetch_today_real_fixtures(max_matches: int = 80) -> List[Dict]:
     return combined[:max_matches]
 
 
+def fetch_live_fixtures_snapshot() -> List[Dict]:
+    """
+    Récupère en 1 seule requête API officielle tous les matchs actuellement en direct
+    (scores, minute de jeu, statut mi-temps) pour alimenter l'onglet Live du site.
+    """
+    if "VOTRE_CLE" in API_FOOTBALL_KEY or not API_FOOTBALL_KEY:
+        return []
+    headers = {
+        "x-rapidapi-host": "v3.football.api-sports.io",
+        "x-rapidapi-key": API_FOOTBALL_KEY,
+    }
+    try:
+        resp = requests.get("https://v3.football.api-sports.io/fixtures?live=all", headers=headers, timeout=15).json()
+        live_list = resp.get("response", [])
+        top_live = [f for f in live_list if f.get("league", {}).get("id") in TOP_LEAGUE_IDS]
+        other_live = [f for f in live_list if f.get("league", {}).get("id") not in TOP_LEAGUE_IDS]
+        return (top_live + other_live)[:25]
+    except Exception as e:
+        print(f"[Info Live Snapshot] {e}")
+        return []
+
+
 def fetch_match_quantitative_data(fixture_obj: Dict, fetch_injuries: bool = True) -> Dict:
     """
     Extrait les informations officielles d'un match et interroge API-Football
-    pour récupérer la liste des joueurs blessés/suspendus.
+    pour récupérer la liste des joueurs blessés/suspendus ainsi que le score live.
     """
     fixture_id = fixture_obj["fixture"]["id"]
     home_team = fixture_obj["teams"]["home"]["name"]
@@ -114,6 +136,10 @@ def fetch_match_quantitative_data(fixture_obj: Dict, fetch_injuries: bool = True
     league_name = f"{fixture_obj['league']['name']} • {fixture_obj['league']['country']}"
     kickoff_iso = fixture_obj["fixture"]["date"]
     venue_name = fixture_obj["fixture"].get("venue", {}).get("name") or "Stade officiel"
+    status_short = fixture_obj["fixture"].get("status", {}).get("short", "NS")
+    elapsed_min = fixture_obj["fixture"].get("status", {}).get("elapsed") or 0
+    goals_home = fixture_obj.get("goals", {}).get("home")
+    goals_away = fixture_obj.get("goals", {}).get("away")
 
     headers = {
         "x-rapidapi-host": "v3.football.api-sports.io",
@@ -142,6 +168,10 @@ def fetch_match_quantitative_data(fixture_obj: Dict, fetch_injuries: bool = True
         "league": league_name,
         "kickoff": kickoff_iso,
         "venue": venue_name,
+        "status_short": status_short,
+        "elapsed": elapsed_min,
+        "goals_home": goals_home if goals_home is not None else 0,
+        "goals_away": goals_away if goals_away is not None else 0,
         "home_team": home_team,
         "away_team": away_team,
         "base_prob": base_prob,
@@ -222,6 +252,10 @@ def compute_final_prediction(fixture_obj: Dict, fetch_injuries: bool = True) -> 
         "league": quant_data["league"],
         "kickoff": quant_data["kickoff"],
         "venue": quant_data["venue"],
+        "status_short": quant_data["status_short"],
+        "elapsed": quant_data["elapsed"],
+        "goals_home": quant_data["goals_home"],
+        "goals_away": quant_data["goals_away"],
         "home_team": quant_data["home_team"],
         "away_team": quant_data["away_team"],
         "match": f"{quant_data['home_team']} vs {quant_data['away_team']}",
@@ -277,6 +311,15 @@ def sync_prediction_to_supabase(fixture_id: int, prediction: Dict) -> bool:
 
 
 if __name__ == "__main__":
+    # 1. Mise à jour rapide des matchs en direct (1 seule requête API)
+    live_now = fetch_live_fixtures_snapshot()
+    print(f"[{datetime.now().strftime('%H:%M')}] {len(live_now)} match(s) en direct détecté(s).")
+    for lfx in live_now:
+        lfid = lfx["fixture"]["id"]
+        lres = compute_final_prediction(lfx, fetch_injuries=False)
+        sync_prediction_to_supabase(fixture_id=lfid, prediction=lres)
+
+    # 2. Analyse des matchs du jour et de demain
     today_fixtures = fetch_today_real_fixtures(max_matches=80)
     total = len(today_fixtures)
     print(f"[{datetime.now().strftime('%H:%M')}] {total} match(s) réel(s) trouvé(s) aujourd'hui.")
