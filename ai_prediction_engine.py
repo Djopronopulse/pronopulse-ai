@@ -238,39 +238,6 @@ def fetch_match_quantitative_data(fixture_obj: Dict, fetch_injuries: bool = True
         "live_stats": live_stats,
     }
 
-    injuries_raw = []
-    base_prob = {"home": 0.42, "draw": 0.28, "away": 0.30}
-    bookmaker_odds = {"home": 2.15, "draw": 3.40, "away": 3.25}
-
-    if fetch_injuries:
-        try:
-            inj_url = f"https://v3.football.api-sports.io/injuries?fixture={fixture_id}"
-            inj_resp = requests.get(inj_url, headers=headers, timeout=10).json()
-            for item in inj_resp.get("response", [])[:8]:
-                injuries_raw.append({
-                    "team": item.get("team", {}).get("name", ""),
-                    "player": item.get("player", {}).get("name", ""),
-                    "reason": item.get("player", {}).get("reason", "Absent"),
-                })
-        except Exception as e:
-            print(f"[Info blessures API-Football] {e}")
-
-    return {
-        "fixture_id": fixture_id,
-        "league": league_name,
-        "kickoff": kickoff_iso,
-        "venue": venue_name,
-        "status_short": status_short,
-        "elapsed": elapsed_min,
-        "goals_home": goals_home if goals_home is not None else 0,
-        "goals_away": goals_away if goals_away is not None else 0,
-        "home_team": home_team,
-        "away_team": away_team,
-        "base_prob": base_prob,
-        "bookmaker_odds": bookmaker_odds,
-        "injuries_raw": injuries_raw,
-    }
-
 
 def analyze_context_with_gemini(home_team: str, away_team: str, injuries: List[Dict]) -> ContextAnalysisResult:
     """
@@ -307,6 +274,11 @@ def analyze_context_with_gemini(home_team: str, away_team: str, injuries: List[D
             home_injury_impact=-min(20, home_abs * 4),
             away_injury_impact=-min(20, away_abs * 4),
             home_locker_room_score=3,
+            away_locker_room_score=0,
+            key_signals_summary="Analyse statistique et impact des absences calculés automatiquement.",
+        )
+
+
 def compute_final_prediction(fixture_obj: Dict, fetch_injuries: bool = True, fetch_live_stats: bool = False) -> Dict:
     """
     Orchestre le calcul final en combinant probabilités mathématiques,
