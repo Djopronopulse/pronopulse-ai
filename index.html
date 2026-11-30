@@ -245,7 +245,7 @@
                                 <option value="ALL">🌍 Tous les championnats</option>
                             </select>
                         </div>
-                        <div id="match-list" class="flex flex-col gap-3"></div>
+                        <div id="match-list" class="flex flex-col gap-3 max-h-[540px] overflow-y-auto pr-1"></div>
                     </section>
 
                     <section class="glass-panel rounded-2xl p-4 sm:p-5">
@@ -889,7 +889,7 @@
                     .from('predictions')
                     .select('*')
                     .order('updated_at', { ascending: false })
-                    .limit(10);
+                    .limit(100);
 
                 if (error) {
                     console.error("Erreur lecture Supabase predictions:", error);
