@@ -298,8 +298,9 @@ def fetch_espn_fallback_fixtures(max_matches: int = 80) -> List[Dict]:
     """Récupère les matchs en direct et à venir dans les 24h via l'API publique ESPN."""
     collected: List[Dict] = []
     now_utc = datetime.now(timezone.utc)
-    cutoff_24h = now_utc + timedelta(hours=24)
-    dates_str = f"{now_utc.strftime('%Y%m%d')}-{(now_utc + timedelta(days=1)).strftime('%Y%m%d')}"
+    cutoff_24h = now_utc + timedelta(hours=26)
+    start_us = now_utc - timedelta(hours=6)
+    dates_str = f"{start_us.strftime('%Y%m%d')}-{(now_utc + timedelta(days=2)).strftime('%Y%m%d')}"
 
     for slug, league_label in ESPN_LEAGUES:
         if len(collected) >= max_matches:
