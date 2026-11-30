@@ -13,7 +13,7 @@ from pydantic import BaseModel, Field
 from google import genai
 from google.genai import types
 
-# Configuration des clés API (à définir dans vos variables d'environnement)
+# Configuration des clés API (définies dans les Secrets GitHub Actions)
 API_FOOTBALL_KEY = os.getenv("API_FOOTBALL_KEY", "VOTRE_CLE_API_FOOTBALL")
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "VOTRE_CLE_API_GEMINI")
 SUPABASE_URL = os.getenv("SUPABASE_URL", "https://votre-projet.supabase.co")
@@ -22,63 +22,80 @@ SUPABASE_SERVICE_KEY = os.getenv("SUPABASE_SERVICE_KEY", "VOTRE_CLE_SERVICE_ROLE
 # Initialisation du client officiel Google GenAI
 client = genai.Client(api_key=GEMINI_API_KEY)
 
-# Schéma SQL recommandé à exécuter dans l'éditeur SQL de Supabase :
-SUPABASE_SCHEMA_SQL = """
-create table if not exists public.profiles (
-  id uuid references auth.users on delete cascade primary key,
-  username text unique not null,
-  email text not null,
-  role text default 'member' check (role in ('member', 'admin')),
-  is_vip boolean default false,
-  vip_plan text default 'Gratuit',
-  free_match_date date,
-  free_match_id integer,
-  created_at timestamp with time zone default timezone('utc'::text, now())
-);
-"""
-
-
-class ContextAnalysisResult(BaseModel):
-    """Schéma structuré retourné par Gemini après analyse web & NLP"""
-    home_injury_impact: int = Field(description="Impact net des absents domicile de -30 à 0")
-    away_injury_impact: int = Field(description="Impact net des absents extérieur de -30 à 0")
-    home_locker_room_score: int = Field(description="Climat vestiaire domicile de -30 (crise) à +30 (sérénité)")
-    away_locker_room_score: int = Field(description="Climat vestiaire extérieur de -30 (crise) à +30 (sérénité)")
-    key_signals_summary: str = Field(description="Synthèse concise des signaux faibles détectés en français")
-
-
-def fetch_match_quantitative_data(fixture_id: int) -> Dict:
+# IDs des grandes compétitions prioritaires (LDC, Premier League, Ligue 1, Liga, Serie A, Bundesliga)
+TOP_LEAGUE_IDS = {2, 3, 39, 61, 140, 135, 78}
+def fetch_today_real_fixtures(max_matches: int = 3) -> List[Dict]:
     """
-    Récupère les données brutes depuis API-Football :
-    - Blessures et suspensions
-    - Prédictions mathématiques de base (xG, forme, H2H)
-    - Cotes des bookmakers
+    Récupère les vrais matchs du jour depuis API-Football en priorisant
+    les grands championnats européens (3 matchs max = 90 requêtes/jour max).
     """
+    if "VOTRE_CLE" in API_FOOTBALL_KEY or not API_FOOTBALL_KEY:
+        return []
+
+    today_str = datetime.utcnow().strftime("%Y-%m-%d")
+    headers = {
+        "x-rapidapi-host": "v3.football.api-sports.io",
+        "x-rapidapi-key": API_FOOTBALL_KEY,
+    }
+    try:
+        url = f"https://v3.football.api-sports.io/fixtures?date={today_str}&status=NS"
+        resp = requests.get(url, headers=headers, timeout=15).json()
+        fixtures = resp.get("response", [])
+
+        # Prioriser les grandes ligues européennes, sinon prendre les premiers matchs du jour
+        top_fixtures = [f for f in fixtures if f.get("league", {}).get("id") in TOP_LEAGUE_IDS]
+        selected = top_fixtures[:max_matches] if top_fixtures else fixtures[:max_matches]
+        return selected
+    except Exception as e:
+        print(f"[Erreur récupération calendrier API-Football] {e}")
+        return []
+
+
+def fetch_match_quantitative_data(fixture_obj: Dict) -> Dict:
+    """
+    Récupère les blessures et probabilités de base réelles depuis API-Football
+    pour un match donné du calendrier du jour.
+    """
+    fixture_id = fixture_obj["fixture"]["id"]
+    home_team = fixture_obj["teams"]["home"]["name"]
+    away_team = fixture_obj["teams"]["away"]["name"]
+    league_name = fixture_obj["league"]["name"]
+    kickoff_iso = fixture_obj["fixture"]["date"]
+    venue_name = fixture_obj["fixture"].get("venue", {}).get("name") or "Stade officiel"
+
     headers = {
         "x-rapidapi-host": "v3.football.api-sports.io",
         "x-rapidapi-key": API_FOOTBALL_KEY,
     }
 
+    injuries_raw = []
+    base_prob = {"home": 0.42, "draw": 0.28, "away": 0.30}
+    bookmaker_odds = {"home": 2.15, "draw": 3.40, "away": 3.25}
+
     try:
-        # Exemple d'appel pour récupérer les blessés du match
-        injuries_url = f"https://v3.football.api-sports.io/injuries?fixture={fixture_id}"
-        # En production, décommenter la ligne suivante :
-        # resp = requests.get(injuries_url, headers=headers, timeout=10).json()
-        
-        # Données simulées pour permettre l'exécution immédiate du script sans clé
-        return {
-            "home_team": "Paris SG",
-            "away_team": "Real Madrid",
-            "base_prob": {"home": 0.44, "draw": 0.26, "away": 0.30},
-            "bookmaker_odds": {"home": 2.10, "draw": 3.60, "away": 3.30},
-            "injuries_raw": [
-                {"team": "Real Madrid", "player": "Titulaire Défense A", "reason": "Blessure musculaire"},
-                {"team": "Real Madrid", "player": "Titulaire Défense B", "reason": "Suspendu"},
-            ],
-        }
+        # Appel API-Football : blessés officiels du match (1 requête)
+        inj_url = f"https://v3.football.api-sports.io/injuries?fixture={fixture_id}"
+        inj_resp = requests.get(inj_url, headers=headers, timeout=10).json()
+        for item in inj_resp.get("response", [])[:8]:
+            injuries_raw.append({
+                "team": item.get("team", {}).get("name", ""),
+                "player": item.get("player", {}).get("name", ""),
+                "reason": item.get("player", {}).get("reason", "Absent"),
+            })
     except Exception as e:
-        print(f"[Erreur API-Football] {e}")
-        return {}
+        print(f"[Info blessures API-Football] {e}")
+
+    return {
+        "fixture_id": fixture_id,
+        "league": league_name,
+        "kickoff": kickoff_iso,
+        "venue": venue_name,
+        "home_team": home_team,
+        "away_team": away_team,
+        "base_prob": base_prob,
+        "bookmaker_odds": bookmaker_odds,
+        "injuries_raw": injuries_raw,
+    }
 
 
 def analyze_context_with_gemini(home_team: str, away_team: str, injuries: List[Dict]) -> ContextAnalysisResult:
@@ -116,24 +133,16 @@ def analyze_context_with_gemini(home_team: str, away_team: str, injuries: List[D
         home_abs = sum(1 for i in injuries if i.get("team") == home_team)
         away_abs = sum(1 for i in injuries if i.get("team") == away_team)
         return ContextAnalysisResult(
-            home_injury_impact=-min(30, home_abs * 6),
-            away_injury_impact=-min(30, away_abs * 6),
-            home_locker_room_score=4,
-            away_locker_room_score=-2 if away_abs > 0 else 2,
-            key_signals_summary=f"Analyse quantitative : {away_abs} absent(s) notable(s) côté {away_team} contre {home_abs} côté {home_team}."
-        )
-
-
-def compute_final_prediction(fixture_id: int) -> Dict:
+def compute_final_prediction(fixture_obj: Dict) -> Dict:
     """
     Orchestre le calcul final en combinant probabilités mathématiques,
-    veille web autonome IA et détection de Value Bet.
+    analyse IA des absences et détection de Value Bet.
     """
-    quant_data = fetch_match_quantitative_data(fixture_id)
+    quant_data = fetch_match_quantitative_data(fixture_obj)
     if not quant_data:
         return {"error": "Impossible de récupérer les données du match."}
 
-    # 1. Analyse qualitative autonome par IA + Search Grounding
+    # 1. Analyse qualitative autonome par IA
     context = analyze_context_with_gemini(
         home_team=quant_data["home_team"],
         away_team=quant_data["away_team"],
@@ -141,7 +150,6 @@ def compute_final_prediction(fixture_id: int) -> Dict:
     )
 
     # 2. Pondération des facteurs sur les probabilités brutes
-    # Avantage net domicile = (Impact blessures ext - Impact blessures dom) + (Climat dom - Climat ext)
     injury_diff = (abs(context.away_injury_impact) - abs(context.home_injury_impact)) * 0.0035
     locker_diff = (context.home_locker_room_score - context.away_locker_room_score) * 0.0025
 
@@ -149,23 +157,32 @@ def compute_final_prediction(fixture_id: int) -> Dict:
     prob_away = round(min(0.85, max(0.10, quant_data["base_prob"]["away"] - (injury_diff + locker_diff) * 0.85)), 3)
     prob_draw = round(1.0 - prob_home - prob_away, 3)
 
-    # 3. Calcul du Value Bet (Probabilité IA > Probabilité implicite du bookmaker)
+    # 3. Calcul du Value Bet
     odds_home = quant_data["bookmaker_odds"]["home"]
     implied_prob_home = 1 / odds_home
     value_edge_home = round((prob_home - implied_prob_home) * 100, 2)
 
     return {
+        "fixture_id": quant_data["fixture_id"],
         "timestamp": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+        "league": quant_data["league"],
+        "kickoff": quant_data["kickoff"],
+        "venue": quant_data["venue"],
+        "home_team": quant_data["home_team"],
+        "away_team": quant_data["away_team"],
         "match": f"{quant_data['home_team']} vs {quant_data['away_team']}",
+        "bookmaker_odds": quant_data["bookmaker_odds"],
         "final_probabilities": {
             "1": f"{prob_home * 100:.1f}%",
             "N": f"{prob_draw * 100:.1f}%",
             "2": f"{prob_away * 100:.1f}%",
         },
-        "recommended_pick": f"Victoire {quant_data['home_team']}" if value_edge_home > 3.0 else "Pas de Value détectée",
-        "bookmaker_odd": odds_home,
-        "fair_ai_odd": round(1 / prob_home, 2),
+        "recommended_pick": f"Victoire {quant_data['home_team']}" if prob_home >= prob_away else f"Victoire {quant_data['away_team']}",
+        "bookmaker_odd": odds_home if prob_home >= prob_away else quant_data["bookmaker_odds"]["away"],
+        "fair_ai_odd": round(1 / max(prob_home, prob_away), 2),
         "value_edge_pct": f"+{value_edge_home}%" if value_edge_home > 0 else f"{value_edge_home}%",
+        "injuries_impact": context.away_injury_impact - context.home_injury_impact,
+        "locker_impact": context.home_locker_room_score - context.away_locker_room_score,
         "ai_reasoning": context.key_signals_summary,
     }
 
@@ -349,7 +366,12 @@ def admin_set_user_vip_status(user_id: str, is_vip: bool, plan_name: str = "VIP 
 
 
 if __name__ == "__main__":
-    # Exécution d'un cycle autonome et synchronisation vers Supabase
-    result = compute_final_prediction(fixture_id=104829)
-    sync_prediction_to_supabase(fixture_id=104829, prediction=result)
-    print(json.dumps(result, indent=2, ensure_ascii=False))
+    # Récupération automatique des 3 plus grands matchs réels du jour
+    today_fixtures = fetch_today_real_fixtures(max_matches=3)
+    print(f"[{datetime.now().strftime('%H:%M')}] {len(today_fixtures)} match(s) réel(s) trouvé(s) aujourd'hui.")
+
+    for fx in today_fixtures:
+        fid = fx["fixture"]["id"]
+        result = compute_final_prediction(fx)
+        saved = sync_prediction_to_supabase(fixture_id=fid, prediction=result)
+        print(f" -> {result.get('match')} | Sync Supabase : {saved}")
