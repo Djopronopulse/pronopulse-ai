@@ -281,7 +281,7 @@ def analyze_context_with_gemini(
         if not client:
             raise RuntimeError("Client Gemini non initialisé (vérifiez GEMINI_API_KEY dans les Secrets GitHub)")
         response = client.models.generate_content(
-            model="gemini-2.5-flash",
+            model="gemini-3.8-flash",
             contents=prompt,
             config=types.GenerateContentConfig(
                 tools=[{"google_search": {}}],
