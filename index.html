@@ -498,6 +498,14 @@
                 <input id="auth-username" type="text" placeholder="Pseudo (ex: Alex75)" class="hidden w-full bg-slate-900 border border-slate-700 rounded-xl px-3.5 py-2.5 text-xs text-white focus:outline-none focus:border-emerald-500">
                 <input id="auth-email" type="email" placeholder="Adresse email" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3.5 py-2.5 text-xs text-white focus:outline-none focus:border-emerald-500">
                 <input id="auth-password" type="password" placeholder="Mot de passe (6 caractères min.)" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3.5 py-2.5 text-xs text-white focus:outline-none focus:border-emerald-500">
+                <div id="auth-forgot-row" class="flex justify-end">
+                    <button type="button" onclick="setAuthMode('forgot')" class="text-[11px] font-semibold text-emerald-400 hover:text-emerald-300 hover:underline cursor-pointer">
+                        Mot de passe oublié ?
+                    </button>
+                </div>
+                <p id="auth-forgot-hint" class="hidden text-[11px] text-slate-300 bg-slate-950/80 border border-slate-800 rounded-xl p-2.5">
+                    Saisissez votre adresse email ci-dessus : nous vous enverrons un lien sécurisé pour réinitialiser votre mot de passe.
+                </p>
                 <button id="auth-submit-btn" onclick="submitAuthForm()" class="w-full py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-xs transition cursor-pointer">
                     Se connecter
                 </button>
@@ -923,13 +931,23 @@
         function setAuthMode(mode) {
             AUTH_MODE = mode;
             const uInput = document.getElementById("auth-username");
+            const pInput = document.getElementById("auth-password");
+            const forgotRow = document.getElementById("auth-forgot-row");
+            const forgotHint = document.getElementById("auth-forgot-hint");
             const loginBtn = document.getElementById("auth-mode-login");
             const signupBtn = document.getElementById("auth-mode-signup");
             const submitBtn = document.getElementById("auth-submit-btn");
             if (uInput) uInput.classList.toggle("hidden", mode !== "signup");
+            if (pInput) pInput.classList.toggle("hidden", mode === "forgot");
+            if (forgotRow) forgotRow.classList.toggle("hidden", mode !== "login");
+            if (forgotHint) forgotHint.classList.toggle("hidden", mode !== "forgot");
             if (loginBtn) loginBtn.className = mode === "login" ? "flex-1 py-1.5 rounded-lg font-bold bg-emerald-500 text-slate-950 transition cursor-pointer" : "flex-1 py-1.5 rounded-lg font-bold text-slate-300 transition cursor-pointer";
             if (signupBtn) signupBtn.className = mode === "signup" ? "flex-1 py-1.5 rounded-lg font-bold bg-emerald-500 text-slate-950 transition cursor-pointer" : "flex-1 py-1.5 rounded-lg font-bold text-slate-300 transition cursor-pointer";
-            if (submitBtn) submitBtn.textContent = mode === "signup" ? "Créer mon compte sécurisé" : "Se connecter";
+            if (submitBtn) {
+                if (mode === "signup") submitBtn.textContent = "Créer mon compte sécurisé";
+                else if (mode === "forgot") submitBtn.textContent = "📧 Envoyer le lien de réinitialisation";
+                else submitBtn.textContent = "Se connecter";
+            }
         }
 
         function openAuthModal(defaultMode = "login") {
@@ -1047,12 +1065,30 @@
             const password = (document.getElementById("auth-password")?.value || "").trim();
             const username = (document.getElementById("auth-username")?.value || "").trim() || email.split("@")[0];
 
-            if (!email || !password) {
-                showToast("⚠️ Veuillez saisir votre email et votre mot de passe.");
-                return;
-            }
             if (!sbClient) {
                 showToast("⚠️ Configurez d’abord vos clés Supabase en haut du script.");
+                return;
+            }
+
+            if (AUTH_MODE === "forgot") {
+                if (!email) {
+                    showToast("⚠️ Veuillez saisir votre adresse email.");
+                    return;
+                }
+                try {
+                    const redirectUrl = `${window.location.origin}${window.location.pathname}`;
+                    const { error } = await sbClient.auth.resetPasswordForEmail(email, { redirectTo: redirectUrl });
+                    if (error) throw error;
+                    showToast("📧 Email de réinitialisation envoyé ! Vérifiez votre boîte mail (et vos spams).");
+                    closeAuthModal();
+                } catch (err) {
+                    showToast(`❌ ${err.message || "Impossible d'envoyer l'email"}`);
+                }
+                return;
+            }
+
+            if (!email || !password) {
+                showToast("⚠️ Veuillez saisir votre email et votre mot de passe.");
                 return;
             }
 
@@ -1628,40 +1664,79 @@
                     <span class="font-black text-amber-300 shrink-0">${item.odd.toFixed(2)}</span>
                 </div>
             `).join("");
-            const totalOdd = USER_SLIP.reduce((acc, x) => acc * x.odd, 1);
+            const totalOdd = USER_SLIP.reduce((acc, x) => acc * Number(x.odd || 1), 1);
             document.getElementById("slip-total-odd").textContent = totalOdd.toFixed(2);
             document.getElementById("slip-payout").textContent = `${(10 * totalOdd).toFixed(2)} €`;
         }
 
         function renderHistoryTab() {
-            const closed = ALL_MATCHES.filter(m => m.settlement_status === "won" || m.settlement_status === "lost");
-            const won = closed.filter(m => m.settlement_status === "won");
-            const winrate = closed.length ? Math.round((won.length / closed.length) * 100) : 78;
-            const avgOdd = won.length ? (won.reduce((a, b) => a + Number(b.bookmaker_odd || 1.65), 0) / won.length).toFixed(2) : "1.74";
-            document.getElementById("stat-winrate").textContent = `${winrate}%`;
-            document.getElementById("stat-total").textContent = String(closed.length);
-            document.getElementById("stat-avg-odd").textContent = avgOdd;
-            document.getElementById("stat-roi").textContent = `+${Math.max(8, Math.round(winrate * 0.24))}%`;
+            const listBox = document.getElementById("history-list");
+            const chartBox = document.getElementById("bankroll-chart-box");
+            const topLeaguesBox = document.getElementById("top-leagues-stats");
+            if (!listBox) return;
 
-            const list = document.getElementById("history-list");
-            if (list) {
-                list.innerHTML = closed.length
-                    ? closed.map(m => `
-                        <div class="p-3 rounded-xl bg-slate-950/85 border border-slate-800 flex items-center justify-between gap-3 text-xs">
-                            <div>
-                                <p class="font-bold text-white">${m.home_team} ${m.goals_home ?? 0} - ${m.goals_away ?? 0} ${m.away_team}</p>
-                                <p class="text-slate-400">${m.recommended_pick} • Cote ${Number(m.bookmaker_odd || 1.5).toFixed(2)}</p>
-                            </div>
-                            <span class="px-2.5 py-1 rounded-full font-black ${m.settlement_status === "won" ? "bg-emerald-500/20 text-emerald-300" : "bg-rose-500/20 text-rose-300"}">
-                                ${m.settlement_status === "won" ? "✅ GAGNÉ" : "❌ PERDU"}
-                            </span>
-                        </div>
-                    `).join("")
-                    : `<p class="text-xs text-slate-400 italic">Les matchs clôturés du jour apparaîtront automatiquement ici dès le coup de sifflet final.</p>`;
+            const settled = ALL_MATCHES.filter(m => ["won", "lost"].includes(m.settlement_status));
+            const wonList = settled.filter(m => m.settlement_status === "won");
+            const winRate = settled.length ? Math.round((wonList.length / settled.length) * 100) : 0;
+            const avgOdd = wonList.length
+                ? (wonList.reduce((a, b) => a + Number(b.bookmaker_odd || 1.5), 0) / wonList.length).toFixed(2)
+                : "--";
+
+            let simBk = 200;
+            const bkPoints = [simBk];
+            const leagueStats = {};
+            for (const m of [...settled].reverse()) {
+                const stake = simBk * 0.02;
+                const odd = Number(m.bookmaker_odd || 1.5);
+                if (m.settlement_status === "won") simBk += stake * (odd - 1);
+                else simBk -= stake;
+                bkPoints.push(simBk);
+
+                const lg = m.league || "Autre";
+                if (!leagueStats[lg]) leagueStats[lg] = { won: 0, total: 0 };
+                leagueStats[lg].total += 1;
+                if (m.settlement_status === "won") leagueStats[lg].won += 1;
             }
+            const roiPct = settled.length ? Math.round(((simBk - 200) / 200) * 100) : 0;
+
+            if (document.getElementById("stat-winrate")) document.getElementById("stat-winrate").textContent = `${winRate}%`;
+            if (document.getElementById("stat-total")) document.getElementById("stat-total").textContent = String(settled.length);
+            if (document.getElementById("stat-avg-odd")) document.getElementById("stat-avg-odd").textContent = avgOdd;
+            if (document.getElementById("stat-roi")) document.getElementById("stat-roi").textContent = `${roiPct >= 0 ? "+" : ""}${roiPct}%`;
+            if (document.getElementById("sim-final-bk")) document.getElementById("sim-final-bk").textContent = `${simBk.toFixed(2)} €`;
+
+            if (chartBox) {
+                const maxVal = Math.max(...bkPoints, 210);
+                const minVal = Math.min(...bkPoints, 190);
+                chartBox.innerHTML = bkPoints.slice(-24).map(v => {
+                    const hPct = Math.max(12, Math.round(((v - minVal) / Math.max(1, maxVal - minVal)) * 100));
+                    return `<div class="flex-1 bg-emerald-500/75 rounded-t" style="height:${hPct}%" title="${v.toFixed(2)} €"></div>`;
+                }).join("");
+            }
+
+            if (topLeaguesBox) {
+                const entries = Object.entries(leagueStats).sort((a, b) => (b[1].won / b[1].total) - (a[1].won / a[1].total)).slice(0, 4);
+                topLeaguesBox.innerHTML = entries.length
+                    ? entries.map(([lg, st]) => `<div class="flex justify-between"><span>${lg}</span><strong class="text-emerald-400">${Math.round((st.won / st.total) * 100)}% (${st.won}/${st.total})</strong></div>`).join("")
+                    : `<p class="text-slate-400 italic">Les statistiques par ligue apparaîtront après les premiers matchs clôturés.</p>`;
+            }
+
+            listBox.innerHTML = settled.length
+                ? settled.map(m => `
+                    <div class="p-3 rounded-xl bg-slate-950/90 border border-slate-800 flex items-center justify-between gap-3 text-xs">
+                        <div class="truncate">
+                            <p class="font-bold text-white truncate">${m.home_team} ${m.goals_home ?? 0} - ${m.goals_away ?? 0} ${m.away_team}</p>
+                            <p class="text-[11px] text-slate-400 truncate">${m.recommended_pick} • Cote ${Number(m.bookmaker_odd || 1.5).toFixed(2)}</p>
+                        </div>
+                        <span class="px-2.5 py-1 rounded-full font-extrabold shrink-0 ${m.settlement_status === "won" ? "bg-emerald-500/20 text-emerald-300" : "bg-rose-500/20 text-rose-300"}">
+                            ${m.settlement_status === "won" ? "✅ Validé" : "❌ Perdu"}
+                        </span>
+                    </div>
+                `).join("")
+                : `<p class="text-xs text-slate-400 italic">Aucun pronostic clôturé pour le moment.</p>`;
         }
 
-        function openAccountModal() {
+        function openAccountModal(isRecovery = false) {
             if (!CURRENT_USER) return;
             const body = document.getElementById("account-modal-body");
             if (!body) return;
@@ -1670,6 +1745,11 @@
                 ? new Date(CURRENT_USER.vip_expires_at).toLocaleDateString("fr-FR", { day: "2-digit", month: "long", year: "numeric" })
                 : "Illimité";
             body.innerHTML = `
+                ${isRecovery ? `
+                    <div class="p-3 rounded-xl bg-emerald-500/15 border border-emerald-500/40 text-emerald-200 font-semibold">
+                        🔑 Lien vérifié ! Définissez ci-dessous votre nouveau mot de passe.
+                    </div>
+                ` : ""}
                 <div class="p-3.5 rounded-xl bg-slate-950/90 border border-slate-800 space-y-1.5">
                     <p class="text-slate-400">Email : <strong class="text-white">${CURRENT_USER.email}</strong></p>
                     <p class="text-slate-400">Statut : <strong class="${vipActive ? "text-amber-300" : "text-slate-200"}">${vipActive ? `👑 ${CURRENT_USER.vip_plan}` : "Membre Gratuit"}</strong></p>
@@ -1680,8 +1760,38 @@
                 ` : `
                     <p class="text-[11px] text-slate-400">En cas d’annulation du renouvellement automatique, vous conservez l’intégralité de vos accès VIP jusqu’au <strong>${expStr}</strong>.</p>
                 `}
+                <div class="pt-3 border-t border-slate-800 space-y-2.5">
+                    <p class="font-extrabold text-white">🔐 Modifier mon mot de passe</p>
+                    <input id="account-new-password" type="password" placeholder="Nouveau mot de passe (6 caractères min.)" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3.5 py-2 text-xs text-white focus:outline-none focus:border-emerald-500">
+                    <input id="account-confirm-password" type="password" placeholder="Confirmer le nouveau mot de passe" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3.5 py-2 text-xs text-white focus:outline-none focus:border-emerald-500">
+                    <button type="button" onclick="changeUserPassword()" class="w-full py-2 rounded-xl bg-slate-800 hover:bg-emerald-500 hover:text-slate-950 border border-slate-700 text-white font-extrabold transition cursor-pointer">
+                        💾 Enregistrer le nouveau mot de passe
+                    </button>
+                </div>
             `;
             document.getElementById("account-modal")?.classList.remove("hidden");
+        }
+
+        async function changeUserPassword() {
+            const p1 = (document.getElementById("account-new-password")?.value || "").trim();
+            const p2 = (document.getElementById("account-confirm-password")?.value || "").trim();
+            if (p1.length < 6) {
+                showToast("⚠️ Le nouveau mot de passe doit contenir au moins 6 caractères.");
+                return;
+            }
+            if (p1 !== p2) {
+                showToast("⚠️ Les deux mots de passe ne correspondent pas.");
+                return;
+            }
+            if (!sbClient) return;
+            try {
+                const { error } = await sbClient.auth.updateUser({ password: p1 });
+                if (error) throw error;
+                showToast("✅ Mot de passe modifié avec succès !");
+                closeAccountModal();
+            } catch (err) {
+                showToast(`❌ ${err.message || "Erreur lors de la mise à jour"}`);
+            }
         }
 
         function closeAccountModal() {
@@ -1813,6 +1923,14 @@
             const searchInput = document.getElementById("search-team");
             if (searchInput) searchInput.value = "";
             updateLiveAlertButtonUI();
+            if (sbClient) {
+                sbClient.auth.onAuthStateChange(async (event) => {
+                    if (event === "PASSWORD_RECOVERY") {
+                        await syncAuthSession();
+                        openAccountModal(true);
+                    }
+                });
+            }
             await syncAuthSession();
             await loadPredictionsFromSupabase();
             setInterval(loadPredictionsFromSupabase, 60000);
