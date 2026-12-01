@@ -299,8 +299,8 @@
                     </div>
                 </div>
                 <div class="flex flex-wrap gap-3">
-                    <button onclick="loadPredictionsFrom()" class="px-4 py-2.5 rounded-xl bg-emerald-500 text-slate-950 text-xs font-extrabold cursor-pointer">
-                        🔄 Recharger les prédictions 
+                    <button onclick="loadPredictionsFromSupabase()" class="px-4 py-2.5 rounded-xl bg-emerald-500 text-slate-950 text-xs font-extrabold cursor-pointer">
+                        🔄 Recharger les prédictions Supabase
                     </button>
                     <button onclick="logoutUser()" class="px-4 py-2.5 rounded-xl bg-rose-500/20 text-rose-300 border border-rose-500/40 text-xs font-bold cursor-pointer">
                         Déconnexion Admin
@@ -356,10 +356,10 @@
 
     <script>
         // =========================================================================
-        // 1. CONFIGURATION  & VARIABLES GLOBALES
+        // 1. CONFIGURATION SUPABASE & VARIABLES GLOBALES
         // =========================================================================
-        const SUPABASE_URL = "https://ydjqybqpgwdahfymydzp.supabase.co";
-        const SUPABASE_ANON_KEY = "sb_publishable_855V8grxOJ3fKO5VInSLfA_5ljUFaM3";
+        const SUPABASE_URL = "https://votre-projet.supabase.co";
+        const SUPABASE_ANON_KEY = "votre-cle-publique-anon";
 
         const isSupabaseConfigured = Boolean(
             SUPABASE_URL &&
@@ -775,6 +775,7 @@
             const btts = sec.btts || {};
             const bkList = p.bookmakers_fr || [];
             const injuries = p.injuries_list || [];
+            const pressAlerts = p.press_alerts || [];
             const lineups = p.lineups || {};
 
             const isOfficial = p.odds_source === "official_fr";
@@ -899,6 +900,15 @@
                     <h3 class="text-xs font-black uppercase tracking-wider text-emerald-400">🧠 Analyse Tactique Approfondie PronoPulse AI</h3>
                     <p class="text-xs sm:text-sm text-slate-300 leading-relaxed">${p.ai_reasoning || "Analyse détaillée en cours de génération."}</p>
                 </div>
+
+                ${pressAlerts.length ? `
+                    <div class="bg-amber-950/25 border border-amber-500/35 rounded-2xl p-4 space-y-1.5">
+                        <h4 class="text-xs font-black uppercase tracking-wider text-amber-300">📰 Veille Presse & Coulisses Vestiaire</h4>
+                        <ul class="space-y-1 text-xs text-slate-200">
+                            ${pressAlerts.map(alert => `<li>• ${alert}</li>`).join("")}
+                        </ul>
+                    </div>
+                ` : ""}
 
                 <!-- Météo, Arbitre & Absents -->
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
