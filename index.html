@@ -299,8 +299,8 @@
                     </div>
                 </div>
                 <div class="flex flex-wrap gap-3">
-                    <button onclick="loadPredictionsFromSupabase()" class="px-4 py-2.5 rounded-xl bg-emerald-500 text-slate-950 text-xs font-extrabold cursor-pointer">
-                        🔄 Recharger les prédictions Supabase
+                    <button onclick="loadPredictionsFrom()" class="px-4 py-2.5 rounded-xl bg-emerald-500 text-slate-950 text-xs font-extrabold cursor-pointer">
+                        🔄 Recharger les prédictions 
                     </button>
                     <button onclick="logoutUser()" class="px-4 py-2.5 rounded-xl bg-rose-500/20 text-rose-300 border border-rose-500/40 text-xs font-bold cursor-pointer">
                         Déconnexion Admin
@@ -356,10 +356,10 @@
 
     <script>
         // =========================================================================
-        // 1. CONFIGURATION SUPABASE & VARIABLES GLOBALES
+        // 1. CONFIGURATION  & VARIABLES GLOBALES
         // =========================================================================
-        const SUPABASE_URL = "https://votre-projet.supabase.co";
-        const SUPABASE_ANON_KEY = "votre-cle-publique-anon";
+        const SUPABASE_URL = "https://ydjqybqpgwdahfymydzp.supabase.co";
+        const SUPABASE_ANON_KEY = "sb_publishable_855V8grxOJ3fKO5VInSLfA_5ljUFaM3";
 
         const isSupabaseConfigured = Boolean(
             SUPABASE_URL &&
