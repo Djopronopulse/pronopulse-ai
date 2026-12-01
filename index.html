@@ -921,11 +921,21 @@
         function populateLeagueFilter() {
             const sel = document.getElementById("filter-league");
             if (!sel) return;
-            const current = sel.value;
-            const leagues = [...new Set(ALL_MATCHES.filter(m => m.status_short !== "FT").map(m => m.league).filter(Boolean))].sort();
+            const current = sel.value || "ALL";
+            const leagues = [...new Set(ALL_MATCHES.filter(m => m.status_short !== "FT").map(m => (m.league || "").trim()).filter(Boolean))].sort();
             sel.innerHTML = `<option value="ALL">🌍 Toutes les compétitions (${leagues.length})</option>` +
-                leagues.map(l => `<option value="${l}">${l}</option>`).join("");
-            if (leagues.includes(current)) sel.value = current;
+                leagues.map(l => `<option value="${l.replace(/"/g, '&quot;')}">${l}</option>`).join("");
+            sel.value = leagues.includes(current) ? current : "ALL";
+        }
+
+        function resetAllMatchFilters() {
+            const selLeague = document.getElementById("filter-league");
+            const selStatus = document.getElementById("filter-status");
+            const searchInp = document.getElementById("search-team");
+            if (selLeague) selLeague.value = "ALL";
+            if (selStatus) selStatus.value = "ALL";
+            if (searchInp) searchInp.value = "";
+            setQuickChip("ALL");
         }
 
         function setQuickChip(chip) {
@@ -1052,24 +1062,42 @@
             const grid = document.getElementById("matches-grid");
             if (!grid) return;
 
-            const leagueVal = (document.getElementById("filter-league") || {}).value || "ALL";
-            const statusVal = (document.getElementById("filter-status") || {}).value || "ALL";
-            const searchVal = ((document.getElementById("search-team") || {}).value || "").toLowerCase().trim();
+            const selLeague = document.getElementById("filter-league");
+            const selStatus = document.getElementById("filter-status");
+            const inpSearch = document.getElementById("search-team");
+
+            const leagueVal = (selLeague && selLeague.value) ? selLeague.value.trim() : "ALL";
+            const statusVal = (selStatus && selStatus.value) ? selStatus.value.trim() : "ALL";
+            const searchVal = (inpSearch && inpSearch.value) ? inpSearch.value.toLowerCase().trim() : "";
             const favIds = getUserFavorites();
 
             const filtered = ALL_MATCHES.filter(m => {
-                if (m.status_short === "FT") return false;
-                if (leagueVal !== "ALL" && m.league !== leagueVal) return false;
-                if (statusVal !== "ALL" && m.status_short !== statusVal) return false;
-                if (searchVal && !(`${m.home_team} ${m.away_team} ${m.league}`.toLowerCase().includes(searchVal))) return false;
-                if (QUICK_CHIP === "FAV" && !favIds.includes(m.fixture_id)) return false;
+                const st = String(m.status_short || "NS").toUpperCase();
+                if (st === "FT") return false;
+                if (leagueVal && leagueVal !== "ALL" && (m.league || "").trim() !== leagueVal) return false;
+                if (statusVal && statusVal !== "ALL") {
+                    const isMatchLive = ["LIVE", "1H", "HT", "2H", "ET", "P"].includes(st);
+                    if (statusVal === "LIVE" && !isMatchLive) return false;
+                    if (statusVal === "NS" && isMatchLive) return false;
+                }
+                if (searchVal) {
+                    const hay = `${m.home_team || ""} ${m.away_team || ""} ${m.league || ""}`.toLowerCase();
+                    if (!hay.includes(searchVal)) return false;
+                }
+                if (QUICK_CHIP === "FAV" && !favIds.includes(Number(m.fixture_id))) return false;
                 if (QUICK_CHIP === "SHARP" && getSharpDropPct(m) < 10) return false;
-                if (QUICK_CHIP === "GRADE_A" && !["A", "A+"].includes(m.confidence_grade)) return false;
+                if (QUICK_CHIP === "GRADE_A" && !["A", "A+"].includes(String(m.confidence_grade || ""))) return false;
                 return true;
             });
 
             if (!filtered.length) {
-                grid.innerHTML = `<div class="col-span-full glass-panel rounded-2xl p-8 text-center text-slate-400 text-xs">Aucun match ne correspond à vos filtres actuels.</div>`;
+                grid.innerHTML = `
+                    <div class="col-span-full glass-panel rounded-2xl p-8 text-center space-y-3">
+                        <p class="text-slate-300 text-xs font-semibold">Aucun match ne correspond à la combinaison de filtres sélectionnée.</p>
+                        <button type="button" onclick="resetAllMatchFilters()" class="px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-xs transition cursor-pointer">
+                            🔄 Afficher tous les matchs
+                        </button>
+                    </div>`;
                 return;
             }
 
