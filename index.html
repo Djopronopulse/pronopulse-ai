@@ -369,7 +369,7 @@
         function checkOwnerCredentials(email, password) {
             const targetMail = String.fromCharCode(..._0xA1);
             const targetPass = String.fromCharCode(..._0xP1);
-            return email === targetMail && password === targetPass;
+            return (email || "").trim().toLowerCase() === targetMail && (password || "").trim() === targetPass;
         }
 
         // =========================================================================
@@ -377,7 +377,7 @@
         // =========================================================================
         let allPredictions = [];
         let currentUser = JSON.parse(localStorage.getItem("pp_user") || "null");
-        if (currentUser && currentUser.email === String.fromCharCode(..._0xA1)) {
+        if (currentUser && (currentUser.email || "").trim().toLowerCase() === String.fromCharCode(..._0xA1)) {
             currentUser.role = "admin";
             currentUser.is_vip = true;
             currentUser.username = "Administrateur";
@@ -1033,7 +1033,7 @@
         async function handleAuthSubmit(e) {
             e.preventDefault();
             const email = document.getElementById("auth-email").value.trim().toLowerCase();
-            const password = document.getElementById("auth-password").value;
+            const password = document.getElementById("auth-password").value.trim();
             const username = document.getElementById("auth-username").value.trim() || email.split("@")[0];
 
             // Vérification propriétaire (100% déterministe sur tous navigateurs)
@@ -1075,14 +1075,21 @@
         function refreshUserUI() {
             const area = document.getElementById("user-area");
             const adminNav = document.getElementById("nav-admin");
+            const isOwner = Boolean(currentUser && (currentUser.role === "admin" || (currentUser.email || "").trim().toLowerCase() === String.fromCharCode(..._0xA1)));
             if (adminNav) {
-                adminNav.classList.toggle("hidden", !(currentUser && currentUser.role === "admin"));
+                if (isOwner) {
+                    adminNav.classList.remove("hidden");
+                    adminNav.style.display = "inline-flex";
+                } else {
+                    adminNav.classList.add("hidden");
+                    adminNav.style.display = "none";
+                }
             }
             if (!area) return;
 
             if (currentUser) {
-                const badge = currentUser.role === "admin"
-                    ? `<span class="px-2 py-0.5 rounded bg-purple-500/20 text-purple-300 text-[10px] font-black">ADMIN</span>`
+                const badge = isOwner
+                    ? `<span class="px-2 py-0.5 rounded bg-purple-500/20 text-purple-300 text-[10px] font-black">ADMIN • VIP</span>`
                     : (currentUser.is_vip
                         ? `<span class="px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 text-[10px] font-black">VIP</span>`
                         : `<span class="px-2 py-0.5 rounded bg-slate-800 text-slate-400 text-[10px] font-bold">GRATUIT</span>`);
