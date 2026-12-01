@@ -803,11 +803,32 @@
         }
 
         function updateLiveNavBadge() {
-            const liveCount = ALL_MATCHES.filter(m => m.status_short === "LIVE").length;
+            const liveCount = ALL_MATCHES.filter(m => getEffectiveMatchStatus(m).status === "LIVE").length;
             const dBadge = document.getElementById("live-nav-count");
             const mBadge = document.getElementById("mlive-nav-count");
             if (dBadge) dBadge.textContent = String(liveCount);
             if (mBadge) mBadge.textContent = String(liveCount);
+        }
+
+        function getEffectiveMatchStatus(m) {
+            if (!m || m.status_short === "FT") return { status: "FT", elapsed: m.elapsed || 90 };
+            const nowMs = Date.now();
+            const koMs = m.kickoff ? Date.parse(m.kickoff) : NaN;
+            if (!isNaN(koMs)) {
+                const diffMin = Math.floor((nowMs - koMs) / 60000);
+                // Match commencé depuis plus de 3h15 -> forcément terminé (évite les matchs fantômes bloqués en LIVE)
+                if (diffMin > 195) {
+                    return { status: "FT", elapsed: 90 };
+                }
+                // Match en cours entre le coup d'envoi et +115 min
+                if (diffMin >= 0 && diffMin <= 115) {
+                    const estMin = m.status_short === "LIVE" && Number(m.elapsed) > 0
+                        ? Number(m.elapsed)
+                        : Math.min(90, Math.max(1, diffMin <= 47 ? diffMin : (diffMin <= 62 ? 45 : diffMin - 15)));
+                    return { status: "LIVE", elapsed: estMin };
+                }
+            }
+            return { status: m.status_short || "NS", elapsed: Number(m.elapsed) || 0 };
         }
 
         function openAuthModal() {
@@ -1422,11 +1443,12 @@
             const favs = getUserFavorites();
 
             const filtered = ALL_MATCHES.filter(m => {
-                if (m.status_short === "FT") return false;
+                const eff = getEffectiveMatchStatus(m);
+                if (eff.status === "FT") return false;
                 if (leagueFilter !== "ALL" && m.league !== leagueFilter) return false;
                 if (selectedLeagues.length > 0 && !selectedLeagues.includes(m.league)) return false;
-                if (statusFilter === "LIVE" && m.status_short !== "LIVE") return false;
-                if (statusFilter === "NS" && m.status_short === "LIVE") return false;
+                if (statusFilter === "LIVE" && eff.status !== "LIVE") return false;
+                if (statusFilter === "NS" && eff.status === "LIVE") return false;
                 if (search && !`${m.home_team} ${m.away_team} ${m.league}`.toLowerCase().includes(search)) return false;
                 if (ACTIVE_QUICK_CHIP === "FAV" && !favs.includes(m.fixture_id)) return false;
                 if (ACTIVE_QUICK_CHIP === "GRADE_A" && !["A+", "A"].includes(m.confidence_grade)) return false;
@@ -1451,7 +1473,8 @@
             }
 
             grid.innerHTML = filtered.map(m => {
-                const isLive = m.status_short === "LIVE";
+                const eff = getEffectiveMatchStatus(m);
+                const isLive = eff.status === "LIVE";
                 const isFav = favs.includes(m.fixture_id);
                 const koDate = m.kickoff ? new Date(m.kickoff).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }) : "--:--";
                 const locked = Boolean(m.locked);
@@ -1464,7 +1487,7 @@
                             <span class="text-slate-400 font-semibold truncate">${m.league || "Compétition"}</span>
                             <div class="flex items-center gap-1.5 shrink-0">
                                 ${isLive
-                                    ? `<span class="px-2 py-0.5 rounded-full bg-rose-500/20 text-rose-300 border border-rose-500/40 font-black live-pulse">🔴 ${m.elapsed || 1}'</span>`
+                                    ? `<span class="px-2 py-0.5 rounded-full bg-rose-500/20 text-rose-300 border border-rose-500/40 font-black live-pulse">🔴 ${eff.elapsed}'</span>`
                                     : `<span class="px-2 py-0.5 rounded-full bg-slate-800 text-slate-300 font-bold">🕒 ${koDate}</span>`}
                                 <span class="px-2 py-0.5 rounded-full text-[10px] font-black ${gradeColor}">Note ${m.confidence_grade || "B"}</span>
                                 <button type="button" onclick="toggleFavoriteMatch(${m.fixture_id}, event)" class="text-sm cursor-pointer ${isFav ? 'text-amber-400' : 'text-slate-500 hover:text-amber-300'}" title="Ajouter aux favoris">★</button>
