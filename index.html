@@ -444,7 +444,13 @@
                 <div class="lg:col-span-2 glass-panel rounded-2xl p-5 space-y-4">
                     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                         <div>
-                            <h2 class="text-base font-black text-white">🛡️ Gestion des Membres &amp; Abonnements VIP</h2>
+                            <div class="flex flex-wrap items-center gap-2">
+                                <h2 class="text-base font-black text-white">🛡️ Gestion des Membres &amp; Abonnements VIP</h2>
+                                <span id="admin-online-counter" class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
+                                    <span class="w-2 h-2 rounded-full bg-emerald-400 animate-ping"></span>
+                                    0 en ligne
+                                </span>
+                            </div>
                             <p class="text-[11px] text-slate-400">Activez, prolongez ou révoquez l’accès VIP de n’importe quel membre.</p>
                         </div>
                         <button type="button" onclick="renderAdminTab()" class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-bold text-slate-200 cursor-pointer self-start">
@@ -571,6 +577,9 @@
         let LAST_MIXED_COMBO = [];
         let LIVE_ALERTS_ENABLED = false;
         let PREVIOUS_LIVE_SCORES = {};
+        let ONLINE_PRESENCE_CHANNEL = null;
+        let ONLINE_USER_IDS = new Set();
+        let ONLINE_TOTAL_COUNT = 0;
 
         function isUserVip() {
             if (!CURRENT_USER) return false;
@@ -681,6 +690,7 @@
                 vip_plan: isAdmEmail ? "Admin VIP" : "Gratuit"
             };
             refreshUserUI();
+            trackUserPresence();
             await loadPredictionsFromSupabase();
         }
 
@@ -792,6 +802,7 @@
                 }
             });
             refreshUserUI();
+            trackUserPresence();
             await loadPredictionsFromSupabase();
             showToast("Déconnexion effectuée.");
         }
@@ -1433,10 +1444,16 @@
             }
             box.innerHTML = (data || []).map(u => {
                 const exp = u.vip_expires_at ? new Date(u.vip_expires_at).toLocaleDateString("fr-FR") : "Illimité";
+                const isOnline = ONLINE_USER_IDS.has(u.id);
                 return `
-                <div class="bg-slate-950/90 border border-slate-800 rounded-xl p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <div class="bg-slate-950/90 border ${isOnline ? 'border-emerald-500/40' : 'border-slate-800'} rounded-xl p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                     <div>
-                        <p class="font-bold text-white">${u.username} <span class="text-slate-400 font-normal">(${u.email})</span></p>
+                        <div class="flex items-center gap-2">
+                            <p class="font-bold text-white">${u.username} <span class="text-slate-400 font-normal">(${u.email})</span></p>
+                            ${isOnline
+                                ? `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 text-[10px] font-extrabold"><span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>En ligne</span>`
+                                : `<span class="text-[10px] text-slate-500">Hors ligne</span>`}
+                        </div>
                         <p class="text-[11px] ${u.is_vip ? 'text-amber-300' : 'text-slate-400'}">Statut : ${u.role === 'admin' ? 'Admin 🛡️' : (u.is_vip ? `${u.vip_plan} (jusqu'au ${exp})` : 'Gratuit')}</p>
                     </div>
                     <div class="flex flex-wrap gap-1.5">
@@ -1448,77 +1465,60 @@
             }).join("");
         }
 
-        async function adminGrantVip(targetEmail, days, planName) {
+        function updateOnlineCounterUI() {
+            const badge = document.getElementById("admin-online-counter");
+            if (!badge) return;
+            const membersCount = ONLINE_USER_IDS.size;
+            const guestsCount = Math.max(0, ONLINE_TOTAL_COUNT - membersCount);
+            badge.innerHTML = `<span class="w-2 h-2 rounded-full bg-emerald-400 animate-ping"></span> ${ONLINE_TOTAL_COUNT} en ligne (${membersCount} membre${membersCount > 1 ? 's' : ''}, ${guestsCount} visiteur${guestsCount > 1 ? 's' : ''})`;
+        }
+
+        async function trackUserPresence() {
             if (!sbClient) return;
-            const { error } = await sbClient.rpc("admin_manage_vip", {
-                target_email: targetEmail,
-                days_to_add: days,
-                new_plan: planName
-            });
-            if (error) {
-                showToast("⚠️ Erreur : " + error.message);
-                return;
-            }
-            showToast(`✅ Statut mis à jour pour ${targetEmail}`);
-            renderAdminTab();
-        }
+            const sessionKey = CURRENT_USER?.id || ("guest-" + (sessionStorage.getItem("pp_guest_id") || (() => {
+                const gid = Math.random().toString(36).slice(2, 10);
+                sessionStorage.setItem("pp_guest_id", gid);
+                return gid;
+            })()));
 
-        async function adminCreateFriendAccount() {
-            const username = (document.getElementById("admin-friend-username")?.value || "").trim();
-            const email = (document.getElementById("admin-friend-email")?.value || "").replace(/\s+/g, "").toLowerCase();
-            const password = (document.getElementById("admin-friend-password")?.value || "").trim();
-            const days = parseInt(document.getElementById("admin-friend-duration")?.value || "30", 10);
+            if (!ONLINE_PRESENCE_CHANNEL) {
+                ONLINE_PRESENCE_CHANNEL = sbClient.channel("pronopulse-online-users", {
+                    config: { presence: { key: sessionKey } }
+                });
 
-            if (!username || !email || password.length < 6) {
-                showToast("⚠️ Renseignez le pseudo, l'email et un mot de passe (6 car. min.).");
-                return;
-            }
-            if (!sbClient) {
-                showToast("⚠️ Connectez Supabase pour créer des comptes en base.");
-                return;
-            }
+                ONLINE_PRESENCE_CHANNEL.on("presence", { event: "sync" }, () => {
+                    const state = ONLINE_PRESENCE_CHANNEL.presenceState();
+                    const ids = new Set();
+                    let total = 0;
+                    Object.values(state).forEach(presences => {
+                        (presences || []).forEach(p => {
+                            total += 1;
+                            if (p.user_id) ids.add(p.user_id);
+                        });
+                    });
+                    ONLINE_USER_IDS = ids;
+                    ONLINE_TOTAL_COUNT = total;
+                    updateOnlineCounterUI();
+                    if (!document.getElementById("tab-admin")?.classList.contains("hidden")) {
+                        renderAdminTab();
+                    }
+                });
 
-            // Création via client temporaire sans écraser la session Admin en cours
-            const tempClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
-                auth: { persistSession: false, autoRefreshToken: false }
-            });
-            const { error } = await tempClient.auth.signUp({
-                email,
-                password,
-                options: { data: { username } }
-            });
-            if (error) {
-                showToast("⚠️ Erreur création : " + error.message);
-                return;
-            }
-            if (days > 0) {
-                await adminGrantVip(email, days, `VIP Offert (${days}j)`);
-            }
-            const shareText = `Accès PronoPulse AI\nSite : ${window.location.origin}\nEmail : ${email}\nMot de passe : ${password}`;
-            copyTextFallback(shareText, "✅ Compte créé et identifiants copiés !");
-            renderAdminTab();
-        }
-
-        // =====================================================================
-        // 6. UTILITAIRES FILTRES, FAVORIS, ALERTES & INITIALISATION
-        // =====================================================================
-        function populateLeagueFilter() {
-            const sel = document.getElementById("filter-league");
-            const box = document.getElementById("multi-leagues-checkboxes");
-            if (!sel) return;
-            const leagues = [...new Set(ALL_MATCHES.map(m => m.league).filter(Boolean))].sort();
-            const current = sel.value;
-            sel.innerHTML = `<option value="ALL">🌍 Toutes les compétitions (${leagues.length})</option>` +
-                leagues.map(l => `<option value="${l}">${l}</option>`).join("");
-            if (leagues.includes(current)) sel.value = current;
-
-            if (box) {
-                const chosen = getSelectedLeagues();
-                box.innerHTML = leagues.map(l => `
-                    <label class="flex items-center gap-2 cursor-pointer text-slate-200 hover:text-white">
-                        <input type="checkbox" value="${l}" ${chosen.includes(l) ? "checked" : ""} onchange="onMultiLeagueToggle()" class="rounded accent-emerald-500">
-                        <span class="truncate">${l}</span>
-                    </label>`).join("");
+                await ONLINE_PRESENCE_CHANNEL.subscribe(async status => {
+                    if (status === "SUBSCRIBED") {
+                        await ONLINE_PRESENCE_CHANNEL.track({
+                            user_id: CURRENT_USER?.id || null,
+                            username: CURRENT_USER?.username || "Visiteur",
+                            online_at: new Date().toISOString()
+                        });
+                    }
+                });
+            } else {
+                await ONLINE_PRESENCE_CHANNEL.track({
+                    user_id: CURRENT_USER?.id || null,
+                    username: CURRENT_USER?.username || "Visiteur",
+                    online_at: new Date().toISOString()
+                });
             }
         }
 
@@ -1544,6 +1544,83 @@
             const badge = document.getElementById("selected-leagues-count");
             if (badge) badge.textContent = "Toutes";
             renderMatches();
+        }
+
+        function populateLeagueFilter() {
+            const select = document.getElementById("filter-league");
+            const multiBox = document.getElementById("multi-leagues-checkboxes");
+            const leagues = [...new Set(ALL_MATCHES.map(m => m.league).filter(Boolean))].sort();
+            const currentVal = select ? select.value : "ALL";
+            if (select) {
+                select.innerHTML = `<option value="ALL">🌍 Toutes les compétitions (${leagues.length})</option>` +
+                    leagues.map(l => `<option value="${l}" ${l === currentVal ? "selected" : ""}>${l}</option>`).join("");
+            }
+            if (multiBox) {
+                const saved = getSelectedLeagues();
+                multiBox.innerHTML = leagues.length
+                    ? leagues.map(l => `
+                        <label class="flex items-center gap-2 px-2 py-1 rounded-lg hover:bg-slate-800/80 cursor-pointer text-slate-200">
+                            <input type="checkbox" value="${l}" ${saved.includes(l) ? "checked" : ""} onchange="onMultiLeagueToggle()" class="accent-emerald-500 rounded">
+                            <span class="truncate">${l}</span>
+                        </label>`).join("")
+                    : `<p class="text-slate-400 italic text-[11px]">Aucune compétition chargée.</p>`;
+                const badge = document.getElementById("selected-leagues-count");
+                if (badge) badge.textContent = saved.length ? String(saved.length) : "Toutes";
+            }
+        }
+
+        async function adminGrantVip(targetEmail, daysToAdd, newPlan) {
+            if (!sbClient || CURRENT_USER?.role !== "admin") return;
+            const { error } = await sbClient.rpc("admin_manage_vip", {
+                target_email: targetEmail,
+                days_to_add: daysToAdd,
+                new_plan: newPlan
+            });
+            if (error) {
+                showToast("⚠️ Erreur Admin : " + error.message);
+                return;
+            }
+            showToast(daysToAdd > 0 ? `✅ ${newPlan} activé pour ${targetEmail} !` : `🔒 Accès VIP révoqué pour ${targetEmail}.`);
+            await renderAdminTab();
+        }
+
+        async function adminCreateFriendAccount() {
+            const username = (document.getElementById("admin-friend-username")?.value || "").trim();
+            const email = (document.getElementById("admin-friend-email")?.value || "").replace(/\s+/g, "").toLowerCase();
+            const password = (document.getElementById("admin-friend-password")?.value || "").trim();
+            const duration = parseInt(document.getElementById("admin-friend-duration")?.value || "30", 10);
+
+            if (!username || !email || !email.includes("@") || password.length < 6) {
+                showToast("⚠️ Vérifiez le pseudo, l'email et le mot de passe (6 car. min.).");
+                return;
+            }
+            if (!sbClient || CURRENT_USER?.role !== "admin") {
+                showToast("⚠️ Connexion Admin Supabase requise.");
+                return;
+            }
+            const tempClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
+                auth: { persistSession: false, autoRefreshToken: false }
+            });
+            const { error: signUpErr } = await tempClient.auth.signUp({
+                email,
+                password,
+                options: { data: { username } }
+            });
+            if (signUpErr && !String(signUpErr.message).toLowerCase().includes("already")) {
+                showToast("⚠️ Erreur création compte : " + signUpErr.message);
+                return;
+            }
+            if (duration > 0) {
+                await new Promise(r => setTimeout(r, 600));
+                await sbClient.rpc("admin_manage_vip", {
+                    target_email: email,
+                    days_to_add: duration,
+                    new_plan: `VIP Offert (${duration}j)`
+                });
+            }
+            const shareText = `🎁 Accès PronoPulse AI créé !\n🌐 Site : ${window.location.origin}\n📧 Email : ${email}\n🔑 Mot de passe : ${password}`;
+            copyTextFallback(shareText, "✅ Compte créé et identifiants copiés dans le presse-papiers !");
+            await renderAdminTab();
         }
 
         function setQuickChip(chip) {
@@ -1638,6 +1715,7 @@
                 });
             }
             refreshUserUI();
+            trackUserPresence();
             await loadPredictionsFromSupabase();
             setInterval(loadPredictionsFromSupabase, 60000);
         });
