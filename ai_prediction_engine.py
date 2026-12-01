@@ -272,17 +272,30 @@ def fetch_all_matches(max_matches: int = 80) -> List[Dict]:
             standings_by_slug[s_key] = st_data
 
     def _lookup_team_standing(slug: str, team_name: str) -> Dict:
+        t_norm = _norm_team(team_name)
         t_low = (team_name or "").lower().strip()
         if not t_low:
             return {}
         candidate_slugs = [slug] + CUP_TO_DOMESTIC_SLUGS.get(slug, [])
-        for c_slug in candidate_slugs:
+        for idx_s, c_slug in enumerate(candidate_slugs):
             s_map = standings_by_slug.get(c_slug) or {}
+            div_label = "D1" if idx_s <= 1 and c_slug.endswith(".1") else ("D2" if c_slug.endswith(".2") else "")
             if t_low in s_map:
-                return s_map[t_low]
+                res_st = dict(s_map[t_low])
+                if div_label:
+                    res_st["division"] = div_label
+                return res_st
             for k_name, val in s_map.items():
-                if (len(t_low) >= 5 and t_low in k_name) or (len(k_name) >= 5 and k_name in t_low):
-                    return val
+                k_norm = _norm_team(k_name)
+                if (
+                    (len(t_low) >= 4 and t_low in k_name)
+                    or (len(k_name) >= 4 and k_name in t_low)
+                    or (len(t_norm) >= 4 and (t_norm in k_norm or k_norm in t_norm))
+                ):
+                    res_st = dict(val)
+                    if div_label:
+                        res_st["division"] = div_label
+                    return res_st
         return {}
 
     def _fetch_league(item: Tuple[str, str]) -> List[Dict]:
@@ -628,10 +641,13 @@ def analyze_match_with_gemini_search(match: Dict, fr_odds_entry: Optional[Dict] 
     away_v_rec = match.get("away_venue_record") or away_rec
     h_st = match.get("home_standing") or {}
     a_st = match.get("away_standing") or {}
+    is_cup_match = any(k in league.lower() for k in ("cup", "copa", "coppa", "pokal", "coupe"))
+    h_div = h_st.get("division") or ("Division inférieure (D3/D4)" if is_cup_match and not h_st else "")
+    a_div = a_st.get("division") or ("Division inférieure (D3/D4)" if is_cup_match and not a_st else "")
     st_summary = (
-        f"{home} ({h_st.get('rank', '?')}e, {h_st.get('points', '?')} pts, diff {h_st.get('gd', '?')}) vs "
-        f"{away} ({a_st.get('rank', '?')}e, {a_st.get('points', '?')} pts, diff {a_st.get('gd', '?')})"
-        if (h_st or a_st) else "Classement non disponible"
+        f"{home} [{h_div}] ({h_st.get('rank', '?')}e, {h_st.get('points', '?')} pts, diff {h_st.get('gd', '?')}) vs "
+        f"{away} [{a_div}] ({a_st.get('rank', '?')}e, {a_st.get('points', '?')} pts, diff {a_st.get('gd', '?')})"
+        if (h_st or a_st) else f"{home} [{h_div}] vs {away} [{a_div}]"
     )
     travel_km = int(match.get("travel_distance_km") or 0)
 
@@ -682,27 +698,27 @@ def analyze_match_with_gemini_search(match: Dict, fr_odds_entry: Optional[Dict] 
     prompt = f"""
     Effectue une recherche Google approfondie en temps réel sur le match de football suivant :
     Match : {home} vs {away} ({league}) - Date : {date_str}.
-    Classement championnat : {st_summary}.
+    Classement & Division championnat : {st_summary}.
     Bilans : {home} (Général: {home_rec} | Domicile: {home_v_rec}) vs {away} (Général: {away_rec} | Extérieur: {away_v_rec}).
     Distance déplacement visiteur : ~{travel_km} km.
     Météo locale : {weather_summary}
     Arbitre connu : {known_ref if known_ref else 'À identifier via recherche'}
 
+    RÈGLE CRITIQUE POUR LES MATCHS DE COUPE NATIONALE (Copa del Rey, Coppa Italia, DFB-Pokal, Coupe de France, FA Cup) :
+    - Vérifie impérativement la division réelle de {home} et de {away} (D1, D2, D3 Primera/Segunda Federación, D4, Regionalliga...).
+    - Si un club de D1 (ex: Real Betis, Athletic Club, Girona, Rayo Vallecano, Alavés, Elche, Levante, Bayern Munich, Stuttgart, Cologne, Inter Milan) affronte un club de D3 ou D4 (ex: Numancia, Reus FC Reddis, CE Europa, CD Extremadura, Gimnástica Torrelavega, Antequera), les vraies cotes du favori D1 sont généralement entre 1.12 et 1.45 (et JAMAIS 2.15 !). Fournis les VRAIES cotes du marché pour ce match de coupe !
+    - Vérifie également le groupe convoqué / les absents annoncés en conférence de presse avant ce tour de coupe (cadres laissés au repos ou blessés).
+
     Analyse l'intégralité des paramètres suivants :
-    1) Infirmerie complète : joueurs blessés, suspendus ou incertains pour {home} et {away} (précise le poste clé si gardien, défenseur central ou meilleur buteur).
+    1) Infirmerie & Groupe convoqué : joueurs blessés, suspendus, incertains ou cadres laissés au repos pour {home} et {away} (précise le poste clé si gardien, défenseur central ou meilleur buteur).
     2) Veille Presse & Coulisses Vestiaire (7 derniers jours) : scrute la presse sportive pour repérer toute tension entre joueurs, clash joueur/entraîneur, crise interne, coach menacé de limogeage, ou à l'inverse électrochoc / nouvel entraîneur.
     3) Confrontations directes (H2H récents), Expected Goals (xG) moyens récents et type de pelouse (indique si le stade est en pelouse synthétique).
-    4) Fatigue calendrier & Turnover / Impasse : vérifie d'une part si une équipe a joué il y a moins de 72h, ET d'autre part si un gros club prépare un match décisif de Ligue des Champions / Europa League / championnat dans les 4 prochains jours et fait tourner son effectif (équipe bis / cadres au repos en Coupe Nationale ou match secondaire).
-    5) Buteur le plus probable (« Anytime Goalscorer ») : identifie le buteur le plus en forme / tireur de penalties parmi les titulaires avec sa probabilité et sa cote FR estimée.
+    4) Fatigue calendrier & Turnover / Impasse : vérifie d'une part si une équipe a joué il y a moins de 72h, ET d'autre part si un gros club prépare un match décisif de championnat ou coupe d'Europe dans les 4 prochains jours et aligne une équipe bis / fait tourner son effectif.
+    5) Buteur le plus probable (« Anytime Goalscorer ») : identifie le buteur le plus en forme / tireur de penalties parmi les titulaires convoqués avec sa probabilité et sa cote FR estimée.
     6) Compositions probables ou officielles (formation et 11 joueurs titulaires).
     7) Arbitre officiel et son profil disciplinaire (Sévère / Équilibré / Permissif).
     8) Cotes 1N2 réelles des bookmakers agréés ANJ en France (Betclic, Winamax, Unibet, ParionsSport), Plus/Moins 2.5 buts, BTTS et Résultat Mi-Temps (1N2 MT).
-    9) Analyse tactique complète en français (4-5 phrases synthétiques intégrant classement/enjeu, climat vestiaire et d'éventuelles rotations d'effectif).
-
-    Réponds UNIQUEMENT avec un objet JSON valide sans texte avant ni après :
-    {{
-      "home_shift": float (-0.18 à +0.18),
-      "away_shift": float (-0.18 à +0.18),
+    9) Analyse tactique complète en français (4-5 phrases synthétiques précisant la division exacte de chaque club, le contexte du tour de coupe, le groupe convoqué et d'éventuelles rotations d'effectif).
       "morale_shift_home": float (-0.10 à +0.08),
       "morale_shift_away": float (-0.10 à +0.08),
       "rotation_penalty_home": float (-0.25 à 0.0, négatif si {home} aligne une équipe bis / fait tourner avant un choc C1/C3),
@@ -927,7 +943,7 @@ def _fetch_calibration_history() -> Tuple[Dict[int, Dict[str, float]], Dict[int,
                 is_valid_cached = (
                     fid
                     and upd_raw
-                    and p.get("engine_v2") is True
+                    and p.get("engine_v3") is True
                     and p.get("ai_reasoning")
                     and not p.get("is_fallback")
                     and p.get("status_short") == "NS"
@@ -1199,6 +1215,7 @@ def compute_final_prediction(
 
     return {
         "engine_v2": True,
+        "engine_v3": True,
         "is_fallback": bool(ai_ctx.get("is_fallback", False)),
         "league": match["league"],
         "home_team": match["home_team"],
