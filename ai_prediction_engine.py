@@ -23,6 +23,7 @@ API_USAGE_STATS = {
     "odds_api_calls": 0,
     "odds_requests_remaining": "N/A",
 }
+GEMINI_QUOTA_EXHAUSTED = False
 
 try:
     from google import genai
@@ -651,7 +652,24 @@ def analyze_match_with_gemini_search(match: Dict, fr_odds_entry: Optional[Dict] 
     )
     travel_km = int(match.get("travel_distance_km") or 0)
 
-    base_odds = (fr_odds_entry or {}).get("odds_1n2") or {"home": 2.15, "draw": 3.35, "away": 3.25}
+    # Estimation intelligente des cotes & xG de secours basée sur la division et le classement ESPN
+    h_rank = int(h_st.get("rank") or 10)
+    a_rank = int(a_st.get("rank") or 10)
+    div_score_h = 2.0 if h_div == "D1" else (1.0 if h_div == "D2" else (0.0 if is_cup_match else 1.5))
+    div_score_a = 2.0 if a_div == "D1" else (1.0 if a_div == "D2" else (0.0 if is_cup_match else 1.5))
+    strength_diff = (div_score_h - div_score_a) * 0.32 + ((a_rank - h_rank) * 0.015) + 0.08
+    p1_est = max(0.12, min(0.84, 0.44 + strength_diff))
+    p2_est = max(0.08, min(0.80, 0.31 - strength_diff * 0.85))
+    pn_est = max(0.10, 1.0 - p1_est - p2_est)
+    tot_est = p1_est + pn_est + p2_est
+    p1_est, pn_est, p2_est = p1_est / tot_est, pn_est / tot_est, p2_est / tot_est
+    smart_fallback_odds = {
+        "home": round(max(1.12, min(11.0, 0.94 / p1_est)), 2),
+        "draw": round(max(2.60, min(7.50, 0.94 / pn_est)), 2),
+        "away": round(max(1.14, min(13.0, 0.94 / p2_est)), 2),
+    }
+
+    base_odds = (fr_odds_entry or {}).get("odds_1n2") or smart_fallback_odds
     base_bk_fr = (fr_odds_entry or {}).get("bookmakers_fr") or [
         {"bookmaker": "Betclic", "home": base_odds["home"], "draw": base_odds["draw"], "away": base_odds["away"]},
         {"bookmaker": "Winamax", "home": round(base_odds["home"] + 0.02, 2), "draw": base_odds["draw"], "away": round(base_odds["away"] + 0.03, 2)},
@@ -669,8 +687,8 @@ def analyze_match_with_gemini_search(match: Dict, fr_odds_entry: Optional[Dict] 
         "rotation_penalty_home": 0.0,
         "rotation_penalty_away": 0.0,
         "press_alerts": [],
-        "xg_home": 1.48,
-        "xg_away": 1.18,
+        "xg_home": round(max(0.55, min(2.90, 1.45 + strength_diff * 0.9)), 2),
+        "xg_away": round(max(0.45, min(2.60, 1.20 - strength_diff * 0.7)), 2),
         "fatigue_home": 0.0,
         "fatigue_away": 0.0,
         "h2h_edge_home": 0.0,
@@ -689,10 +707,11 @@ def analyze_match_with_gemini_search(match: Dict, fr_odds_entry: Optional[Dict] 
         "referee_name": known_ref or "Arbitre officiel désigné",
         "referee_strictness": "Équilibré",
         "referee_summary": "Profil disciplinaire équilibré, gestion classique des duels et cartons.",
-        "reasoning": f"Confrontation en {league} entre {home} (bilan général {home_rec}, domicile {home_v_rec}) et {away} (bilan général {away_rec}, extérieur {away_v_rec}). {weather_summary}",
+        "reasoning": f"Confrontation en {league} ({st_summary}). {weather_summary}",
     }
 
-    if not GEMINI_API_KEY or not HAS_GENAI_SDK:
+    global GEMINI_QUOTA_EXHAUSTED
+    if not GEMINI_API_KEY or not HAS_GENAI_SDK or GEMINI_QUOTA_EXHAUSTED:
         return default_ctx
 
     prompt = f"""
@@ -750,18 +769,18 @@ def analyze_match_with_gemini_search(match: Dict, fr_odds_entry: Optional[Dict] 
         "away": {{"team": "{away}", "formation": "4-2-3-1", "starters": ["Joueur 1", "Joueur 2", "..."]}}
       }},
       "referee_name": "Nom de l'arbitre",
-      "referee_strictness": "Sévère ou Équilibré ou Permissif",
-      "referee_summary": "Analyse courte de son profil disciplinaire",
-      "reasoning": "Analyse tactique détaillée en français intégrant classement, forme, H2H, xG, absents clés, fatigue et météo."
+            "reasoning": "Analyse tactique détaillée en français intégrant classement, forme, H2H, xG, absents clés, fatigue et météo."
     }}
     """
 
     client = genai.Client(api_key=GEMINI_API_KEY)
     for attempt in range(2):
+        if GEMINI_QUOTA_EXHAUSTED:
+            break
         try:
             API_USAGE_STATS["gemini_calls"] += 1
             response = client.models.generate_content(
-                model="gemini-2.5-flash",
+                model="gemini-3.8-flash",
                 contents=prompt,
                 config=types.GenerateContentConfig(
                     tools=[types.Tool(google_search=types.GoogleSearch())],
@@ -821,6 +840,12 @@ def analyze_match_with_gemini_search(match: Dict, fr_odds_entry: Optional[Dict] 
                 "reasoning": parsed.get("reasoning") or default_ctx["reasoning"],
             }
         except Exception as err:
+            err_str = str(err)
+            if "402" in err_str or "RESOURCE_EXHAUSTED" in err_str or "depleted" in err_str:
+                if not GEMINI_QUOTA_EXHAUSTED:
+                    print("[Alerte Quota Gemini 402] Crédits prépayés AI Studio épuisés -> bascule immédiate sur le modèle statistique ESPN/Odds FR.", flush=True)
+                GEMINI_QUOTA_EXHAUSTED = True
+                break
             print(f"[Avertissement Gemini] {home} vs {away} (essai {attempt + 1}) : {err}", flush=True)
             if attempt == 0:
                 time.sleep(1.5)
