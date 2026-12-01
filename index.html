@@ -776,6 +776,8 @@
             const bkList = p.bookmakers_fr || [];
             const injuries = p.injuries_list || [];
             const pressAlerts = p.press_alerts || [];
+            const topScorer = p.top_scorer_pick || {};
+            const travelKm = Number(p.travel_distance_km || 0);
             const lineups = p.lineups || {};
 
             const isOfficial = p.odds_source === "official_fr";
@@ -901,6 +903,19 @@
                     <p class="text-xs sm:text-sm text-slate-300 leading-relaxed">${p.ai_reasoning || "Analyse détaillée en cours de génération."}</p>
                 </div>
 
+                ${topScorer.player ? `
+                    <div class="bg-slate-950/90 border border-emerald-500/30 rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3">
+                        <div>
+                            <span class="text-[10px] font-black uppercase tracking-wider text-emerald-400 block">⚽ Buteur le Plus Probable (Anytime Scorer)</span>
+                            <strong class="text-sm font-black text-white">${topScorer.player}</strong>
+                            <span class="text-xs text-slate-400 ml-1">(${topScorer.team || ""}${topScorer.prob ? " • " + topScorer.prob + "%" : ""})</span>
+                        </div>
+                        <span class="px-3 py-1.5 rounded-xl bg-emerald-500/20 border border-emerald-500/40 text-emerald-300 font-black text-xs">
+                            Cote ~${Number(topScorer.odd || 2.40).toFixed(2)}
+                        </span>
+                    </div>
+                ` : ""}
+
                 ${pressAlerts.length ? `
                     <div class="bg-amber-950/25 border border-amber-500/35 rounded-2xl p-4 space-y-1.5">
                         <h4 class="text-xs font-black uppercase tracking-wider text-amber-300">📰 Veille Presse & Coulisses Vestiaire</h4>
@@ -913,8 +928,14 @@
                 <!-- Météo, Arbitre & Absents -->
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div class="bg-slate-950/90 border border-slate-800 rounded-2xl p-4 space-y-2">
-                        <h4 class="text-xs font-black text-slate-300">🌦️ Météo & Arbitre Officiel</h4>
+                        <h4 class="text-xs font-black text-slate-300">🌦️ Météo, Terrain & Arbitre Officiel</h4>
                         <p class="text-xs text-slate-400">${p.weather_summary || "Conditions standards."}</p>
+                        ${(travelKm >= 500 || p.synthetic_turf) ? `
+                            <p class="text-[11px] text-sky-300">
+                                ${travelKm >= 500 ? `✈️ Déplacement visiteur : ~${travelKm} km` : ""}
+                                ${p.synthetic_turf ? ` • 🌱 Pelouse synthétique` : ""}
+                            </p>
+                        ` : ""}
                         <p class="text-xs text-slate-300 pt-1 border-t border-slate-800">
                             <strong>Arbitre :</strong> ${p.referee_name || "Désigné"} (${p.referee_strictness || "Équilibré"}) — <span class="text-slate-400">${p.referee_summary || ""}</span>
                         </p>
