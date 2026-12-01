@@ -1526,6 +1526,17 @@ def settle_finished_predictions_in_supabase() -> int:
         if payload.get("settlement_status") in ("won", "lost"):
             continue
         if fid not in finished_espn:
+            # Si le match a démarré il y a plus de 3h30 et n'est plus actif sur ESPN, on le passe en FT pour éviter qu'il reste bloqué en LIVE
+            ko_raw = str(payload.get("kickoff") or "")
+            if ko_raw and payload.get("status_short") != "FT":
+                try:
+                    ko_dt = datetime.fromisoformat(ko_raw.replace("Z", "+00:00"))
+                    if (now_utc - ko_dt) > timedelta(hours=3, minutes=30):
+                        payload["status_short"] = "FT"
+                        if upsert_prediction_to_supabase(fid, row.get("match_label") or "", payload):
+                            settled += 1
+                except Exception:
+                    pass
             continue
 
         gh, ga = finished_espn[fid]
