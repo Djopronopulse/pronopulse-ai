@@ -1,5 +1,5 @@
 """
-PronoPulse AI - Moteur Backend IA Ultra-Rapide (ESPN Parallèle + Météo Open-Meteo + Modèle Dixon-Coles xG + Gemini 3.8 Flash)
+PronoPulse AI - Moteur Backend IA Ultra-Rapide (ESPN Parallèle + Météo Open-Meteo + Modèle Dixon-Coles xG + Gemini 2.5 Flash)
 Analyse en parallèle les matchs en direct et à venir dans les 24h, récupère la météo exacte du stade,
 extrait les absents, les compositions, la veille presse/vestiaire, les rotations d'effectif avant coupe d'Europe,
 l'arbitre officiel, les cotes FR et les marchés secondaires, puis synchronise dans Supabase.
@@ -46,7 +46,7 @@ BROWSER_HEADERS = {
 }
 
 # ==============================================================================
-# 2. LISTE OFFICIELLE DES 25 COMPÉTITIONS MAJEURES SUIVIES (AGRÉÉES ANJ)
+# 2. LISTE OFFICIELLE DES COMPÉTITIONS SUIVIES (EUROPE & MONDE)
 # ==============================================================================
 ESPN_LEAGUES: List[Tuple[str, str]] = [
     ("fra.1", "Ligue 1 • France"),
@@ -77,6 +77,16 @@ ESPN_LEAGUES: List[Tuple[str, str]] = [
     ("uefa.europa", "Europa League • UEFA"),
     ("uefa.europa.conf", "Conference League • UEFA"),
 ]
+
+# Association des coupes nationales vers leurs championnats domestiques (D1/D2) pour récupérer les classements & bilans
+CUP_TO_DOMESTIC_SLUGS: Dict[str, List[str]] = {
+    "fra.coupe_de_france": ["fra.1", "fra.2"],
+    "eng.fa": ["eng.1", "eng.2"],
+    "eng.league_cup": ["eng.1", "eng.2"],
+    "esp.copa_del_rey": ["esp.1", "esp.2"],
+    "ita.coppa_italia": ["ita.1", "ita.2"],
+    "ger.dfb_pokal": ["ger.1", "ger.2"],
+}
 
 # ==============================================================================
 # 3. MÉTÉO STADE OPEN-METEO & DISTANCE DE DÉPLACEMENT (HAVERSINE)
@@ -181,7 +191,7 @@ def fetch_stadium_weather(city_or_venue: str, kickoff_iso: str) -> Dict:
 # 4. CLASSEMENTS ESPN (/STANDINGS), STATS LIVE (/SUMMARY) & COLLECTE PARALLÈLE
 # ==============================================================================
 def fetch_league_standings_map(slug: str) -> Dict[str, Dict]:
-    """Récupère le classement ESPN d'une ligue (rang, points, diff de buts, total équipes)."""
+    """Récupère le classement ESPN d'une ligue (rang, points, diff de buts, total équipes, bilan)."""
     standings_map: Dict[str, Dict] = {}
     try:
         url = f"https://site.api.espn.com/apis/v2/sports/soccer/{slug}/standings"
@@ -197,14 +207,17 @@ def fetch_league_standings_map(slug: str) -> Dict[str, Dict]:
                 if not t_name:
                     continue
                 stats_dict = {s.get("name"): s.get("value") for s in (entry.get("stats") or []) if s.get("name")}
+                disp_dict = {s.get("name"): s.get("displayValue") for s in (entry.get("stats") or []) if s.get("name")}
                 pts = int(stats_dict.get("points") or 0)
                 gd = int(stats_dict.get("pointDifferential") or 0)
                 rank = int(stats_dict.get("rank") or idx)
+                rec_str = str(disp_dict.get("overall") or disp_dict.get("total") or "")
                 standings_map[t_name.lower()] = {
                     "rank": rank,
                     "points": pts,
                     "gd": gd,
                     "total_teams": max(total_teams, rank),
+                    "record": rec_str,
                 }
     except Exception:
         pass
@@ -252,10 +265,29 @@ def fetch_all_matches(max_matches: int = 80) -> List[Dict]:
     today_str = now_utc.strftime("%Y%m%d")
     tomorrow_str = (now_utc + timedelta(days=1)).strftime("%Y%m%d")
 
+    standings_by_slug: Dict[str, Dict[str, Dict]] = {}
+    with ThreadPoolExecutor(max_workers=10) as pool:
+        slugs_list = [s for s, _ in ESPN_LEAGUES]
+        for s_key, st_data in zip(slugs_list, pool.map(fetch_league_standings_map, slugs_list)):
+            standings_by_slug[s_key] = st_data
+
+    def _lookup_team_standing(slug: str, team_name: str) -> Dict:
+        t_low = (team_name or "").lower().strip()
+        if not t_low:
+            return {}
+        candidate_slugs = [slug] + CUP_TO_DOMESTIC_SLUGS.get(slug, [])
+        for c_slug in candidate_slugs:
+            s_map = standings_by_slug.get(c_slug) or {}
+            if t_low in s_map:
+                return s_map[t_low]
+            for k_name, val in s_map.items():
+                if (len(t_low) >= 5 and t_low in k_name) or (len(k_name) >= 5 and k_name in t_low):
+                    return val
+        return {}
+
     def _fetch_league(item: Tuple[str, str]) -> List[Dict]:
         slug, league_label = item
         found: List[Dict] = []
-        standings_map = fetch_league_standings_map(slug)
         url = f"https://site.api.espn.com/apis/site/v2/sports/soccer/{slug}/scoreboard"
 
         for d_str in (today_str, tomorrow_str):
@@ -311,8 +343,18 @@ def fetch_all_matches(max_matches: int = 80) -> List[Dict]:
                                 overall = str(recs[0].get("summary") or "")
                         return overall, (venue_rec or overall)
 
+                    h_st = _lookup_team_standing(slug, home_name)
+                    a_st = _lookup_team_standing(slug, away_name)
+
                     home_record, home_venue_record = _extract_records(hc)
+                    if not home_record and h_st.get("record"):
+                        home_record = h_st["record"]
+                        home_venue_record = h_st["record"]
+
                     away_record, away_venue_record = _extract_records(ac)
+                    if not away_record and a_st.get("record"):
+                        away_record = a_st["record"]
+                        away_venue_record = a_st["record"]
 
                     venue_obj = comp.get("venue") or {}
                     venue_name = venue_obj.get("fullName") or "Stade officiel"
@@ -348,8 +390,8 @@ def fetch_all_matches(max_matches: int = 80) -> List[Dict]:
                         "home_venue_record": home_venue_record,
                         "away_record": away_record,
                         "away_venue_record": away_venue_record,
-                        "home_standing": standings_map.get(home_name.lower()) or {},
-                        "away_standing": standings_map.get(away_name.lower()) or {},
+                        "home_standing": h_st,
+                        "away_standing": a_st,
                         "live_telemetry": live_telemetry,
                         "referee_name": ref_name,
                         "injuries_raw": [],
@@ -555,7 +597,7 @@ def fetch_french_bookmakers_odds_cache(
 
 
 # ==============================================================================
-# 6. ANALYSE IA GEMINI 3.8 FLASH + RECHERCHE GOOGLE EN TEMPS RÉEL
+# 6. ANALYSE IA GEMINI 2.5 FLASH + RECHERCHE GOOGLE EN TEMPS RÉEL
 # ==============================================================================
 def _clean_json_payload(raw_text: str) -> Dict:
     """Extrait proprement un dictionnaire JSON depuis la réponse texte de Gemini."""
@@ -573,7 +615,7 @@ def _clean_json_payload(raw_text: str) -> Dict:
 
 
 def analyze_match_with_gemini_search(match: Dict, fr_odds_entry: Optional[Dict] = None) -> Dict:
-    """Utilise Gemini 3.8 Flash + Google Search en temps réel pour les blessés, compos, presse, rotations, H2H, arbitre et cotes FR."""
+    """Utilise Gemini 2.5 Flash + Google Search en temps réel pour les blessés, compos, presse, rotations, H2H, arbitre et cotes FR."""
     home = match["home_team"]
     away = match["away_team"]
     league = match["league"]
@@ -603,6 +645,7 @@ def analyze_match_with_gemini_search(match: Dict, fr_odds_entry: Optional[Dict] 
     base_totals = (fr_odds_entry or {}).get("totals_25") or {"over": 1.85, "under": 1.92}
 
     default_ctx = {
+        "is_fallback": True,
         "home_shift": 0.0,
         "away_shift": 0.0,
         "morale_shift_home": 0.0,
@@ -639,8 +682,8 @@ def analyze_match_with_gemini_search(match: Dict, fr_odds_entry: Optional[Dict] 
     prompt = f"""
     Effectue une recherche Google approfondie en temps réel sur le match de football suivant :
     Match : {home} vs {away} ({league}) - Date : {date_str}.
-    Classement ESPN : {st_summary}.
-    Bilans ESPN : {home} (Général: {home_rec} | Domicile: {home_v_rec}) vs {away} (Général: {away_rec} | Extérieur: {away_v_rec}).
+    Classement championnat : {st_summary}.
+    Bilans : {home} (Général: {home_rec} | Domicile: {home_v_rec}) vs {away} (Général: {away_rec} | Extérieur: {away_v_rec}).
     Distance déplacement visiteur : ~{travel_km} km.
     Météo locale : {weather_summary}
     Arbitre connu : {known_ref if known_ref else 'À identifier via recherche'}
@@ -653,7 +696,7 @@ def analyze_match_with_gemini_search(match: Dict, fr_odds_entry: Optional[Dict] 
     5) Buteur le plus probable (« Anytime Goalscorer ») : identifie le buteur le plus en forme / tireur de penalties parmi les titulaires avec sa probabilité et sa cote FR estimée.
     6) Compositions probables ou officielles (formation et 11 joueurs titulaires).
     7) Arbitre officiel et son profil disciplinaire (Sévère / Équilibré / Permissif).
-    8) Cotes 1N2 des bookmakers agréés ANJ en France (Betclic, Winamax, Unibet, ParionsSport), Plus/Moins 2.5 buts, BTTS et Résultat Mi-Temps (1N2 MT).
+    8) Cotes 1N2 réelles des bookmakers agréés ANJ en France (Betclic, Winamax, Unibet, ParionsSport), Plus/Moins 2.5 buts, BTTS et Résultat Mi-Temps (1N2 MT).
     9) Analyse tactique complète en français (4-5 phrases synthétiques intégrant classement/enjeu, climat vestiaire et d'éventuelles rotations d'effectif).
 
     Réponds UNIQUEMENT avec un objet JSON valide sans texte avant ni après :
@@ -702,7 +745,7 @@ def analyze_match_with_gemini_search(match: Dict, fr_odds_entry: Optional[Dict] 
         try:
             API_USAGE_STATS["gemini_calls"] += 1
             response = client.models.generate_content(
-                model="gemini-3.8-flash",
+                model="gemini-2.5-flash",
                 contents=prompt,
                 config=types.GenerateContentConfig(
                     tools=[types.Tool(google_search=types.GoogleSearch())],
@@ -710,6 +753,8 @@ def analyze_match_with_gemini_search(match: Dict, fr_odds_entry: Optional[Dict] 
                 ),
             )
             parsed = _clean_json_payload(response.text)
+            if not parsed or "odds" not in parsed:
+                raise ValueError("Réponse JSON Gemini vide ou incomplète")
 
             merged_inj = list(match.get("injuries_raw") or [])
             seen_players = {i["player"].lower() for i in merged_inj if i.get("player")}
@@ -729,6 +774,7 @@ def analyze_match_with_gemini_search(match: Dict, fr_odds_entry: Optional[Dict] 
             final_totals = (fr_odds_entry or {}).get("totals_25") or parsed.get("totals_25_odds") or base_totals
 
             return {
+                "is_fallback": False,
                 "home_shift": max(-0.18, min(0.18, float(parsed.get("home_shift", 0.0)))),
                 "away_shift": max(-0.18, min(0.18, float(parsed.get("away_shift", 0.0)))),
                 "morale_shift_home": max(-0.10, min(0.08, float(parsed.get("morale_shift_home", 0.0)))),
@@ -759,8 +805,9 @@ def analyze_match_with_gemini_search(match: Dict, fr_odds_entry: Optional[Dict] 
                 "reasoning": parsed.get("reasoning") or default_ctx["reasoning"],
             }
         except Exception as err:
-            if ("503" in str(err) or "429" in str(err)) and attempt == 0:
-                time.sleep(2)
+            print(f"[Avertissement Gemini] {home} vs {away} (essai {attempt + 1}) : {err}", flush=True)
+            if attempt == 0:
+                time.sleep(1.5)
                 continue
             break
 
@@ -877,7 +924,14 @@ def _fetch_calibration_history() -> Tuple[Dict[int, Dict[str, float]], Dict[int,
                     opening_map[int(fid)] = op
 
                 upd_raw = row.get("updated_at")
-                if fid and upd_raw and p.get("ai_reasoning") and p.get("status_short") == "NS":
+                is_valid_cached = (
+                    fid
+                    and upd_raw
+                    and p.get("ai_reasoning")
+                    and not p.get("is_fallback")
+                    and p.get("status_short") == "NS"
+                )
+                if is_valid_cached:
                     try:
                         upd_dt = datetime.fromisoformat(str(upd_raw).replace("Z", "+00:00"))
                         if (now_utc - upd_dt) < timedelta(hours=3):
@@ -914,13 +968,20 @@ def compute_final_prediction(
     open_h = max(1.05, float(saved_open.get("home", oh)))
     open_a = max(1.05, float(saved_open.get("away", oa)))
 
-    # Détection de chute de cote (Dropping Odds / Sharp Money)
+    # Si l'écart entre l'ancienne cote enregistrée et la nouvelle dépasse 35% (ex: bascule fallback -> vraie cote),
+    # on réinitialise la cote d'ouverture pour éviter de faux signaux de chute de cote.
+    if abs(open_h - oh) / open_h > 0.35 or abs(open_a - oa) / open_a > 0.35:
+        saved_open = {"home": oh, "draw": od, "away": oa}
+        open_h, open_a = oh, oa
+
+    # Détection de chute de cote pré-match (Dropping Odds / Sharp Money réaliste : 8% à 35%)
     drop_shift_h = 0.0
     drop_shift_a = 0.0
-    if open_h > oh and ((open_h - oh) / open_h) >= 0.06:
-        drop_shift_h = min(0.07, ((open_h - oh) / open_h) * 0.45)
-    if open_a > oa and ((open_a - oa) / open_a) >= 0.06:
-        drop_shift_a = min(0.07, ((open_a - oa) / open_a) * 0.45)
+    if match["status_short"] == "NS":
+        if open_h > oh and 0.08 <= ((open_h - oh) / open_h) <= 0.35:
+            drop_shift_h = min(0.06, ((open_h - oh) / open_h) * 0.40)
+        if open_a > oa and 0.08 <= ((open_a - oa) / open_a) <= 0.35:
+            drop_shift_a = min(0.06, ((open_a - oa) / open_a) * 0.40)
 
     # 1. De-vigging Power
     inv_h, inv_d, inv_a = 1.0 / oh, 1.0 / od, 1.0 / oa
@@ -1136,6 +1197,7 @@ def compute_final_prediction(
     w_details = match.get("weather_details") or {}
 
     return {
+        "is_fallback": bool(ai_ctx.get("is_fallback", False)),
         "league": match["league"],
         "home_team": match["home_team"],
         "away_team": match["away_team"],
@@ -1227,15 +1289,16 @@ def _process_single_match(
     cached_ai_map: Dict[int, Dict],
     tau_calibrated: float,
 ) -> Tuple[str, int, bool]:
-    """Analyse un match via Cache 3h ou Gemini Search + Bookmakers FR + Dixon-Coles et synchronise dans Supabase."""
+    """Analyse un match via Cache 3h (hors fallback) ou Gemini Search + Bookmakers FR + Dixon-Coles et synchronise dans Supabase."""
     label = f"{m['home_team']} vs {m['away_team']}"
     fr_entry = _find_fr_odds_for_match(m["home_team"], m["away_team"], fr_odds_cache)
     cached_payload = cached_ai_map.get(m["fixture_id"])
 
-    if cached_payload and m.get("status_short") == "NS":
+    if cached_payload and not cached_payload.get("is_fallback") and m.get("status_short") == "NS":
         API_USAGE_STATS["gemini_cache_hits"] += 1
         sec = cached_payload.get("secondary_markets") or {}
         ctx = {
+            "is_fallback": False,
             "home_shift": 0.0,
             "away_shift": 0.0,
             "morale_shift_home": 0.0,
@@ -1319,7 +1382,6 @@ def main():
             pass
 
     # Mode Veille Nocturne Intelligent (01h30 -> 07h00 UTC = 02h30 -> 08h00 Paris)
-    # Si aucun match en direct (MLS, Brasileirão, etc.) ni imminent (< 1h), mise en pause totale (0 crédit API)
     is_night_window = (now_utc.hour == 1 and now_utc.minute >= 30) or (2 <= now_utc.hour < 7)
     if is_night_window and not has_live_match and not imminent_or_live_slugs:
         settled_count = settle_finished_predictions_in_supabase()
