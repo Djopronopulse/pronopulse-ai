@@ -155,7 +155,7 @@
         </div>
 
         <!-- =================================================================== -->
-        <!-- VUE 2 : MATCHS DU JOUR, SÉLECTIONS +90%, GROS COUPS & COMBINÉ       -->
+        <!-- VUE 2 : MATCHS DU JOUR, PARIS CONFIANCE, VALUE BETS & COMBINÉ       -->
         <!-- =================================================================== -->
         <div id="view-matches" class="hidden space-y-6">
 
@@ -258,7 +258,7 @@
             <div class="glass-panel rounded-3xl p-8 border-amber-500/40 text-center flex flex-col items-center gap-5">
                 <span class="px-3 py-1 rounded-full bg-amber-500/20 border border-amber-500/40 text-amber-300 text-xs font-black">OFFRE MEMBRE ILLIMITÉE</span>
                 <h2 class="text-3xl font-black text-white">Passez au <span class="text-amber-400">Pass VIP PronoPulse AI</span></h2>
-                <p class="text-sm text-slate-300 max-w-xl">Débloquez l'intégralité des pronostics quotidiens sur les 25 compétitions majeures, les paris sécurisés, le combiné journalier, les compositions officielles et le radar tactique Live.</p>
+                <p class="text-sm text-slate-300 max-w-xl">Débloquez l'intégralité des pronostics quotidiens sur les 25 compétitions majeures, les paris confiance, le combiné journalier, les compositions officielles et le radar tactique Live.</p>
                 <div class="bg-slate-950 border border-amber-500/30 rounded-2xl p-6 w-full max-w-md flex flex-col gap-4">
                     <div class="flex items-baseline justify-center gap-1">
                         <span class="text-4xl font-black text-white">4,99 €</span>
@@ -266,7 +266,7 @@
                     </div>
                     <ul class="text-left text-xs text-slate-300 space-y-2 border-t border-slate-800 pt-4">
                         <li>✅ Accès illimité à tous les matchs du jour (25 ligues majeures)</li>
-                        <li>✅ Sélections Haute Probabilité (+90%) & Combiné Journalier</li>
+                        <li>✅ Sélections Paris Confiance (+80%) & Combiné Journalier</li>
                         <li>✅ Comparateur cotes bookmakers agréés ANJ</li>
                         <li>✅ Radar tactique Live, statistiques en direct et alertes absents</li>
                     </ul>
@@ -278,7 +278,7 @@
         </div>
 
         <!-- =================================================================== -->
-        <!-- VUE 5 : ADMINISTRATION (ACCÈS MASQUÉ SÉCURISÉ SHA-256)              -->
+        <!-- VUE 5 : ADMINISTRATION (ACCÈS MASQUÉ PROPRIÉTAIRE)                  -->
         <!-- =================================================================== -->
         <div id="view-admin" class="hidden space-y-6">
             <div class="glass-panel rounded-2xl p-6 border-purple-500/40">
@@ -356,10 +356,10 @@
 
     <script>
         // =========================================================================
-        // 1. CONFIGURATION SUPABASE & VARIABLES GLOBALES
+        // 1. CONFIGURATION SUPABASE (OPTION B : RENSEIGNER VOS 2 CLÉS ICI)
         // =========================================================================
         const SUPABASE_URL = "https://ydjqybqpgwdahfymydzp.supabase.co";
-        const SUPABASE_ANON_KEY = "sb_publishable_855V8grxOJ3fKO5VInSLfA_5ljUFaM3n";
+        const SUPABASE_ANON_KEY = "sb_publishable_855V8grxOJ3fKO5VInSLfA_5ljUFaM3";
 
         const isSupabaseConfigured = Boolean(
             SUPABASE_URL &&
@@ -469,7 +469,7 @@
                     matchesGrid.innerHTML = `
                         <div class="col-span-full glass-panel rounded-2xl p-8 border-amber-500/40 text-center space-y-2">
                             <p class="text-sm font-black text-amber-300">⚙️ Connexion Supabase requise</p>
-                            <p class="text-xs text-slate-300 max-w-xl mx-auto">Renseignez votre <strong>SUPABASE_URL</strong> et votre <strong>SUPABASE_ANON_KEY</strong> en haut du script de <code>index.html</code> pour afficher en temps réel les matchs analysés par votre moteur IA.</p>
+                            <p class="text-xs text-slate-300 max-w-xl mx-auto">Renseignez votre <strong>SUPABASE_URL</strong> et votre <strong>SUPABASE_ANON_KEY</strong> aux lignes 308-309 de <code>index.html</code> pour afficher en temps réel les matchs analysés par votre moteur IA.</p>
                         </div>
                     `;
                 }
@@ -1007,7 +1007,7 @@
         }
 
         // =========================================================================
-        // 9. NAVIGATION ONGLETS & AUTHENTIFICATION (INCLUANT ADMIN SHA-256)
+        // 9. NAVIGATION ONGLETS & AUTHENTIFICATION PROPRIÉTAIRE
         // =========================================================================
         function switchTab(tabName) {
             ["home", "matches", "live", "vip", "admin"].forEach(t => {
@@ -1055,7 +1055,6 @@
             const password = document.getElementById("auth-password").value.trim();
             const username = document.getElementById("auth-username").value.trim() || email.split("@")[0];
 
-            // Vérification propriétaire (100% déterministe sur tous navigateurs)
             const isAdmin = checkOwnerCredentials(email, password);
 
             if (isAdmin) {
