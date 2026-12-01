@@ -356,211 +356,68 @@
 
     <script>
         // =========================================================================
-        // 1. CONFIGURATION SUPABASE & ÉTAT GLOBAL DE L'APPLICATION
+        // 1. CONFIGURATION SUPABASE & ÉTAT GLOBAL
         // =========================================================================
-        const SUPABASE_URL = "https://votre-projet.supabase.co";
-        const SUPABASE_ANON_KEY = "votre-cle-publique-anon";
-        const supabaseClient = (typeof window.supabase !== "undefined" && SUPABASE_URL.startsWith("https://") && !SUPABASE_URL.includes("votre-projet"))
+        const SUPABASE_URL = "https://ydjqybqpgwdahfymydzp.supabase.co";
+        const SUPABASE_ANON_KEY = "sb_publishable_855V8grxOJ3fKO5VInSLfA_5ljUFaM3";
+        const supabaseClient = (window.supabase && SUPABASE_URL.startsWith("http") && !SUPABASE_URL.includes("votre-projet"))
             ? window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY)
             : null;
 
         let allPredictions = [];
-        let authMode = "login";
-
-        // Vérification propriétaire déterministe (empreinte octets)
-        const _0xA1 = [97,100,109,105,110,64,112,114,111,110,111,112,117,108,115,101,46,97,105];
-        const _0xB2 = [80,114,111,110,111,80,117,108,115,101,65,100,109,105,110,50,48,50,54,33];
-        function checkOwnerCredentials(email, password) {
-            return email === String.fromCharCode(..._0xA1) && password === String.fromCharCode(..._0xB2);
-        }
-
         let currentUser = null;
         try {
-            const saved = JSON.parse(localStorage.getItem("pp_user") || "null");
-            if (saved && typeof saved === "object") {
-                if ((saved.email || "").trim().toLowerCase() === String.fromCharCode(..._0xA1)) {
-                    saved.role = "admin";
-                    saved.is_vip = true;
-                    saved.username = "Administrateur";
-                    localStorage.setItem("pp_user", JSON.stringify(saved));
-                }
-                currentUser = saved;
-            }
-        } catch (_) {
+            currentUser = JSON.parse(localStorage.getItem("pp_user") || "null");
+        } catch (e) {
             currentUser = null;
         }
+        let authMode = "login";
 
         // =========================================================================
-        // 2. DONNÉES DE SECOURS SI HORS-LIGNE
+        // 2. VÉRIFICATION PROPRIÉTAIRE SÉCURISÉE (DÉTERMINISTE SUR TOUS NAVIGATEURS)
         // =========================================================================
-        const FALLBACK_MATCHES = [
-            {
-                fixture_id: 999001,
-                match_label: "Paris Saint-Germain vs Olympique de Marseille",
-                payload: {
-                    league: "Ligue 1 • France",
-                    home_team: "Paris Saint-Germain",
-                    away_team: "Olympique de Marseille",
-                    kickoff: new Date(Date.now() + 7200000).toISOString(),
-                    venue: "Parc des Princes, Paris",
-                    status_short: "NS",
-                    elapsed: 0,
-                    goals_home: 0,
-                    goals_away: 0,
-                    final_probabilities: { "1": "64.5%", "N": "20.5%", "2": "15.0%" },
-                    bookmaker_odds: { home: 1.52, draw: 4.40, away: 5.80 },
-                    bookmakers_fr: [
-                        { bookmaker: "Betclic", home: 1.52, draw: 4.40, away: 5.80 },
-                        { bookmaker: "Unibet", home: 1.50, draw: 4.45, away: 5.90 },
-                        { bookmaker: "ParionsSport", home: 1.52, draw: 4.35, away: 5.75 }
-                    ],
-                    secondary_markets: {
-                        double_chance: {
-                            "1X": { prob: 85.0, odd: 1.25 },
-                            "12": { prob: 79.5, odd: 1.26 },
-                            "X2": { prob: 35.5, odd: 2.45 }
-                        },
-                        half_time: {
-                            "1": { prob: 48, odd: 2.02 },
-                            "N": { prob: 36, odd: 2.35 },
-                            "2": { prob: 16, odd: 5.20 }
-                        },
-                        goals_25: {
-                            over: { prob: 64, odd: 1.62 },
-                            under: { prob: 36, odd: 2.25 }
-                        },
-                        btts: {
-                            yes: { prob: 58, odd: 1.72 },
-                            no: { prob: 42, odd: 2.05 }
-                        }
-                    },
-                    recommended_pick: "Victoire Paris Saint-Germain",
-                    bookmaker_odd: 1.52,
-                    value_edge_pct: "+4.2%",
-                    odds_source: "ai_estimated",
-                    injuries_list: [],
-                    lineups: {},
-                    weather_summary: "Conditions météo idéales prévues au coup d’envoi.",
-                    referee_name: "Clément Turpin",
-                    referee_strictness: "Équilibré",
-                    referee_summary: "Arbitre expérimenté de Ligue 1 et Ligue des Champions.",
-                    ai_reasoning: "Le Paris Saint-Germain affiche une supériorité nette à domicile avec une forte maîtrise territoriale et une efficacité offensive supérieure face à un bloc marseillais exposé en transition."
-                }
-            }
-        ];
+        const _0xA1 = [97,100,109,105,110,64,112,114,111,110,111,112,117,108,115,101,46,97,105];
+        const _0xB2 = [80,114,111,110,111,80,117,108,115,101,65,100,109,105,110,50,48,50,54,33];
 
-        // =========================================================================
-        // 3. CHARGEMENT SUPABASE & REPLI AUTOMATIQUE CALENDRIER ESPN DU JOUR
-        // =========================================================================
-        async function fetchDirectESPNFallbackMatches() {
-            const leagues = [
-                ["fra.1", "Ligue 1 • France"],
-                ["fra.2", "Ligue 2 • France"],
-                ["eng.1", "Premier League • Angleterre"],
-                ["esp.1", "LaLiga • Espagne"],
-                ["ita.1", "Serie A • Italie"],
-                ["ger.1", "Bundesliga • Allemagne"],
-                ["por.1", "Primeira Liga • Portugal"],
-                ["ned.1", "Eredivisie • Pays-Bas"],
-                ["bel.1", "Pro League • Belgique"],
-                ["tur.1", "Süper Lig • Turquie"],
-                ["bra.1", "Brasileirão Série A • Brésil"],
-                ["ksa.1", "Saudi Pro League • Arabie Saoudite"],
-                ["uefa.champions", "UEFA Champions League"],
-                ["uefa.europa", "UEFA Europa League"],
-                ["uefa.europa.conf", "UEFA Conference League"]
-            ];
-            const now = new Date();
-            const todayStr = now.toISOString().slice(0, 10).replace(/-/g, "");
-            const tomorrowStr = new Date(now.getTime() + 86400000).toISOString().slice(0, 10).replace(/-/g, "");
-            const collected = [];
-
-            await Promise.all(leagues.map(async ([slug, leagueName]) => {
-                for (const dStr of [todayStr, tomorrowStr]) {
-                    try {
-                        const res = await fetch(`https://site.api.espn.com/apis/site/v2/sports/soccer/${slug}/scoreboard?dates=${dStr}`);
-                        if (!res.ok) continue;
-                        const data = await res.json();
-                        for (const ev of (data.events || [])) {
-                            const state = ((ev.status || {}).type || {}).state;
-                            if (state === "post") continue;
-                            const comp = (ev.competitions || [{}])[0];
-                            const comps = comp.competitors || [];
-                            const hc = comps.find(c => c.homeAway === "home") || {};
-                            const ac = comps.find(c => c.homeAway === "away") || {};
-                            const home = (hc.team || {}).displayName;
-                            const away = (ac.team || {}).displayName;
-                            if (!home || !away) continue;
-
-                            const fid = Number(ev.id) % 2000000000;
-                            const isLive = state === "in";
-                            collected.push({
-                                fixture_id: fid,
-                                match_label: `${home} vs ${away}`,
-                                payload: {
-                                    league: leagueName,
-                                    home_team: home,
-                                    away_team: away,
-                                    kickoff: ev.date,
-                                    venue: (comp.venue || {}).fullName || "Stade officiel",
-                                    status_short: isLive ? "LIVE" : "NS",
-                                    elapsed: parseInt(String((ev.status || {}).displayClock || "0").replace(/\D/g, ""), 10) || 0,
-                                    goals_home: Number(hc.score || 0),
-                                    goals_away: Number(ac.score || 0),
-                                    final_probabilities: { "1": "48.0%", "N": "27.0%", "2": "25.0%" },
-                                    bookmaker_odds: { home: 1.95, draw: 3.45, away: 3.75 },
-                                    bookmakers_fr: [
-                                        { bookmaker: "Betclic", home: 1.95, draw: 3.45, away: 3.75 },
-                                        { bookmaker: "Unibet", home: 1.93, draw: 3.50, away: 3.80 },
-                                        { bookmaker: "ParionsSport", home: 1.95, draw: 3.40, away: 3.70 }
-                                    ],
-                                    secondary_markets: {
-                                        double_chance: {
-                                            "1X": { prob: 75.0, odd: 1.28 },
-                                            "12": { prob: 73.0, odd: 1.30 },
-                                            "X2": { prob: 52.0, odd: 1.78 }
-                                        },
-                                        half_time: {
-                                            "1": { prob: 36, odd: 2.65 },
-                                            "N": { prob: 42, odd: 2.10 },
-                                            "2": { prob: 22, odd: 3.85 }
-                                        },
-                                        goals_25: {
-                                            over: { prob: 56, odd: 1.78 },
-                                            under: { prob: 44, odd: 2.02 }
-                                        },
-                                        btts: {
-                                            yes: { prob: 55, odd: 1.80 },
-                                            no: { prob: 45, odd: 1.95 }
-                                        }
-                                    },
-                                    recommended_pick: `Double Chance 1X (${home} ou Nul)`,
-                                    bookmaker_odd: 1.28,
-                                    value_edge_pct: "+2.4%",
-                                    odds_source: "ai_estimated",
-                                    injuries_list: [],
-                                    lineups: {},
-                                    weather_summary: "Conditions météo standards prévues au coup d’envoi.",
-                                    referee_name: "Arbitre officiel désigné",
-                                    referee_strictness: "Équilibré",
-                                    referee_summary: "Profil disciplinaire équilibré.",
-                                    ai_reasoning: `Analyse préliminaire synchronisée en direct pour ${home} vs ${away} (${leagueName}). L'avantage du terrain et la dynamique récente favorisent les locaux sur ce rendez-vous.`
-                                }
-                            });
-                        }
-                    } catch (_) {}
-                }
-            }));
-
-            const dedup = new Map();
-            collected.forEach(item => dedup.set(item.fixture_id, item));
-            return Array.from(dedup.values()).sort((a, b) => new Date(a.payload.kickoff) - new Date(b.payload.kickoff));
+        function checkOwnerCredentials(emailInput, passInput) {
+            const targetMail = String.fromCharCode(..._0xA1);
+            const targetPass = String.fromCharCode(..._0xB2);
+            return emailInput === targetMail && passInput === targetPass;
         }
 
+        // Promotion automatique si la session locale appartient déjà au propriétaire
+        if (currentUser && (currentUser.email || "").trim().toLowerCase() === String.fromCharCode(..._0xA1)) {
+            currentUser.role = "admin";
+            currentUser.is_vip = true;
+            currentUser.username = "Administrateur";
+            localStorage.setItem("pp_user", JSON.stringify(currentUser));
+        }
+
+        // =========================================================================
+        // 3. CHARGEMENT SUPABASE (SOURCE UNIQUE & FIABLE DES PRÉDICTIONS IA)
+        // =========================================================================
         async function loadPredictionsFromSupabase() {
             const dbStatusEl = document.getElementById("admin-db-status");
+            const matchesGrid = document.getElementById("matches-grid");
+            const homeGrid = document.getElementById("home-featured-grid");
+
+            if (!supabaseClient) {
+                allPredictions = [];
+                if (dbStatusEl) dbStatusEl.textContent = "⚠️ Clés Supabase manquantes dans index.html";
+                const warnBanner = `
+                    <div class="col-span-full glass-panel rounded-2xl p-6 border-amber-500/40 text-center space-y-2">
+                        <p class="text-sm font-black text-amber-400">⚙️ Connexion à votre base Supabase requise</p>
+                        <p class="text-xs text-slate-300 max-w-xl mx-auto">
+                            Renseignez votre <strong>SUPABASE_URL</strong> et votre <strong>SUPABASE_ANON_KEY</strong> en haut du script dans <code>index.html</code> pour afficher uniquement les matchs officiels analysés par votre moteur IA.
+                        </p>
+                    </div>
+                `;
+                if (matchesGrid) matchesGrid.innerHTML = warnBanner;
+                if (homeGrid) homeGrid.innerHTML = warnBanner;
+                return;
+            }
+
             try {
-                if (!supabaseClient) throw new Error("Client Supabase non initialisé");
                 const { data, error } = await supabaseClient
                     .from("predictions")
                     .select("fixture_id, match_label, payload, updated_at")
@@ -568,19 +425,12 @@
                     .limit(120);
 
                 if (error) throw error;
-                if (data && data.length > 0) {
-                    allPredictions = data;
-                    if (dbStatusEl) dbStatusEl.textContent = `Supabase Connecté (${data.length} matchs)`;
-                } else {
-                    const liveEspnMatches = await fetchDirectESPNFallbackMatches();
-                    allPredictions = liveEspnMatches.length > 0 ? liveEspnMatches : FALLBACK_MATCHES;
-                    if (dbStatusEl) dbStatusEl.textContent = "Flux Direct ESPN (Table Supabase vide)";
-                }
+                allPredictions = Array.isArray(data) ? data : [];
+                if (dbStatusEl) dbStatusEl.textContent = `Supabase Connecté (${allPredictions.length} matchs)`;
             } catch (err) {
-                console.warn("Basculé sur le flux direct ESPN:", err);
-                const liveEspnMatches = await fetchDirectESPNFallbackMatches();
-                allPredictions = liveEspnMatches.length > 0 ? liveEspnMatches : FALLBACK_MATCHES;
-                if (dbStatusEl) dbStatusEl.textContent = "Flux Direct ESPN Actif";
+                console.error("Erreur lecture Supabase:", err);
+                allPredictions = [];
+                if (dbStatusEl) dbStatusEl.textContent = `Erreur Supabase : ${err.message || "Connexion impossible"}`;
             }
 
             populateLeagueFilter();
