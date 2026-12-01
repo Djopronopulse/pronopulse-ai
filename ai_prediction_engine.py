@@ -70,6 +70,8 @@ ESPN_LEAGUES: List[Tuple[str, str]] = [
     ("bel.1", "Jupiler Pro League • Belgique"),
     ("tur.1", "Süper Lig • Turquie"),
     ("bra.1", "Brasileirão Série A • Brésil"),
+    ("usa.1", "MLS • États-Unis & Canada"),
+    ("mex.1", "Liga MX • Mexique"),
     ("ksa.1", "Saudi Pro League • Arabie Saoudite"),
     ("uefa.champions", "Ligue des Champions • UEFA"),
     ("uefa.europa", "Europa League • UEFA"),
@@ -408,6 +410,8 @@ ESPN_TO_ODDS_API_SPORT = {
     "bel.1": "soccer_belgium_first_div",
     "tur.1": "soccer_turkey_super_league",
     "bra.1": "soccer_brazil_campeonato",
+    "usa.1": "soccer_usa_mls",
+    "mex.1": "soccer_mexico_ligamx",
     "ksa.1": "soccer_saudi_arabia_pro_league",
     "uefa.champions": "soccer_uefa_champs_league",
     "uefa.europa": "soccer_uefa_europa_league",
@@ -443,15 +447,25 @@ def _find_fr_odds_for_match(home: str, away: str, odds_cache: Dict[str, Dict]) -
     return None
 
 
-def fetch_french_bookmakers_odds_cache(active_slugs: Optional[Set[str]] = None) -> Dict[str, Dict]:
-    """Récupère uniquement les cotes FR des ligues ayant un match aujourd'hui et surveille le quota restant."""
+def fetch_french_bookmakers_odds_cache(
+    active_slugs: Optional[Set[str]] = None,
+    imminent_or_live_slugs: Optional[Set[str]] = None,
+) -> Dict[str, Dict]:
+    """Interroge The Odds API toutes les 15 min sur les matchs LIVE ou < 1h, et toutes les 1h sur le reste."""
     odds_cache: Dict[str, Dict] = {}
     if not ODDS_API_KEY:
         return odds_cache
 
+    now_utc = datetime.now(timezone.utc)
+    is_full_window = now_utc.minute < 15
+    if imminent_or_live_slugs is not None and not is_full_window:
+        chosen_slugs = imminent_or_live_slugs
+    else:
+        chosen_slugs = active_slugs or set(ESPN_TO_ODDS_API_SPORT.keys())
+
     target_sports = {
         ESPN_TO_ODDS_API_SPORT[s]
-        for s in (active_slugs or set(ESPN_TO_ODDS_API_SPORT.keys()))
+        for s in chosen_slugs
         if s in ESPN_TO_ODDS_API_SPORT
     }
     if not target_sports:
@@ -826,6 +840,19 @@ def _injury_xg_impact(injuries: List[Dict], home_team: str, away_team: str) -> T
 
 def _standings_stakes_bonus(standing: Dict) -> float:
     """Mesure l'enjeu au classement ESPN (top 4 / titre ou zone de relégation)."""
+    if not standing:
+        return 0.0
+    rank = int(standing.get("rank") or 0)
+    total = int(standing.get("total_teams") or 0)
+    if rank <= 0 or total < 6:
+        return 0.0
+    if rank <= 4:
+        return 0.045
+    if rank >= max(1, total - 3):
+        return 0.035
+    return 0.0
+
+
 def _fetch_calibration_history() -> Tuple[Dict[int, Dict[str, float]], Dict[int, Dict], float]:
     """Récupère les cotes d'ouverture, les analyses récentes (<3h) et calcule le Brier Score."""
     opening_map: Dict[int, Dict[str, float]] = {}
@@ -849,7 +876,6 @@ def _fetch_calibration_history() -> Tuple[Dict[int, Dict[str, float]], Dict[int,
                 if fid and isinstance(op, dict):
                     opening_map[int(fid)] = op
 
-                # Cache intelligent de 3h pour les matchs non commencés (évite les appels Gemini redondants)
                 upd_raw = row.get("updated_at")
                 if fid and upd_raw and p.get("ai_reasoning") and p.get("status_short") == "NS":
                     try:
@@ -867,7 +893,6 @@ def _fetch_calibration_history() -> Tuple[Dict[int, Dict[str, float]], Dict[int,
                     brier_errors.append((implied_p - outcome) ** 2)
             if len(brier_errors) >= 12:
                 avg_brier = sum(brier_errors) / len(brier_errors)
-                # Si Brier Score élevé (> 0.24), adoucit tau vers 0.94 ; s'il est très bon (< 0.19), affine à 0.83
                 tau_calibrated = round(max(0.82, min(0.96, 0.72 + avg_brier * 0.65)), 3)
     except Exception:
         pass
@@ -897,14 +922,14 @@ def compute_final_prediction(
     if open_a > oa and ((open_a - oa) / open_a) >= 0.06:
         drop_shift_a = min(0.07, ((open_a - oa) / open_a) * 0.45)
 
-    # 1. De-vigging Power (retrait de la marge bookmaker sans écraser les favoris)
+    # 1. De-vigging Power
     inv_h, inv_d, inv_a = 1.0 / oh, 1.0 / od, 1.0 / oa
     overround = inv_h + inv_d + inv_a
     mkt_p1 = inv_h / overround
     mkt_pn = inv_d / overround
     mkt_p2 = inv_a / overround
 
-    # 2. Matrice Dixon-Coles + Poisson Bivariée (Forme + Bilan Dom/Ext + Classement + Voyage + Synthétique + Absents + Morale + Rotation)
+    # 2. Matrice Dixon-Coles + Poisson Bivariée
     form_h = 0.45 * _record_strength_bonus(match.get("home_record") or "") + 0.55 * _record_strength_bonus(
         match.get("home_venue_record") or ""
     ) + _standings_stakes_bonus(match.get("home_standing") or {})
@@ -977,7 +1002,7 @@ def compute_final_prediction(
     cs_home_pct = round(max(5.0, min(85.0, pois_cs_home * 100)), 1)
     cs_away_pct = round(max(5.0, min(85.0, pois_cs_away * 100)), 1)
 
-    # 3. Fusion hybride + Calibration de Précision (Temperature Scaling tau=0.86)
+    # 3. Fusion hybride + Calibration de Précision
     h2h_edge = float(ai_ctx.get("h2h_edge_home", 0.0))
     raw_p1 = max(
         0.04,
@@ -1000,7 +1025,6 @@ def compute_final_prediction(
         + drop_shift_a
         - h2h_edge,
     )
-    # Temperature sharpening auto-calibré par Brier Score historique
     tau_inv = 1.0 / max(0.75, min(1.0, tau_calibrated))
     p1 = raw_p1 ** tau_inv
     pn = raw_pn ** tau_inv
@@ -1015,7 +1039,6 @@ def compute_final_prediction(
             p2 += 0.24 * abs(diff)
             p1 = max(0.02, p1 - 0.16 * abs(diff))
 
-        # Intégration télémétrie Live ESPN (cartons rouges & tirs cadrés)
         tel = match.get("live_telemetry") or {}
         rc_h = int(tel.get("red_cards_home") or 0)
         rc_a = int(tel.get("red_cards_away") or 0)
@@ -1083,12 +1106,10 @@ def compute_final_prediction(
         ("Moins de 2.5 buts", under25_prob / 100.0, under25_odd),
         ("Les 2 équipes marquent : Oui", btts_yes_prob / 100.0, btts_yes_odd),
     ]
-    # Garde-fou 2 : Le Pronostic Principal Recommandé exige au moins 48% de probabilité et cote >= 1.15
     primary_pool = [c for c in all_candidates if c[2] >= 1.15 and c[1] >= 0.48]
     if not primary_pool:
         primary_pool = [c for c in all_candidates if c[2] >= 1.15] or all_candidates
 
-    # Garde-fou 3 : Priorité à la probabilité (65%) + Value Edge plafonné à +22% (35%)
     best_pick, best_prob, best_odd = max(
         primary_pool,
         key=lambda x: (x[1] * 0.65) + (min(0.22, max(-0.10, (x[1] * x[2]) - 1.0)) * 0.35),
@@ -1096,7 +1117,7 @@ def compute_final_prediction(
     raw_edge = ((best_prob * best_odd) - 1.0) * 100
     value_edge = round(max(-12.0, min(22.0, raw_edge)), 1)
 
-    # 4. Critère de Kelly Fractionné (1/4 Kelly) pour le dimensionnement optimal de mise (% bankroll)
+    # 4. Critère de Kelly Fractionné (1/4 Kelly)
     b_net = max(0.05, best_odd - 1.0)
     full_kelly = ((best_prob * b_net) - (1.0 - best_prob)) / b_net
     quarter_kelly_pct = round(max(0.5, min(5.0, full_kelly * 0.25 * 100)), 1) if full_kelly > 0 else 0.5
@@ -1270,6 +1291,7 @@ def _process_single_match(
 
 def main():
     t0 = time.time()
+    now_utc = datetime.now(timezone.utc)
     matches = fetch_all_matches(max_matches=80)
     if not matches:
         print("[Info] Aucun nouveau match récupéré : conservation des matchs actuels.", flush=True)
@@ -1279,7 +1301,36 @@ def main():
     items = list(unique_matches.values())[:35]
     active_slugs = {m.get("espn_slug") for m in items if m.get("espn_slug")}
 
-    fr_odds_cache = fetch_french_bookmakers_odds_cache(active_slugs)
+    imminent_or_live_slugs: Set[str] = set()
+    has_live_match = False
+    for m in items:
+        slug = m.get("espn_slug")
+        if m.get("status_short") == "LIVE":
+            has_live_match = True
+            if slug:
+                imminent_or_live_slugs.add(slug)
+            continue
+        try:
+            ko_dt = datetime.fromisoformat(str(m.get("kickoff") or "").replace("Z", "+00:00"))
+            if (ko_dt - now_utc) <= timedelta(hours=1):
+                if slug:
+                    imminent_or_live_slugs.add(slug)
+        except Exception:
+            pass
+
+    # Mode Veille Nocturne Intelligent (01h30 -> 07h00 UTC = 02h30 -> 08h00 Paris)
+    # Si aucun match en direct (MLS, Brasileirão, etc.) ni imminent (< 1h), mise en pause totale (0 crédit API)
+    is_night_window = (now_utc.hour == 1 and now_utc.minute >= 30) or (2 <= now_utc.hour < 7)
+    if is_night_window and not has_live_match and not imminent_or_live_slugs:
+        settled_count = settle_finished_predictions_in_supabase()
+        print(
+            f"[Veille Nocturne] Aucun match en direct (MLS/Brésil/etc.) ni imminent : "
+            f"0 appel Gemini & 0 crédit Odds API consommé ({settled_count} match(s) clôturé(s)).",
+            flush=True,
+        )
+        return
+
+    fr_odds_cache = fetch_french_bookmakers_odds_cache(active_slugs, imminent_or_live_slugs)
     if fr_odds_cache:
         print(f"[Cotes FR] {len(fr_odds_cache)} affiche(s) récupérées depuis les bookmakers agréés France.", flush=True)
 
