@@ -63,6 +63,10 @@
                 <button id="nav-matches" onclick="switchTab('matches')" class="px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-300 hover:text-white transition cursor-pointer">
                     ⚽ Matchs du Jour
                 </button>
+                <button id="nav-live" onclick="switchTab('live')" class="px-3 py-1.5 rounded-lg text-xs font-semibold text-rose-300 hover:bg-rose-500/10 transition cursor-pointer flex items-center gap-1.5">
+                    <span>🔴 Matchs Live</span>
+                    <span id="live-nav-count" class="px-1.5 py-0.2 rounded-full bg-rose-500/20 text-rose-300 text-[10px] font-black">0</span>
+                </button>
                 <button id="nav-tipsters" onclick="switchTab('tipsters')" class="px-3 py-1.5 rounded-lg text-xs font-semibold text-sky-300 hover:bg-sky-500/10 transition cursor-pointer">
                     🏆 Tipsters
                 </button>
@@ -97,13 +101,14 @@
         </div>
 
         <!-- NAVIGATION MOBILE -->
-        <div class="flex md:hidden items-center justify-around border-t border-slate-800/80 bg-slate-950/90 px-1.5 py-1.5 text-[10px]">
-            <button id="mnav-home" onclick="switchTab('home')" class="px-2.5 py-1.5 rounded-lg font-bold bg-emerald-500 text-slate-950">🏠 Accueil</button>
-            <button id="mnav-matches" onclick="switchTab('matches')" class="px-2.5 py-1.5 rounded-lg font-semibold text-slate-300">⚽ Matchs</button>
-            <button id="mnav-tipsters" onclick="switchTab('tipsters')" class="px-2.5 py-1.5 rounded-lg font-semibold text-sky-300">🏆 Tipsters</button>
-            <button id="mnav-history" onclick="switchTab('history')" class="px-2.5 py-1.5 rounded-lg font-semibold text-slate-300">📈 Bilan</button>
-            <button id="mnav-vip" onclick="switchTab('vip')" class="px-2.5 py-1.5 rounded-lg font-semibold text-amber-300">👑 VIP</button>
-            <button id="mnav-admin" onclick="switchTab('admin')" class="hidden px-2.5 py-1.5 rounded-lg font-semibold text-rose-300">🛡️ Admin</button>
+        <div class="flex md:hidden items-center justify-around border-t border-slate-800/80 bg-slate-950/90 px-1 py-1.5 text-[10px]">
+            <button id="mnav-home" onclick="switchTab('home')" class="px-2 py-1.5 rounded-lg font-bold bg-emerald-500 text-slate-950">🏠 Accueil</button>
+            <button id="mnav-matches" onclick="switchTab('matches')" class="px-2 py-1.5 rounded-lg font-semibold text-slate-300">⚽ Matchs</button>
+            <button id="mnav-live" onclick="switchTab('live')" class="px-2 py-1.5 rounded-lg font-semibold text-rose-300">🔴 Live (<span id="mlive-nav-count">0</span>)</button>
+            <button id="mnav-tipsters" onclick="switchTab('tipsters')" class="px-2 py-1.5 rounded-lg font-semibold text-sky-300">🏆 Tipsters</button>
+            <button id="mnav-history" onclick="switchTab('history')" class="px-2 py-1.5 rounded-lg font-semibold text-slate-300">📈 Bilan</button>
+            <button id="mnav-vip" onclick="switchTab('vip')" class="px-2 py-1.5 rounded-lg font-semibold text-amber-300">👑 VIP</button>
+            <button id="mnav-admin" onclick="switchTab('admin')" class="hidden px-2 py-1.5 rounded-lg font-semibold text-rose-300">🛡️ Admin</button>
         </div>
     </header>
 
@@ -728,40 +733,81 @@
         }
 
         function switchTab(tabName) {
+            if (tabName === "live") {
+                ["home", "matches", "tipsters", "history", "vip", "admin"].forEach(t => {
+                    document.getElementById("tab-" + t)?.classList.toggle("hidden", t !== "matches");
+                });
+                const stSelect = document.getElementById("filter-status");
+                if (stSelect) stSelect.value = "LIVE";
+                ACTIVE_QUICK_CHIP = "ALL";
+                updateNavActiveStyles("live");
+                renderMatches();
+                return;
+            }
+            if (tabName === "matches") {
+                const stSelect = document.getElementById("filter-status");
+                if (stSelect && stSelect.value === "LIVE") stSelect.value = "ALL";
+            }
             ["home", "matches", "tipsters", "history", "vip", "admin"].forEach(t => {
                 const sec = document.getElementById("tab-" + t);
-                const nav = document.getElementById("nav-" + t);
-                const mnav = document.getElementById("mnav-" + t);
                 if (sec) sec.classList.toggle("hidden", t !== tabName);
-                if (nav) {
-                    nav.className = t === tabName
-                        ? "px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-500 text-slate-950 transition cursor-pointer"
-                        : (t === "vip"
-                            ? "px-3 py-1.5 rounded-lg text-xs font-semibold text-amber-300 hover:bg-amber-500/10 transition cursor-pointer"
-                            : (t === "tipsters"
-                                ? "px-3 py-1.5 rounded-lg text-xs font-semibold text-sky-300 hover:bg-sky-500/10 transition cursor-pointer"
-                                : (t === "admin"
-                                    ? `${CURRENT_USER?.role === "admin" ? "" : "hidden "}px-3 py-1.5 rounded-lg text-xs font-semibold text-rose-300 hover:bg-rose-500/10 transition cursor-pointer`
-                                    : "px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-300 hover:text-white transition cursor-pointer")));
-                }
-                if (mnav) {
-                    mnav.className = t === tabName
-                        ? "px-2.5 py-1.5 rounded-lg font-bold bg-emerald-500 text-slate-950"
-                        : (t === "vip"
-                            ? "px-2.5 py-1.5 rounded-lg font-semibold text-amber-300"
-                            : (t === "tipsters"
-                                ? "px-2.5 py-1.5 rounded-lg font-semibold text-sky-300"
-                                : (t === "admin"
-                                    ? `${CURRENT_USER?.role === "admin" ? "" : "hidden "}px-2.5 py-1.5 rounded-lg font-semibold text-rose-300`
-                                    : "px-2.5 py-1.5 rounded-lg font-semibold text-slate-300")));
-                }
             });
+            updateNavActiveStyles(tabName);
             if (tabName === "tipsters") {
                 populateTipsterMatchDropdown();
                 loadTipsterPosts();
             }
             if (tabName === "history") renderHistoryTab();
             if (tabName === "admin") renderAdminTab();
+        }
+
+        function updateNavActiveStyles(activeTab) {
+            ["home", "matches", "live", "tipsters", "history", "vip", "admin"].forEach(t => {
+                const nav = document.getElementById("nav-" + t);
+                const mnav = document.getElementById("mnav-" + t);
+                if (nav) {
+                    if (t === activeTab) {
+                        nav.className = t === "live"
+                            ? "px-3 py-1.5 rounded-lg text-xs font-bold bg-rose-500 text-white transition cursor-pointer flex items-center gap-1.5"
+                            : "px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-500 text-slate-950 transition cursor-pointer";
+                    } else {
+                        nav.className = t === "vip"
+                            ? "px-3 py-1.5 rounded-lg text-xs font-semibold text-amber-300 hover:bg-amber-500/10 transition cursor-pointer"
+                            : (t === "live"
+                                ? "px-3 py-1.5 rounded-lg text-xs font-semibold text-rose-300 hover:bg-rose-500/10 transition cursor-pointer flex items-center gap-1.5"
+                                : (t === "tipsters"
+                                    ? "px-3 py-1.5 rounded-lg text-xs font-semibold text-sky-300 hover:bg-sky-500/10 transition cursor-pointer"
+                                    : (t === "admin"
+                                        ? `${CURRENT_USER?.role === "admin" ? "" : "hidden "}px-3 py-1.5 rounded-lg text-xs font-semibold text-rose-300 hover:bg-rose-500/10 transition cursor-pointer`
+                                        : "px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-300 hover:text-white transition cursor-pointer")));
+                    }
+                }
+                if (mnav) {
+                    if (t === activeTab) {
+                        mnav.className = t === "live"
+                            ? "px-2 py-1.5 rounded-lg font-bold bg-rose-500 text-white"
+                            : "px-2 py-1.5 rounded-lg font-bold bg-emerald-500 text-slate-950";
+                    } else {
+                        mnav.className = t === "vip"
+                            ? "px-2 py-1.5 rounded-lg font-semibold text-amber-300"
+                            : (t === "live"
+                                ? "px-2 py-1.5 rounded-lg font-semibold text-rose-300"
+                                : (t === "tipsters"
+                                    ? "px-2 py-1.5 rounded-lg font-semibold text-sky-300"
+                                    : (t === "admin"
+                                        ? `${CURRENT_USER?.role === "admin" ? "" : "hidden "}px-2 py-1.5 rounded-lg font-semibold text-rose-300`
+                                        : "px-2 py-1.5 rounded-lg font-semibold text-slate-300")));
+                    }
+                }
+            });
+        }
+
+        function updateLiveNavBadge() {
+            const liveCount = ALL_MATCHES.filter(m => m.status_short === "LIVE").length;
+            const dBadge = document.getElementById("live-nav-count");
+            const mBadge = document.getElementById("mlive-nav-count");
+            if (dBadge) dBadge.textContent = String(liveCount);
+            if (mBadge) mBadge.textContent = String(liveCount);
         }
 
         function openAuthModal() {
@@ -1139,6 +1185,7 @@
                     .filter(m => isAnjAllowedLeague(m.league));
 
                 populateLeagueFilter();
+                updateLiveNavBadge();
                 renderHighProbAndComboSections();
                 renderMatches();
                 renderHistoryTab();
