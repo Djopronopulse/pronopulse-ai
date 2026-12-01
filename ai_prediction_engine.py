@@ -24,56 +24,43 @@ except ImportError:
     HAS_GENAI_SDK = False
 
 # ==============================================================================
-# 1. CONFIGURATION & CLÉS D'ENVIRONNEMENT (GITHUB SECRETS)
-# ==============================================================================
-SUPABASE_URL = (os.environ.get("SUPABASE_URL") or "").strip().rstrip("/")
-SUPABASE_SERVICE_KEY = (os.environ.get("SUPABASE_SERVICE_KEY") or "").strip()
-GEMINI_API_KEY = (os.environ.get("GEMINI_API_KEY") or "").strip()
-ODDS_API_KEY = (os.environ.get("ODDS_API_KEY") or "").strip()
-
-BROWSER_HEADERS = {
-    "User-Agent": (
-        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
-        "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36"
-    ),
-    "Accept": "application/json",
-}
-
-# ==============================================================================
-# 2. LISTE DES 25 COMPÉTITIONS MAJEURES (AGRÉÉES ANJ FRANCE)
-# ==============================================================================
-ESPN_LEAGUES: List[Tuple[str, str]] = [
-    ("fra.1", "Ligue 1 • France"),
-    ("fra.2", "Ligue 2 • France"),
-    ("fra.coupe_de_france", "Coupe de France"),
-    ("eng.1", "Premier League • Angleterre"),
-    ("eng.2", "Championship • Angleterre"),
-    ("eng.fa", "FA Cup • Angleterre"),
-    ("eng.league_cup", "EFL Cup • Angleterre"),
-    ("esp.1", "LaLiga • Espagne"),
-    ("esp.2", "LaLiga 2 • Espagne"),
-    ("esp.copa_del_rey", "Copa del Rey • Espagne"),
-    ("ita.1", "Serie A • Italie"),
-    ("ita.2", "Serie B • Italie"),
-    ("ita.coppa_italia", "Coppa Italia • Italie"),
-    ("ger.1", "Bundesliga • Allemagne"),
-    ("ger.2", "2. Bundesliga • Allemagne"),
-    ("ger.dfb_pokal", "Coupe d'Allemagne (DFB-Pokal)"),
-    ("por.1", "Primeira Liga • Portugal"),
-    ("ned.1", "Eredivisie • Pays-Bas"),
-    ("bel.1", "Pro League • Belgique"),
-    ("tur.1", "Süper Lig • Turquie"),
-    ("bra.1", "Brasileirão Série A • Brésil"),
-    ("ksa.1", "Saudi Pro League • Arabie Saoudite"),
-    ("uefa.champions", "UEFA Champions League"),
-    ("uefa.europa", "UEFA Europa League"),
-    ("uefa.europa.conf", "UEFA Conference League"),
-]
-
-# ==============================================================================
-# 3. MÉTÉO STADE OPEN-METEO (GRATUITE & SANS CLÉ)
+# 3. MÉTÉO STADE OPEN-METEO & DISTANCE DE DÉPLACEMENT (HAVERSINE)
 # ==============================================================================
 _GEO_CACHE: Dict[str, Optional[Tuple[float, float]]] = {}
+
+
+def _geocode_city(city_name: str) -> Optional[Tuple[float, float]]:
+    clean_city = re.sub(r"\(.*?\)", "", (city_name or "")).split(",")[-1].strip()
+    if not clean_city or len(clean_city) < 3:
+        return None
+    if clean_city not in _GEO_CACHE:
+        try:
+            geo_r = requests.get(
+                "https://geocoding-api.open-meteo.com/v1/search",
+                params={"name": clean_city, "count": 1, "language": "fr", "format": "json"},
+                timeout=4,
+            )
+            results = (geo_r.json() or {}).get("results") or []
+            if results:
+                _GEO_CACHE[clean_city] = (float(results[0]["latitude"]), float(results[0]["longitude"]))
+            else:
+                _GEO_CACHE[clean_city] = None
+        except Exception:
+            _GEO_CACHE[clean_city] = None
+    return _GEO_CACHE.get(clean_city)
+
+
+def compute_travel_distance_km(away_team: str, stadium_city: str) -> int:
+    """Calcule la distance orthodromique (Haversine) entre la ville du club visiteur et le stade."""
+    c_away = _geocode_city(away_team)
+    c_dest = _geocode_city(stadium_city)
+    if not c_away or not c_dest:
+        return 0
+    lat1, lon1 = math.radians(c_away[0]), math.radians(c_away[1])
+    lat2, lon2 = math.radians(c_dest[0]), math.radians(c_dest[1])
+    dlat, dlon = lat2 - lat1, lon2 - lon1
+    a = math.sin(dlat / 2) ** 2 + math.cos(lat1) * math.cos(lat2) * (math.sin(dlon / 2) ** 2)
+    return int(round(6371.0 * 2 * math.asin(min(1.0, math.sqrt(a)))))
 
 
 def fetch_stadium_weather(city_or_venue: str, kickoff_iso: str) -> Dict:
@@ -90,19 +77,7 @@ def fetch_stadium_weather(city_or_venue: str, kickoff_iso: str) -> Dict:
         return default_weather
 
     try:
-        if clean_city not in _GEO_CACHE:
-            geo_r = requests.get(
-                "https://geocoding-api.open-meteo.com/v1/search",
-                params={"name": clean_city, "count": 1, "language": "fr", "format": "json"},
-                timeout=4,
-            )
-            results = (geo_r.json() or {}).get("results") or []
-            if results:
-                _GEO_CACHE[clean_city] = (float(results[0]["latitude"]), float(results[0]["longitude"]))
-            else:
-                _GEO_CACHE[clean_city] = None
-
-        coords = _GEO_CACHE.get(clean_city)
+        coords = _geocode_city(clean_city)
         if not coords:
             return default_weather
 
@@ -148,10 +123,75 @@ def fetch_stadium_weather(city_or_venue: str, kickoff_iso: str) -> Dict:
 
 
 # ==============================================================================
-# 4. COLLECTE PARALLÈLE DES MATCHS EN DIRECT ET À VENIR (24H) SUR ESPN
+# 4. CLASSEMENTS ESPN (/STANDINGS), STATS LIVE (/SUMMARY) & COLLECTE PARALLÈLE
 # ==============================================================================
+def fetch_league_standings_map(slug: str) -> Dict[str, Dict]:
+    """Récupère le classement ESPN d'une ligue (rang, points, diff de buts, total équipes)."""
+    standings_map: Dict[str, Dict] = {}
+    try:
+        url = f"https://site.api.espn.com/apis/v2/sports/soccer/{slug}/standings"
+        r = requests.get(url, headers=BROWSER_HEADERS, timeout=5)
+        if r.status_code != 200:
+            return standings_map
+        children = (r.json() or {}).get("children") or []
+        for group in children:
+            entries = ((group.get("standings") or {}).get("entries")) or []
+            total_teams = len(entries)
+            for idx, entry in enumerate(entries, start=1):
+                t_name = ((entry.get("team") or {}).get("displayName") or "").strip()
+                if not t_name:
+                    continue
+                stats_dict = {s.get("name"): s.get("value") for s in (entry.get("stats") or []) if s.get("name")}
+                pts = int(stats_dict.get("points") or 0)
+                gd = int(stats_dict.get("pointDifferential") or 0)
+                rank = int(stats_dict.get("rank") or idx)
+                standings_map[t_name.lower()] = {
+                    "rank": rank,
+                    "points": pts,
+                    "gd": gd,
+                    "total_teams": max(total_teams, rank),
+                }
+    except Exception:
+        pass
+    return standings_map
+
+
+def fetch_live_match_telemetry(slug: str, event_id: str) -> Dict:
+    """Extrait les cartons rouges, tirs cadrés et possession en direct via ESPN /summary."""
+    telemetry = {
+        "red_cards_home": 0,
+        "red_cards_away": 0,
+        "shots_on_target_home": 0,
+        "shots_on_target_away": 0,
+        "possession_home": 50,
+    }
+    try:
+        url = f"https://site.api.espn.com/apis/site/v2/sports/soccer/{slug}/summary"
+        r = requests.get(url, params={"event": event_id}, headers=BROWSER_HEADERS, timeout=4)
+        if r.status_code != 200:
+            return telemetry
+        data = r.json() or {}
+        teams_box = ((data.get("boxscore") or {}).get("teams")) or []
+        for tb in teams_box:
+            ha = tb.get("homeAway")
+            st_map = {s.get("name"): s.get("displayValue") for s in (tb.get("statistics") or [])}
+            sot = int(re.sub(r"\D", "", str(st_map.get("shotsOnTarget") or "0")) or 0)
+            rc = int(re.sub(r"\D", "", str(st_map.get("redCards") or "0")) or 0)
+            poss = int(re.sub(r"\D", "", str(st_map.get("possessionPct") or "50")) or 50)
+            if ha == "home":
+                telemetry["shots_on_target_home"] = sot
+                telemetry["red_cards_home"] = rc
+                telemetry["possession_home"] = poss
+            elif ha == "away":
+                telemetry["shots_on_target_away"] = sot
+                telemetry["red_cards_away"] = rc
+    except Exception:
+        pass
+    return telemetry
+
+
 def fetch_all_matches(max_matches: int = 80) -> List[Dict]:
-    """Récupère en parallèle tous les matchs en direct et à venir sous 24h via ESPN."""
+    """Récupère en parallèle tous les matchs en direct et à venir sous 24h via ESPN + classements."""
     now_utc = datetime.now(timezone.utc)
     horizon_utc = now_utc + timedelta(hours=26)
     today_str = now_utc.strftime("%Y%m%d")
@@ -160,6 +200,7 @@ def fetch_all_matches(max_matches: int = 80) -> List[Dict]:
     def _fetch_league(item: Tuple[str, str]) -> List[Dict]:
         slug, league_label = item
         found: List[Dict] = []
+        standings_map = fetch_league_standings_map(slug)
         url = f"https://site.api.espn.com/apis/site/v2/sports/soccer/{slug}/scoreboard"
 
         for d_str in (today_str, tomorrow_str):
@@ -232,6 +273,8 @@ def fetch_all_matches(max_matches: int = 80) -> List[Dict]:
                     if m_dig:
                         elapsed_num = int(m_dig.group(1))
 
+                    live_telemetry = fetch_live_match_telemetry(slug, ev_id) if status_short == "LIVE" else {}
+
                     found.append({
                         "fixture_id": fid,
                         "espn_event_id": ev_id,
@@ -250,6 +293,9 @@ def fetch_all_matches(max_matches: int = 80) -> List[Dict]:
                         "home_venue_record": home_venue_record,
                         "away_record": away_record,
                         "away_venue_record": away_venue_record,
+                        "home_standing": standings_map.get(home_name.lower()) or {},
+                        "away_standing": standings_map.get(away_name.lower()) or {},
+                        "live_telemetry": live_telemetry,
                         "referee_name": ref_name,
                         "injuries_raw": [],
                         "lineups": {},
@@ -278,12 +324,14 @@ def fetch_all_matches(max_matches: int = 80) -> List[Dict]:
     print(f"[{now_hhmm}] {live_cnt} match(s) en direct détecté(s).", flush=True)
     print(f"[{now_hhmm}] {pre_cnt} match(s) à venir sous 24h trouvé(s).", flush=True)
 
-    def _attach_weather(m: Dict) -> Dict:
-        m["weather_details"] = fetch_stadium_weather(m.get("city") or m.get("venue") or "", m.get("kickoff") or "")
+    def _attach_weather_and_travel(m: Dict) -> Dict:
+        dest = m.get("city") or m.get("venue") or ""
+        m["weather_details"] = fetch_stadium_weather(dest, m.get("kickoff") or "")
+        m["travel_distance_km"] = compute_travel_distance_km(m.get("away_team") or "", dest)
         return m
 
     with ThreadPoolExecutor(max_workers=10) as pool:
-        ordered = list(pool.map(_attach_weather, ordered))
+        ordered = list(pool.map(_attach_weather_and_travel, ordered))
 
     return ordered
 
@@ -449,6 +497,14 @@ def analyze_match_with_gemini_search(match: Dict, fr_odds_entry: Optional[Dict] 
     home_v_rec = match.get("home_venue_record") or home_rec
     away_rec = match.get("away_record") or "Non communiqué"
     away_v_rec = match.get("away_venue_record") or away_rec
+    h_st = match.get("home_standing") or {}
+    a_st = match.get("away_standing") or {}
+    st_summary = (
+        f"{home} ({h_st.get('rank', '?')}e, {h_st.get('points', '?')} pts, diff {h_st.get('gd', '?')}) vs "
+        f"{away} ({a_st.get('rank', '?')}e, {a_st.get('points', '?')} pts, diff {a_st.get('gd', '?')})"
+        if (h_st or a_st) else "Classement non disponible"
+    )
+    travel_km = int(match.get("travel_distance_km") or 0)
 
     base_odds = (fr_odds_entry or {}).get("odds_1n2") or {"home": 2.15, "draw": 3.35, "away": 3.25}
     base_bk_fr = (fr_odds_entry or {}).get("bookmakers_fr") or [
@@ -472,6 +528,8 @@ def analyze_match_with_gemini_search(match: Dict, fr_odds_entry: Optional[Dict] 
         "fatigue_home": 0.0,
         "fatigue_away": 0.0,
         "h2h_edge_home": 0.0,
+        "synthetic_turf": False,
+        "top_scorer_pick": {"player": "Attaquant titulaire", "team": home, "odd": 2.45, "prob": 38},
         "odds": base_odds,
         "bookmakers_fr": base_bk_fr,
         "over_25_prob": 54,
@@ -494,19 +552,22 @@ def analyze_match_with_gemini_search(match: Dict, fr_odds_entry: Optional[Dict] 
     prompt = f"""
     Effectue une recherche Google approfondie en temps réel sur le match de football suivant :
     Match : {home} vs {away} ({league}) - Date : {date_str}.
+    Classement ESPN : {st_summary}.
     Bilans ESPN : {home} (Général: {home_rec} | Domicile: {home_v_rec}) vs {away} (Général: {away_rec} | Extérieur: {away_v_rec}).
+    Distance déplacement visiteur : ~{travel_km} km.
     Météo locale : {weather_summary}
     Arbitre connu : {known_ref if known_ref else 'À identifier via recherche'}
 
     Analyse l'intégralité des paramètres suivants :
     1) Infirmerie complète : joueurs blessés, suspendus ou incertains pour {home} et {away} (précise le poste clé si gardien, défenseur central ou meilleur buteur).
     2) Veille Presse & Coulisses Vestiaire (7 derniers jours) : scrute la presse sportive pour repérer toute tension entre joueurs, clash joueur/entraîneur, crise interne, coach menacé de limogeage, ou à l'inverse électrochoc / nouvel entraîneur.
-    3) Confrontations directes (H2H récents) et Expected Goals (xG) moyens récents des deux équipes.
+    3) Confrontations directes (H2H récents), Expected Goals (xG) moyens récents et type de pelouse (indique si le stade est en pelouse synthétique).
     4) Fatigue calendrier & Turnover / Impasse : vérifie d'une part si une équipe a joué il y a moins de 72h, ET d'autre part si un gros club prépare un match décisif de Ligue des Champions / Europa League / championnat dans les 4 prochains jours et fait tourner son effectif (équipe bis / cadres au repos en Coupe Nationale ou match secondaire).
-    5) Compositions probables ou officielles (formation et 11 joueurs titulaires).
-    6) Arbitre officiel et son profil disciplinaire (Sévère / Équilibré / Permissif).
-    7) Cotes 1N2 des bookmakers agréés ANJ en France (Betclic, Winamax, Unibet, ParionsSport), Plus/Moins 2.5 buts, BTTS et Résultat Mi-Temps (1N2 MT).
-    8) Analyse tactique complète en français (4-5 phrases synthétiques intégrant le climat vestiaire et d'éventuelles rotations d'effectif).
+    5) Buteur le plus probable (« Anytime Goalscorer ») : identifie le buteur le plus en forme / tireur de penalties parmi les titulaires avec sa probabilité et sa cote FR estimée.
+    6) Compositions probables ou officielles (formation et 11 joueurs titulaires).
+    7) Arbitre officiel et son profil disciplinaire (Sévère / Équilibré / Permissif).
+    8) Cotes 1N2 des bookmakers agréés ANJ en France (Betclic, Winamax, Unibet, ParionsSport), Plus/Moins 2.5 buts, BTTS et Résultat Mi-Temps (1N2 MT).
+    9) Analyse tactique complète en français (4-5 phrases synthétiques intégrant classement/enjeu, climat vestiaire et d'éventuelles rotations d'effectif).
 
     Réponds UNIQUEMENT avec un objet JSON valide sans texte avant ni après :
     {{
@@ -516,7 +577,9 @@ def analyze_match_with_gemini_search(match: Dict, fr_odds_entry: Optional[Dict] 
       "morale_shift_away": float (-0.10 à +0.08),
       "rotation_penalty_home": float (-0.25 à 0.0, négatif si {home} aligne une équipe bis / fait tourner avant un choc C1/C3),
       "rotation_penalty_away": float (-0.25 à 0.0, négatif si {away} aligne une équipe bis / fait tourner avant un choc C1/C3),
+      "synthetic_turf": boolean (true uniquement si le stade est en gazon synthétique),
       "press_alerts": ["Résumé court d'une alerte presse / vestiaire / coach / turnover avant C1 si détectée, sinon liste vide []"],
+      "top_scorer_pick": {{"player": "Nom du buteur en forme", "team": "{home} ou {away}", "odd": float, "prob": int}},
       "xg_home": float (0.40 à 3.50),
       "xg_away": float (0.30 à 3.20),
       "fatigue_home": float (-0.12 à 0.0),
@@ -543,7 +606,7 @@ def analyze_match_with_gemini_search(match: Dict, fr_odds_entry: Optional[Dict] 
       "referee_name": "Nom de l'arbitre",
       "referee_strictness": "Sévère ou Équilibré ou Permissif",
       "referee_summary": "Analyse courte de son profil disciplinaire",
-      "reasoning": "Analyse tactique détaillée en français intégrant forme, H2H, xG, absents clés, fatigue et météo."
+      "reasoning": "Analyse tactique détaillée en français intégrant classement, forme, H2H, xG, absents clés, fatigue et météo."
     }}
     """
 
@@ -584,7 +647,9 @@ def analyze_match_with_gemini_search(match: Dict, fr_odds_entry: Optional[Dict] 
                 "morale_shift_away": max(-0.10, min(0.08, float(parsed.get("morale_shift_away", 0.0)))),
                 "rotation_penalty_home": max(-0.25, min(0.0, float(parsed.get("rotation_penalty_home", 0.0)))),
                 "rotation_penalty_away": max(-0.25, min(0.0, float(parsed.get("rotation_penalty_away", 0.0)))),
+                "synthetic_turf": bool(parsed.get("synthetic_turf", False)),
                 "press_alerts": [str(x).strip() for x in (parsed.get("press_alerts") or []) if str(x).strip()][:4],
+                "top_scorer_pick": parsed.get("top_scorer_pick") or default_ctx["top_scorer_pick"],
                 "xg_home": max(0.35, min(3.65, float(parsed.get("xg_home", 1.48)))),
                 "xg_away": max(0.25, min(3.35, float(parsed.get("xg_away", 1.18)))),
                 "fatigue_home": max(-0.15, min(0.0, float(parsed.get("fatigue_home", 0.0)))),
@@ -685,30 +750,62 @@ def _injury_xg_impact(injuries: List[Dict], home_team: str, away_team: str) -> T
     return max(0.65, h_att_mult * h_def_leak), max(0.65, a_att_mult * a_def_leak)
 
 
-def _fetch_existing_opening_odds() -> Dict[int, Dict[str, float]]:
-    """Récupère les cotes d'ouverture déjà stockées dans Supabase pour détecter les Dropping Odds."""
+def _standings_stakes_bonus(standing: Dict) -> float:
+    """Mesure l'enjeu au classement ESPN (top 4 / titre ou zone de relégation)."""
+    if not standing:
+        return 0.0
+    rank = int(standing.get("rank") or 0)
+    total = int(standing.get("total_teams") or 18)
+    if rank <= 0 or total < 6:
+        return 0.0
+    if rank <= 4:
+        return 0.035  # Course au titre / Ligue des Champions
+    if rank >= total - 2:
+        return 0.030  # Opération maintien / survie
+    return 0.0
+
+
+def _fetch_calibration_history() -> Tuple[Dict[int, Dict[str, float]], float]:
+    """Récupère les cotes d'ouverture ET calcule le Brier Score historique pour auto-calibrer tau."""
     opening_map: Dict[int, Dict[str, float]] = {}
+    tau_calibrated = 0.86
     if not SUPABASE_URL or not SUPABASE_SERVICE_KEY:
-        return opening_map
+        return opening_map, tau_calibrated
     try:
         res = requests.get(
-            f"{SUPABASE_URL}/rest/v1/predictions?select=fixture_id,payload&limit=150",
+            f"{SUPABASE_URL}/rest/v1/predictions?select=fixture_id,payload&limit=180",
             headers={"apikey": SUPABASE_SERVICE_KEY, "Authorization": f"Bearer {SUPABASE_SERVICE_KEY}"},
             timeout=6,
         )
         if res.status_code == 200:
+            brier_errors: List[float] = []
             for row in res.json() or []:
                 fid = row.get("fixture_id")
                 p = row.get("payload") or {}
                 op = p.get("opening_odds") or p.get("bookmaker_odds")
                 if fid and isinstance(op, dict):
                     opening_map[int(fid)] = op
+                st = p.get("settlement_status")
+                if st in ("won", "lost"):
+                    odd = max(1.05, float(p.get("bookmaker_odd") or 1.6))
+                    implied_p = min(0.95, 1.0 / odd)
+                    outcome = 1.0 if st == "won" else 0.0
+                    brier_errors.append((implied_p - outcome) ** 2)
+            if len(brier_errors) >= 12:
+                avg_brier = sum(brier_errors) / len(brier_errors)
+                # Si Brier Score élevé (> 0.24), adoucit tau vers 0.94 ; s'il est très bon (< 0.19), affine à 0.83
+                tau_calibrated = round(max(0.82, min(0.96, 0.72 + avg_brier * 0.65)), 3)
     except Exception:
         pass
-    return opening_map
+    return opening_map, tau_calibrated
 
 
-def compute_final_prediction(match: Dict, ai_ctx: Dict, opening_odds: Optional[Dict[str, float]] = None) -> Dict:
+def compute_final_prediction(
+    match: Dict,
+    ai_ctx: Dict,
+    opening_odds: Optional[Dict[str, float]] = None,
+    tau_calibrated: float = 0.86,
+) -> Dict:
     odds = ai_ctx.get("odds") or {"home": 2.15, "draw": 3.35, "away": 3.25}
     oh = max(1.05, float(odds.get("home", 2.15)))
     od = max(1.05, float(odds.get("draw", 3.35)))
@@ -729,31 +826,31 @@ def compute_final_prediction(match: Dict, ai_ctx: Dict, opening_odds: Optional[D
     # 1. De-vigging Power (retrait de la marge bookmaker sans écraser les favoris)
     inv_h, inv_d, inv_a = 1.0 / oh, 1.0 / od, 1.0 / oa
     overround = inv_h + inv_d + inv_a
-    mkt_p1 = (inv_h / overround) ** 0.90
-    mkt_pn = (inv_d / overround) ** 1.06
-    mkt_p2 = (inv_a / overround) ** 1.00
-    mkt_sum = mkt_p1 + mkt_pn + mkt_p2
-    mkt_p1, mkt_pn, mkt_p2 = mkt_p1 / mkt_sum, mkt_pn / mkt_sum, mkt_p2 / mkt_sum
-
-    # 2. Matrice Dixon-Coles + Poisson Bivariée (Forme + Bilan Dom/Ext + Absents + Fatigue + Morale + Rotation)
+    # 2. Matrice Dixon-Coles + Poisson Bivariée (Forme + Bilan Dom/Ext + Classement + Voyage + Synthétique + Absents + Morale + Rotation)
     form_h = 0.45 * _record_strength_bonus(match.get("home_record") or "") + 0.55 * _record_strength_bonus(
         match.get("home_venue_record") or ""
-    )
+    ) + _standings_stakes_bonus(match.get("home_standing") or {})
     form_a = 0.45 * _record_strength_bonus(match.get("away_record") or "") + 0.55 * _record_strength_bonus(
         match.get("away_venue_record") or ""
-    )
+    ) + _standings_stakes_bonus(match.get("away_standing") or {})
+
+    travel_km = int(match.get("travel_distance_km") or 0)
+    travel_pen_a = -min(0.06, (travel_km / 3500.0) * 0.05) if travel_km >= 1200 else 0.0
+    turf_bonus_h = 0.045 if ai_ctx.get("synthetic_turf") else 0.0
+    turf_pen_a = -0.055 if ai_ctx.get("synthetic_turf") else 0.0
+
     inj_mult_h, inj_mult_a = _injury_xg_impact(
         ai_ctx.get("injuries") or [], match["home_team"], match["away_team"]
     )
     fat_h = 1.0 + float(ai_ctx.get("fatigue_home", 0.0))
-    fat_a = 1.0 + float(ai_ctx.get("fatigue_away", 0.0))
+    fat_a = 1.0 + float(ai_ctx.get("fatigue_away", 0.0)) + travel_pen_a
     rot_h = float(ai_ctx.get("rotation_penalty_home", 0.0))
     rot_a = float(ai_ctx.get("rotation_penalty_away", 0.0))
     morale_h = float(ai_ctx.get("morale_shift_home", 0.0))
     morale_a = float(ai_ctx.get("morale_shift_away", 0.0))
 
-    lam_h = max(0.32, float(ai_ctx.get("xg_home", 1.48)) * (1.0 + form_h - form_a * 0.55 + morale_h * 0.8 + rot_h) * inj_mult_h * fat_h)
-    lam_a = max(0.22, float(ai_ctx.get("xg_away", 1.18)) * (1.0 + form_a - form_h * 0.55 + morale_a * 0.8 + rot_a) * inj_mult_a * fat_a)
+    lam_h = max(0.32, float(ai_ctx.get("xg_home", 1.48)) * (1.0 + form_h - form_a * 0.55 + morale_h * 0.8 + rot_h + turf_bonus_h) * inj_mult_h * fat_h)
+    lam_a = max(0.22, float(ai_ctx.get("xg_away", 1.18)) * (1.0 + form_a - form_h * 0.55 + morale_a * 0.8 + rot_a + turf_pen_a) * inj_mult_a * fat_a)
 
     pois_1 = pois_n = pois_2 = 0.0
     pois_over25 = 0.0
@@ -806,19 +903,8 @@ def compute_final_prediction(match: Dict, ai_ctx: Dict, opening_odds: Optional[D
         + drop_shift_a
         - h2h_edge,
     )
-    raw_pn = max(0.07, 0.52 * mkt_pn + 0.48 * pois_n)
-
-    # Garde-fou 1 : Ancrage Bayesian Shrinkage sur les gros outsiders (cote > 3.20)
-    # Évite qu'un modèle Poisson ne surestime artificiellement un outsider à @6.20
-    if oh > 3.20:
-        shrink = min(0.75, (oh - 3.20) * 0.18)
-        raw_p1 = raw_p1 * (1.0 - shrink) + mkt_p1 * shrink
-    if oa > 3.20:
-        shrink = min(0.75, (oa - 3.20) * 0.18)
-        raw_p2 = raw_p2 * (1.0 - shrink) + mkt_p2 * shrink
-
-    # Temperature sharpening (tau = 0.86) pour affiner la confiance sur les signaux convergents
-    tau_inv = 1.0 / 0.86
+    # Temperature sharpening auto-calibré par Brier Score historique
+    tau_inv = 1.0 / max(0.75, min(1.0, tau_calibrated))
     p1 = raw_p1 ** tau_inv
     pn = raw_pn ** tau_inv
     p2 = raw_p2 ** tau_inv
@@ -831,6 +917,17 @@ def compute_final_prediction(match: Dict, ai_ctx: Dict, opening_odds: Optional[D
         elif diff < 0:
             p2 += 0.24 * abs(diff)
             p1 = max(0.02, p1 - 0.16 * abs(diff))
+
+        # Intégration télémétrie Live ESPN (cartons rouges & tirs cadrés)
+        tel = match.get("live_telemetry") or {}
+        rc_h = int(tel.get("red_cards_home") or 0)
+        rc_a = int(tel.get("red_cards_away") or 0)
+        if rc_h > rc_a:
+            p2 += 0.22 * (rc_h - rc_a)
+            p1 = max(0.02, p1 - 0.18 * (rc_h - rc_a))
+        elif rc_a > rc_h:
+            p1 += 0.22 * (rc_a - rc_h)
+            p2 = max(0.02, p2 - 0.18 * (rc_a - rc_h))
 
     tot = p1 + pn + p2
     p1_pct = round((p1 / tot) * 100, 1)
@@ -938,6 +1035,9 @@ def compute_final_prediction(match: Dict, ai_ctx: Dict, opening_odds: Optional[D
         "referee_strictness": ai_ctx.get("referee_strictness") or "Équilibré",
         "referee_summary": ai_ctx.get("referee_summary") or "Profil disciplinaire standard.",
         "press_alerts": ai_ctx.get("press_alerts") or [],
+        "top_scorer_pick": ai_ctx.get("top_scorer_pick") or {},
+        "travel_distance_km": travel_km,
+        "synthetic_turf": bool(ai_ctx.get("synthetic_turf", False)),
         "ai_reasoning": ai_ctx.get("reasoning") or "",
     }
 
@@ -972,13 +1072,16 @@ def upsert_prediction_to_supabase(fixture_id: int, match_label: str, payload: Di
 
 
 def _process_single_match(
-    m: Dict, fr_odds_cache: Dict[str, Dict], opening_odds_cache: Dict[int, Dict[str, float]]
+    m: Dict,
+    fr_odds_cache: Dict[str, Dict],
+    opening_odds_cache: Dict[int, Dict[str, float]],
+    tau_calibrated: float,
 ) -> Tuple[str, int, bool]:
     """Analyse un match via Gemini Search + Bookmakers FR + Dixon-Coles et le synchronise dans Supabase."""
     label = f"{m['home_team']} vs {m['away_team']}"
     fr_entry = _find_fr_odds_for_match(m["home_team"], m["away_team"], fr_odds_cache)
     ctx = analyze_match_with_gemini_search(m, fr_entry)
-    payload = compute_final_prediction(m, ctx, opening_odds_cache.get(m["fixture_id"]))
+    payload = compute_final_prediction(m, ctx, opening_odds_cache.get(m["fixture_id"]), tau_calibrated)
     payload["odds_source"] = "official_fr" if fr_entry else "ai_estimated"
     ok = upsert_prediction_to_supabase(m["fixture_id"], label, payload)
     abs_count = len(payload.get("injuries_list") or [])
@@ -996,12 +1099,16 @@ def main():
     if fr_odds_cache:
         print(f"[Cotes FR] {len(fr_odds_cache)} affiche(s) récupérées depuis les bookmakers agréés France.", flush=True)
 
-    opening_odds_cache = _fetch_existing_opening_odds()
+    opening_odds_cache, tau_calibrated = _fetch_calibration_history()
+    print(f"[Calibration] Paramètre température auto-calibré (Brier) : tau={tau_calibrated}", flush=True)
     unique_matches = {m["fixture_id"]: m for m in matches}
     items = list(unique_matches.values())[:45]
 
     with ThreadPoolExecutor(max_workers=8) as pool:
-        futures = [pool.submit(_process_single_match, m, fr_odds_cache, opening_odds_cache) for m in items]
+        futures = [
+            pool.submit(_process_single_match, m, fr_odds_cache, opening_odds_cache, tau_calibrated)
+            for m in items
+        ]
         for idx, fut in enumerate(as_completed(futures), start=1):
             label, abs_count, ok = fut.result()
             print(f" [{idx}/{len(items)}] {label} | Absents : {abs_count} | Sync Supabase : {ok}", flush=True)
