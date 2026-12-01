@@ -57,6 +57,10 @@
             </nav>
 
             <div class="flex items-center gap-2">
+                <button id="btn-live-alerts" onclick="toggleLiveAudioAlerts()" title="Activer les alertes sonores & notifications de buts en direct" class="px-2.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-xs font-bold text-slate-300 transition cursor-pointer flex items-center gap-1.5">
+                    <span id="live-alert-icon">🔕</span>
+                    <span class="hidden sm:inline" id="live-alert-label">Alertes Live</span>
+                </button>
                 <div id="user-badge-box" class="hidden items-center gap-2 bg-slate-900 border border-slate-700 px-3 py-1.5 rounded-xl">
                     <span id="user-display-name" class="text-xs font-bold text-white">Membre</span>
                     <span id="user-role-tag" class="px-2 py-0.5 rounded-md text-[10px] font-extrabold bg-emerald-500/20 text-emerald-300">GRATUIT</span>
@@ -195,48 +199,82 @@
                             </span>
                             <span class="text-[11px] text-slate-400">Cote min. 1.15</span>
                         </div>
-                        <h3 class="text-sm font-black text-white">Sélections Haute Fiabilité</h3>
-                        <p class="text-[11px] text-slate-400 mb-3">Marchés validés avec probabilité IA ≥ 80 % et cote ≥ 1.15</p>
-                        <div id="high-prob-picks-list" class="space-y-2 max-h-72 overflow-y-auto pr-1"></div>
+                        <p class="text-[11px] text-slate-400 mb-3">Sélections ultra-sécurisées avec probabilité IA supérieure à 80 %.</p>
+                        <div id="high-prob-picks-list" class="space-y-2"></div>
                     </div>
                 </div>
 
-                <!-- 2. Value Bets & Cotes Attractives (1.80 à 4.20) -->
+                <!-- 2. Value Bets & Cotes Attractives (1.80 - 4.20) -->
                 <div class="glass-panel rounded-2xl p-5 border-amber-500/35 flex flex-col justify-between gap-3 relative overflow-hidden">
                     <div>
                         <div class="flex items-center justify-between mb-2">
                             <span class="px-2.5 py-0.5 rounded-full bg-amber-500/20 text-amber-300 text-[11px] font-extrabold border border-amber-500/30">
-                                💎 VALUE BETS • 1.80 – 4.20
+                                💎 VALUE BETS (1.80 – 4.20)
                             </span>
-                            <span class="text-[11px] text-amber-300 font-bold">Edge IA &gt; Bookmaker</span>
+                            <span class="text-[11px] text-slate-400">Edge IA positif</span>
                         </div>
-                        <h3 class="text-sm font-black text-white">Value Bets & Cotes Attractives</h3>
-                        <p class="text-[11px] text-slate-400 mb-3">Cotes sous-évaluées par les bookmakers face à la probabilité IA</p>
-                        <div id="attractive-odds-list" class="space-y-2 max-h-72 overflow-y-auto pr-1"></div>
+                        <p class="text-[11px] text-slate-400 mb-3">Cotes sous-évaluées par les bookmakers FR selon le modèle Dixon-Coles.</p>
+                        <div id="attractive-odds-list" class="space-y-2"></div>
                     </div>
                 </div>
 
-                <!-- 3. Ticket Combiné Mixte Intelligent (Cible Cote 15 à 20 & Personnalisable) -->
+                <!-- 3. Ticket Combiné Mixte Intelligent (Cote cible 15 - 20) -->
                 <div class="glass-panel rounded-2xl p-5 border-sky-500/35 flex flex-col justify-between gap-3 relative overflow-hidden">
                     <div>
                         <div class="flex items-center justify-between mb-2">
                             <span class="px-2.5 py-0.5 rounded-full bg-sky-500/20 text-sky-300 text-[11px] font-extrabold border border-sky-500/30">
-                                🚀 COMBINÉ MIXTE IA (15 – 20)
+                                🚀 COMBINÉ MIXTE (<span id="combo-count-label">0</span>)
                             </span>
-                            <span id="combo-total-odd" class="text-xs font-black text-sky-300 bg-sky-950/80 px-2.5 py-0.5 rounded-lg border border-sky-500/30">Cote --</span>
+                            <div class="flex items-center gap-1.5">
+                                <span id="combo-total-odd" class="text-xs font-black text-sky-300">Cote --</span>
+                                <button onclick="resetCustomCombo()" title="Réinitialiser le combiné IA" class="text-[11px] text-slate-400 hover:text-white cursor-pointer">↻</button>
+                            </div>
                         </div>
-                        <div class="flex items-center justify-between gap-2">
-                            <h3 class="text-sm font-black text-white">Ticket Combiné (<span id="combo-count-label">0</span> matchs)</h3>
-                            <button onclick="resetCustomCombo()" class="text-[10px] font-bold text-sky-400 hover:underline cursor-pointer">↻ Auto 15-20</button>
-                        </div>
-                        <p id="combo-risk-status" class="text-[11px] text-slate-400 mb-3">Mix bases + cotes hautes • Risque plafonné entre 15 et 20</p>
+                        <p id="combo-risk-status" class="text-[11px] text-slate-400 mb-3">Mix bases + cotes hautes • Ajoutez ou décochez vos paris</p>
                         <div id="daily-combo-list" class="space-y-2 max-h-60 overflow-y-auto pr-1"></div>
                     </div>
-                    <div id="daily-combo-footer" class="pt-2.5 border-t border-slate-800 flex items-center justify-between text-xs">
-                        <span class="text-slate-400">Gain estimé (<span id="combo-stake-label">10</span> €) :</span>
-                        <strong id="combo-potential-win" class="text-emerald-400 font-black">-- €</strong>
+                    <div id="daily-combo-footer" class="pt-2.5 border-t border-slate-800 space-y-2 text-xs">
+                        <div class="flex items-center justify-between">
+                            <span class="text-slate-400">Gain estimé (<span id="combo-stake-label">10</span> €) :</span>
+                            <strong id="combo-potential-win" class="text-emerald-400 font-black">-- €</strong>
+                        </div>
+                        <button onclick="copyDailyComboToClipboard()" class="w-full py-2 rounded-xl bg-sky-500/20 hover:bg-sky-500/30 border border-sky-500/40 text-sky-300 font-extrabold text-[11px] transition cursor-pointer">
+                            📋 Copier le Ticket Combiné (Telegram / WhatsApp)
+                        </button>
                     </div>
                 </div>
+            </div>
+
+            <!-- ENCART BUTEURS DU JOUR & TOP SCORES EXACTS DIXON-COLES -->
+            <div class="glass-panel rounded-2xl p-4 border-purple-500/30 space-y-3">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <div class="flex items-center gap-2">
+                        <span class="px-2.5 py-0.5 rounded-full bg-purple-500/20 text-purple-300 text-[11px] font-extrabold border border-purple-500/30">
+                            ⚽ BUTEURS & SCORES EXACTS IA
+                        </span>
+                        <span class="text-xs font-bold text-slate-300">Sélections offensives & matrices Dixon-Coles du jour</span>
+                    </div>
+                    <button onclick="toggleScorersPanel()" id="btn-toggle-scorers" class="text-xs font-bold text-purple-300 hover:underline cursor-pointer">
+                        Afficher / Masquer
+                    </button>
+                </div>
+                <div id="scorers-exact-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5"></div>
+            </div>
+
+            <!-- FILTRES RAPIDES 1-CLIC (FAVORIS, CHUTES DE COTE SHARP, GRADE A/A+) -->
+            <div class="flex flex-wrap items-center gap-2">
+                <button id="qfilter-ALL" onclick="setQuickFilter('ALL')" class="px-3 py-1.5 rounded-xl bg-emerald-500 text-slate-950 text-xs font-black transition cursor-pointer">
+                    🔥 Tous les matchs
+                </button>
+                <button id="qfilter-FAV" onclick="setQuickFilter('FAV')" class="px-3 py-1.5 rounded-xl bg-slate-900 border border-slate-700 text-slate-300 hover:text-white text-xs font-bold transition cursor-pointer">
+                    ⭐ Mes Favoris (<span id="fav-count-badge">0</span>)
+                </button>
+                <button id="qfilter-SHARP" onclick="setQuickFilter('SHARP')" class="px-3 py-1.5 rounded-xl bg-slate-900 border border-slate-700 text-rose-300 hover:border-rose-500/40 text-xs font-bold transition cursor-pointer">
+                    📉 Chutes de Cote Sharp (<span id="sharp-count-badge">0</span>)
+                </button>
+                <button id="qfilter-GRADE_A" onclick="setQuickFilter('GRADE_A')" class="px-3 py-1.5 rounded-xl bg-slate-900 border border-slate-700 text-amber-300 hover:border-amber-500/40 text-xs font-bold transition cursor-pointer">
+                    🛡️ Haute Confiance (Grade A / A+)
+                </button>
             </div>
 
             <!-- BARRE DE FILTRES & RECHERCHE -->
@@ -291,6 +329,27 @@
                     <option value="ALL">🌍 Toutes les compétitions</option>
                 </select>
             </div>
+
+            <!-- COURBE D'ÉVOLUTION DE BANKROLL & CLASSEMENT DES MEILLEURES LIGUES IA -->
+            <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+                <div class="lg:col-span-2 glass-panel rounded-2xl p-5 border-slate-800 space-y-3">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                            <h3 class="text-sm font-black text-white">📊 Simulation d'Évolution de Bankroll (Base 100 €)</h3>
+                            <p class="text-[11px] text-slate-400">Progression cumulée en suivant les pronostics IA clôturés (mise fixe 5 € / pari)</p>
+                        </div>
+                        <span id="bankroll-sim-final" class="px-3 py-1 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-xs font-black">100.00 €</span>
+                    </div>
+                    <div id="bankroll-curve-box" class="w-full h-44 bg-slate-950/90 border border-slate-800 rounded-xl p-3 flex items-center justify-center"></div>
+                </div>
+
+                <div class="glass-panel rounded-2xl p-5 border-slate-800 space-y-3">
+                    <h3 class="text-sm font-black text-white">🏆 Top Compétitions Rentables IA</h3>
+                    <p class="text-[11px] text-slate-400">Taux de réussite réel par championnat</p>
+                    <div id="top-leagues-ranking" class="space-y-2 max-h-44 overflow-y-auto pr-1"></div>
+                </div>
+            </div>
+
             <div id="history-list-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4"></div>
         </div>
 
@@ -403,49 +462,53 @@
     </main>
 
     <!-- ======================================================================= -->
-    <!-- MODALE ANALYSE DÉTAILLÉE D'UN MATCH                                     -->
+    <!-- MODALE DÉTAIL DU MATCH                                                  -->
     <!-- ======================================================================= -->
-    <div id="match-detail-modal" class="fixed inset-0 z-50 hidden bg-slate-950/85 backdrop-blur-md flex items-center justify-center p-4 overflow-y-auto">
-        <div class="glass-panel rounded-3xl max-w-3xl w-full p-6 sm:p-8 border-slate-700 relative my-8 max-h-[90vh] overflow-y-auto">
-            <button onclick="closeMatchModal()" class="absolute top-5 right-5 w-9 h-9 rounded-full bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold flex items-center justify-center cursor-pointer">✕</button>
-            <div id="match-modal-content" class="space-y-6"></div>
+    <div id="match-detail-modal" onclick="if(event.target===this) closeMatchModal()" class="fixed inset-0 z-50 hidden bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
+        <div class="glass-panel rounded-3xl max-w-2xl w-full p-6 border-slate-700 relative my-8 max-h-[90vh] overflow-y-auto space-y-4">
+            <button onclick="closeMatchModal()" class="sticky top-0 float-right w-8 h-8 rounded-full bg-slate-800 hover:bg-slate-700 text-slate-300 font-black text-xs flex items-center justify-center cursor-pointer">✕</button>
+            <div id="match-modal-content" class="space-y-4"></div>
         </div>
     </div>
 
     <!-- ======================================================================= -->
-    <!-- MODALE CONNEXION & INSCRIPTION                                          -->
+    <!-- MODALE CONNEXION / INSCRIPTION                                          -->
     <!-- ======================================================================= -->
-    <div id="auth-modal" class="fixed inset-0 z-50 hidden bg-slate-950/85 backdrop-blur-md flex items-center justify-center p-4">
-        <div class="glass-panel rounded-3xl max-w-md w-full p-6 sm:p-8 border-slate-700 relative">
-            <button onclick="closeAuthModal()" class="absolute top-5 right-5 w-8 h-8 rounded-full bg-slate-800 text-slate-300 font-bold flex items-center justify-center cursor-pointer">✕</button>
-            <h3 id="auth-modal-title" class="text-xl font-black text-white mb-1">Connexion Membre</h3>
-            <p class="text-xs text-slate-400 mb-5">Accédez à votre espace PronoPulse AI.</p>
-
-            <form onsubmit="handleAuthSubmit(event)" class="space-y-4">
+    <div id="auth-modal" onclick="if(event.target===this) closeAuthModal()" class="fixed inset-0 z-50 hidden bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="glass-panel rounded-3xl max-w-md w-full p-6 border-slate-700 relative space-y-4">
+            <button onclick="closeAuthModal()" class="absolute top-4 right-4 w-8 h-8 rounded-full bg-slate-800 hover:bg-slate-700 text-slate-300 font-black text-xs flex items-center justify-center cursor-pointer">✕</button>
+            <h3 id="auth-modal-title" class="text-xl font-black text-white">Connexion Membre</h3>
+            <p class="text-xs text-slate-400">Accédez à votre match gratuit du jour et synchronisez votre statut VIP.</p>
+            <form onsubmit="handleAuthSubmit(event)" class="space-y-3">
                 <div id="auth-username-group" class="hidden">
-                    <label class="block text-xs font-bold text-slate-300 mb-1">Nom d'utilisateur</label>
-                    <input id="auth-username" type="text" placeholder="Ex: AlexPronos" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3.5 py-2.5 text-xs text-white">
+                    <label class="text-[11px] font-bold text-slate-300 block mb-1">Pseudo</label>
+                    <input id="auth-username" type="text" placeholder="Votre pseudo" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3.5 py-2.5 text-xs text-white focus:outline-none focus:border-emerald-500">
                 </div>
                 <div>
-                    <label class="block text-xs font-bold text-slate-300 mb-1">Adresse Email</label>
-                    <input id="auth-email" type="email" required placeholder="votre@email.fr" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3.5 py-2.5 text-xs text-white">
+                    <label class="text-[11px] font-bold text-slate-300 block mb-1">Adresse Email</label>
+                    <input id="auth-email" type="email" required placeholder="membre@exemple.fr" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3.5 py-2.5 text-xs text-white focus:outline-none focus:border-emerald-500">
                 </div>
                 <div>
-                    <label class="block text-xs font-bold text-slate-300 mb-1">Mot de passe</label>
-                    <input id="auth-password" type="password" required placeholder="••••••••" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3.5 py-2.5 text-xs text-white">
+                    <label class="text-[11px] font-bold text-slate-300 block mb-1">Mot de passe</label>
+                    <input id="auth-password" type="password" required placeholder="••••••••" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3.5 py-2.5 text-xs text-white focus:outline-none focus:border-emerald-500">
                 </div>
-                <p id="auth-error-msg" class="text-xs text-rose-400 hidden"></p>
+                <p id="auth-error-msg" class="hidden text-xs text-rose-400 font-bold"></p>
                 <button type="submit" class="w-full py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs transition cursor-pointer">
-                    Valider
+                    Continuer →
                 </button>
             </form>
-
-            <div class="mt-4 text-center">
-                <button id="auth-switch-btn" onclick="toggleAuthMode()" class="text-xs text-emerald-400 hover:underline font-semibold cursor-pointer">
-                    Pas encore de compte ? Créer un compte gratuit
-                </button>
-            </div>
+            <button id="auth-switch-btn" onclick="toggleAuthMode()" class="w-full text-center text-xs font-bold text-emerald-400 hover:underline cursor-pointer">
+                Pas encore de compte ? Créer un compte gratuit
+            </button>
         </div>
+    </div>
+
+    <!-- ======================================================================= -->
+    <!-- TOAST DE NOTIFICATION DISCRET                                           -->
+    <!-- ======================================================================= -->
+    <div id="pp-toast" class="fixed bottom-5 right-5 z-50 hidden max-w-sm bg-slate-900 border border-emerald-500/50 text-white px-4 py-3 rounded-2xl shadow-2xl text-xs font-bold flex items-center gap-2.5">
+        <span class="text-emerald-400 text-base">⚡</span>
+        <span id="pp-toast-msg">Notification</span>
     </div>
 
     <!-- ======================================================================= -->
@@ -465,8 +528,8 @@
         // =========================================================================
         // 1. CONFIGURATION SUPABASE (REMPLACEZ PAR VOS CLÉS SUPABASE)
         // =========================================================================
-        const SUPABASE_URL = "https://votre-projet.supabase.co";
-        const SUPABASE_ANON_KEY = "votre-cle-publique-anon";
+        const SUPABASE_URL = "https://ydjqybqpgwdahfymydzp.supabase.co";
+        const SUPABASE_ANON_KEY = "sb_publishable_855V8grxOJ3fKO5VInSLfA_5ljUFaM3";
 
         const isSupabaseConfigured = Boolean(
             SUPABASE_URL &&
@@ -484,46 +547,281 @@
         let authMode = "login";
         let userBankroll = Number(localStorage.getItem("pp_bankroll") || 200) || 200;
         let customComboSelections = null;
+        let favoriteFixtureIds = new Set(JSON.parse(localStorage.getItem("pp_favorites") || "[]"));
+        let activeQuickFilter = "ALL";
+        let liveAudioEnabled = localStorage.getItem("pp_live_audio") === "1";
+        let previousScoresMap = {};
         const STRIPE_PAYMENT_LINK = ""; // Optionnel : collez ici votre Stripe Payment Link (avec ?vip_success=1 en URL de retour)
+        function showToast(msg) {
+            const toast = document.getElementById("pp-toast");
+            const msgEl = document.getElementById("pp-toast-msg");
+            if (!toast || !msgEl) return;
+            msgEl.textContent = msg;
+            toast.classList.remove("hidden");
+            clearTimeout(window._ppToastTimer);
+            window._ppToastTimer = setTimeout(() => toast.classList.add("hidden"), 3200);
+        }
+
+        function copyTextSafe(text, successMsg) {
+            const ta = document.createElement("textarea");
+            ta.value = text;
+            ta.style.position = "fixed";
+            ta.style.opacity = "0";
+            document.body.appendChild(ta);
+            ta.select();
+            try {
+                document.execCommand("copy");
+                showToast(successMsg || "Copié dans le presse-papiers !");
+            } catch (e) {
+                showToast("Impossible de copier automatiquement.");
+            }
+            document.body.removeChild(ta);
+        }
+
+        function playGoalChime() {
+            if (!liveAudioEnabled) return;
+            try {
+                const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                if (!AudioCtx) return;
+                const ctx = new AudioCtx();
+                const osc = ctx.createOscillator();
+                const gain = ctx.createGain();
+                osc.type = "triangle";
+                osc.frequency.setValueAtTime(587.33, ctx.currentTime);
+                osc.frequency.setValueAtTime(880, ctx.currentTime + 0.14);
+                gain.gain.setValueAtTime(0.08, ctx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.45);
+                osc.connect(gain);
+                gain.connect(ctx.destination);
+                osc.start();
+                osc.stop(ctx.currentTime + 0.46);
+            } catch (e) {}
+        }
+
+        function toggleLiveAudioAlerts() {
+            liveAudioEnabled = !liveAudioEnabled;
+            localStorage.setItem("pp_live_audio", liveAudioEnabled ? "1" : "0");
+            updateLiveAlertButtonUI();
+            if (liveAudioEnabled) {
+                if ("Notification" in window && Notification.permission === "default") {
+                    Notification.requestPermission();
+                }
+                playGoalChime();
+                showToast("🔔 Alertes sonores & notifications de buts activées !");
+            } else {
+                showToast("🔕 Alertes Live mises en sourdine.");
+            }
+        }
+
+        function updateLiveAlertButtonUI() {
+            const icon = document.getElementById("live-alert-icon");
+            const label = document.getElementById("live-alert-label");
+            const btn = document.getElementById("btn-live-alerts");
+            if (icon) icon.textContent = liveAudioEnabled ? "🔔" : "🔕";
+            if (label) label.textContent = liveAudioEnabled ? "Alertes Actives" : "Alertes Live";
+            if (btn) {
+                btn.classList.toggle("border-emerald-500/50", liveAudioEnabled);
+                btn.classList.toggle("text-emerald-300", liveAudioEnabled);
+            }
+        }
+
+        function checkLiveGoalEvents(predictions) {
+            const nextScores = {};
+            predictions.forEach(m => {
+                const p = m.payload || {};
+                const scoreKey = `${p.goals_home ?? 0}-${p.goals_away ?? 0}`;
+                nextScores[m.fixture_id] = scoreKey;
+                const prev = previousScoresMap[m.fixture_id];
+                const isLive = ["1H", "HT", "2H", "ET", "P", "LIVE"].includes(p.status_short);
+                if (prev && prev !== scoreKey && isLive) {
+                    const alertText = `⚽ BUT EN DIRECT ! ${p.home_team} ${scoreKey} ${p.away_team}`;
+                    showToast(alertText);
+                    playGoalChime();
+                    if (liveAudioEnabled && "Notification" in window && Notification.permission === "granted") {
+                        new Notification("PronoPulse AI • But en Direct", { body: alertText });
+                    }
+                }
+            });
+            previousScoresMap = nextScores;
+        }
+
+        function toggleFavoriteMatch(event, fixtureId) {
+            if (event) event.stopPropagation();
+            if (favoriteFixtureIds.has(fixtureId)) {
+                favoriteFixtureIds.delete(fixtureId);
+                showToast("Match retiré de vos favoris.");
+            } else {
+                favoriteFixtureIds.add(fixtureId);
+                showToast("⭐ Match épinglé dans vos favoris !");
+            }
+            localStorage.setItem("pp_favorites", JSON.stringify(Array.from(favoriteFixtureIds)));
+            updateQuickFilterBadges();
+            renderHomeFeatured();
+            renderMatches();
+        }
+
+        function setQuickFilter(filterName) {
+            activeQuickFilter = filterName;
+            ["ALL", "FAV", "SHARP", "GRADE_A"].forEach(f => {
+                const btn = document.getElementById(`qfilter-${f}`);
+                if (!btn) return;
+                if (f === filterName) {
+                    btn.className = "px-3 py-1.5 rounded-xl bg-emerald-500 text-slate-950 text-xs font-black transition cursor-pointer";
+                } else {
+                    btn.className = "px-3 py-1.5 rounded-xl bg-slate-900 border border-slate-700 text-slate-300 hover:text-white text-xs font-bold transition cursor-pointer";
+                }
+            });
+            renderMatches();
+        }
+
+        function getSharpDropInfo(payload) {
+            const open = payload.opening_odds || {};
+            const cur = payload.bookmaker_odds || {};
+            let maxDropPct = 0;
+            let sideLabel = "";
+            if (open.home && cur.home && open.home > cur.home) {
+                const d = ((open.home - cur.home) / open.home) * 100;
+                if (d > maxDropPct) { maxDropPct = d; sideLabel = "1"; }
+            }
+            if (open.away && cur.away && open.away > cur.away) {
+                const d = ((open.away - cur.away) / open.away) * 100;
+                if (d > maxDropPct) { maxDropPct = d; sideLabel = "2"; }
+            }
+            return { isSharp: maxDropPct >= 5.0, dropPct: Math.round(maxDropPct), side: sideLabel };
+        }
+
+        function getBestBookmakerForPick(payload) {
+            const bkList = Array.isArray(payload.bookmakers_fr) ? payload.bookmakers_fr : [];
+            if (!bkList.length) return null;
+            const pick = (payload.recommended_pick || "").toLowerCase();
+            const home = (payload.home_team || "").toLowerCase();
+            const away = (payload.away_team || "").toLowerCase();
+            let key = null;
+            if (pick.includes("nul") && !pick.includes("double chance")) key = "draw";
+            else if (away && pick.includes(away) && !pick.includes("double chance")) key = "away";
+            else if (home && pick.includes(home) && !pick.includes("double chance")) key = "home";
+            if (!key) return null;
+
+            let bestBk = null;
+            let bestOdd = 0;
+            bkList.forEach(b => {
+                const val = Number(b[key] || 0);
+                if (val > bestOdd) {
+                    bestOdd = val;
+                    bestBk = b.bookmaker;
+                }
+            });
+            return bestBk ? { bookmaker: bestBk, odd: bestOdd } : null;
+        }
+
+        function updateQuickFilterBadges() {
+            const favBadge = document.getElementById("fav-count-badge");
+            const sharpBadge = document.getElementById("sharp-count-badge");
+            if (favBadge) favBadge.textContent = favoriteFixtureIds.size;
+            const sharpCount = allPredictions.filter(m => getSharpDropInfo(m.payload || {}).isSharp).length;
+            if (sharpBadge) sharpBadge.textContent = sharpCount;
+        }
+
+        function toggleScorersPanel() {
+            const grid = document.getElementById("scorers-exact-grid");
+            if (grid) grid.classList.toggle("hidden");
+        }
+
+        function renderScorersAndExactScoresStrip() {
+            const grid = document.getElementById("scorers-exact-grid");
+            if (!grid) return;
+            const upcoming = allPredictions.filter(m => (m.payload || {}).status_short !== "FT" && (m.payload || {}).top_scorer_pick?.player);
+            if (!hasFullVipAccess()) {
+                grid.innerHTML = `
+                    <div class="col-span-full p-3 rounded-xl bg-slate-950/90 border border-purple-500/30 flex flex-wrap items-center justify-between gap-2">
+                        <span class="text-xs text-slate-300">🔒 <strong>${upcoming.length} Buteurs en feu & Top Scores Exacts Dixon-Coles</strong> disponibles aujourd'hui.</span>
+                        <button onclick="switchTab('vip')" class="px-3 py-1 rounded-lg bg-amber-400 text-slate-950 text-[11px] font-black cursor-pointer">Débloquer VIP</button>
+                    </div>
+                `;
+                return;
+            }
+            grid.innerHTML = upcoming.slice(0, 4).map(m => {
+                const p = m.payload || {};
+                const sc = p.top_scorer_pick || {};
+                const topExact = (p.exact_scores_top3 || [])[0];
+                return `
+                    <div onclick="openMatchModal(${m.fixture_id})" class="p-3 rounded-xl bg-slate-950/90 border border-slate-800 hover:border-purple-500/40 cursor-pointer transition space-y-1">
+                        <p class="text-[10px] font-bold text-slate-400 truncate">${p.home_team} vs ${p.away_team}</p>
+                        <div class="flex items-center justify-between gap-1">
+                            <span class="text-xs font-black text-white truncate">⚽ ${sc.player}</span>
+                            <span class="px-1.5 py-0.5 rounded bg-purple-500/20 text-purple-300 text-[10px] font-black shrink-0">${Number(sc.odd || 2.4).toFixed(2)}</span>
+                        </div>
+                        ${topExact ? `<p class="text-[10px] text-emerald-400 font-bold">🎯 Score exact #1 : ${topExact.score} (${topExact.prob}%)</p>` : ""}
+                    </div>
+                `;
+            }).join("") || `<p class="col-span-full text-xs text-slate-500">Aucun buteur détecté pour le moment.</p>`;
+        }
+
+        function copyDailyComboToClipboard() {
+            if (!hasFullVipAccess()) {
+                switchTab("vip");
+                return;
+            }
+            const legs = buildMixedRiskControlledCombo(allPredictions.flatMap(extractAllMarketOptions));
+            if (!legs.length) return;
+            const totalOdd = legs.reduce((acc, l) => acc * l.odd, 1);
+            const stake = Math.max(5, Math.round(userBankroll * 0.025));
+            const lines = [
+                `🚀 TICKET COMBINÉ MIXTE PRONOPULSE AI`,
+                ...legs.map((l, idx) => `${idx + 1}. ${l.match} → ${l.label} (@${l.odd.toFixed(2)})`),
+                `📊 Cote Totale : ${totalOdd.toFixed(2)} | Mise conseillée : ${stake} € | Gain potentiel : ${(totalOdd * stake).toFixed(2)} €`
+            ];
+            copyTextSafe(lines.join("\n"), "📋 Ticket combiné copié ! Prêt à coller sur Telegram ou WhatsApp.");
+        }
+
+        function copySingleMatchTicket(fixtureId) {
+            const row = allPredictions.find(m => m.fixture_id === fixtureId);
+            if (!row) return;
+            const p = row.payload || {};
+            const stakeEur = p.kelly_stake_pct ? ((userBankroll * Number(p.kelly_stake_pct)) / 100).toFixed(2) : "10.00";
+            const text = `⚡ ANALYSE PRONOPULSE AI\n⚽ ${p.home_team} vs ${p.away_team} (${p.league})\n✅ Pronostic : ${p.recommended_pick} @ ${Number(p.bookmaker_odd || 1.5).toFixed(2)}\n🛡️ Confiance : Grade ${p.confidence_grade || "A"} | Mise ¼ Kelly : ${stakeEur} €\n🧠 ${p.ai_reasoning || ""}`;
+            copyTextSafe(text, "📋 Fiche pronostic copiée dans le presse-papiers !");
+        }
 
         const PREVIEW_SAMPLE_MATCHES = [
             {
                 fixture_id: 990001,
-                match_label: "Paris Saint-Germain vs Olympique de Marseille",
+                match_label: "Paris Saint-Germain vs Real Madrid",
                 payload: {
-                    league: "Ligue 1 • France",
+                    league: "Ligue des Champions • UEFA",
                     home_team: "Paris Saint-Germain",
-                    away_team: "Olympique de Marseille",
+                    away_team: "Real Madrid",
                     kickoff: new Date(Date.now() + 3600 * 1000 * 3).toISOString(),
                     venue: "Parc des Princes",
                     status_short: "NS",
-                    final_probabilities: { "1": "66.4%", "N": "19.8%", "2": "13.8%" },
-                    exact_scores_top3: [{ score: "2-0", prob: 13.8 }, { score: "2-1", prob: 12.4 }, { score: "1-0", prob: 11.1 }],
-                    clean_sheet_probs: { home: 46.2, away: 14.5 },
+                    final_probabilities: { "1": "48.5%", "N": "26.0%", "2": "25.5%" },
+                    exact_scores_top3: [{ score: "2-1", prob: 12.4 }, { score: "1-1", prob: 11.8 }, { score: "2-0", prob: 10.2 }],
+                    clean_sheet_probs: { home: 28.5, away: 20.0 },
                     confidence_grade: "A+",
-                    kelly_stake_pct: 3.2,
+                    kelly_stake_pct: 3.1,
+                    opening_odds: { home: 2.30, draw: 3.55, away: 3.10 },
+                    bookmaker_odds: { home: 2.08, draw: 3.50, away: 3.35 },
                     bookmakers_fr: [
-                        { bookmaker: "Betclic", home: 1.54, draw: 4.35, away: 5.60 },
-                        { bookmaker: "Winamax", home: 1.56, draw: 4.40, away: 5.70 },
-                        { bookmaker: "Unibet", home: 1.53, draw: 4.30, away: 5.50 }
+                        { bookmaker: "Betclic", home: 2.08, draw: 3.50, away: 3.35 },
+                        { bookmaker: "Winamax", home: 2.12, draw: 3.55, away: 3.40 }
                     ],
                     secondary_markets: {
-                        double_chance: { "1X": { prob: 86.2, odd: 1.15 }, "12": { prob: 80.2, odd: 1.21 }, "X2": { prob: 33.6, odd: 2.45 } },
-                        half_time: { "1": { prob: 48, odd: 2.02 }, "N": { prob: 36, odd: 2.45 }, "2": { prob: 16, odd: 5.40 } },
-                        goals_25: { over: { prob: 64, odd: 1.62 }, under: { prob: 36, odd: 2.25 } },
-                        btts: { yes: { prob: 57, odd: 1.72 }, no: { prob: 43, odd: 2.05 } }
+                        double_chance: { "1X": { prob: 82.5, odd: 1.24 }, "12": { prob: 74.0, odd: 1.28 }, "X2": { prob: 51.5, odd: 1.75 } },
+                        half_time: { "1": { prob: 38, odd: 2.65 }, "N": { prob: 40, odd: 2.20 }, "2": { prob: 22, odd: 3.70 } },
+                        goals_25: { over: { prob: 64, odd: 1.68 }, under: { prob: 36, odd: 2.15 } },
+                        btts: { yes: { prob: 66, odd: 1.62 }, no: { prob: 34, odd: 2.20 } }
                     },
-                    recommended_pick: "Victoire Paris Saint-Germain",
-                    bookmaker_odd: 1.56,
-                    value_edge_pct: "+3.6%",
-                    weather_summary: "Ciel dégagé à Paris (13°C, vent 9 km/h). Pelouse rapide.",
-                    referee_name: "Clément Turpin",
+                    recommended_pick: "Double Chance 1X (Paris Saint-Germain ou Nul)",
+                    bookmaker_odd: 1.24,
+                    value_edge_pct: "+4.6%",
+                    weather_summary: "Ciel dégagé à Paris (14°C), pelouse rapide.",
+                    referee_name: "Daniele Orsato",
                     referee_strictness: "Équilibré",
-                    referee_summary: "Arbitre expérimenté, laisse jouer mais sanctionne les fautes tactiques.",
-                    press_alerts: ["Effectif parisien au complet avant le Classique • forte dynamique à domicile"],
-                    top_scorer_pick: { player: "Ousmane Dembélé", team: "Paris Saint-Germain", odd: 2.25, prob: 46 },
+                    referee_summary: "Bonne maîtrise des grands rendez-vous européens.",
+                    press_alerts: [],
+                    top_scorer_pick: { player: "Ousmane Dembélé", team: "Paris Saint-Germain", odd: 2.55, prob: 42 },
                     injuries_list: [],
-                    ai_reasoning: "Le PSG affiche une maîtrise supérieure au Parc des Princes avec un différentiel xG nettement favorable face à une défense marseillaise exposée en transition."
+                    ai_reasoning: "Avantage domicile fort au Parc des Princes avec une forte chute de cote observée sur le marché français."
                 }
             },
             {
@@ -735,8 +1033,11 @@
                     allPredictions = Array.isArray(data) ? data : [];
                 }
 
+                checkLiveGoalEvents(allPredictions);
+                updateQuickFilterBadges();
                 populateLeagueDropdown();
                 computeRealPerformanceStats(allPredictions);
+                renderScorersAndExactScoresStrip();
                 renderHighProbAndComboSections();
                 renderHomeFeatured();
                 renderMatches();
@@ -746,8 +1047,10 @@
             } catch (err) {
                 console.error("Erreur de chargement des prédictions:", err);
                 allPredictions = PREVIEW_SAMPLE_MATCHES;
+                updateQuickFilterBadges();
                 populateLeagueDropdown();
                 computeRealPerformanceStats(allPredictions);
+                renderScorersAndExactScoresStrip();
                 renderHighProbAndComboSections();
                 renderHomeFeatured();
                 renderMatches();
@@ -1051,6 +1354,9 @@
             const probs = p.final_probabilities || { "1": "--", "N": "--", "2": "--" };
             const stakePct = Number(p.kelly_stake_pct || 0);
             const stakeEur = stakePct > 0 ? ((userBankroll * stakePct) / 100).toFixed(2) : null;
+            const isFav = favoriteFixtureIds.has(row.fixture_id);
+            const sharpInfo = getSharpDropInfo(p);
+            const bestBk = getBestBookmakerForPick(p);
 
             let statusBadge = `<span class="text-[11px] font-bold text-slate-400">🕒 ${kickoffTime}</span>`;
             if (isLive) {
@@ -1066,8 +1372,10 @@
                 <div onclick="${unlocked ? `openMatchModal(${row.fixture_id})` : `switchTab('vip')`}" class="glass-panel match-card rounded-2xl p-5 flex flex-col justify-between gap-4 cursor-pointer">
                     <div class="flex items-center justify-between gap-2">
                         <div class="flex items-center gap-1.5 min-w-0">
+                            <button onclick="toggleFavoriteMatch(event, ${row.fixture_id})" title="Épingler en favori" class="text-sm leading-none cursor-pointer ${isFav ? "text-amber-400" : "text-slate-600 hover:text-amber-300"}">★</button>
                             <span class="text-[11px] font-extrabold text-emerald-400 truncate">${p.league || "Compétition"}</span>
                             ${isFreeOfDay ? `<span class="px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 text-[9px] font-black shrink-0">🎁 OFFERT</span>` : ""}
+                            ${sharpInfo.isSharp ? `<span class="px-1.5 py-0.5 rounded bg-rose-500/20 text-rose-300 text-[9px] font-black shrink-0">📉 -${sharpInfo.dropPct}%</span>` : ""}
                         </div>
                         ${statusBadge}
                     </div>
@@ -1101,17 +1409,20 @@
                     </div>
 
                     ${unlocked ? `
-                        <div class="pt-2 border-t border-slate-800/80 flex items-center justify-between gap-2">
-                            <div class="min-w-0">
-                                <span class="text-[10px] uppercase tracking-wider text-slate-400 block">
-                                    Conseil IA ${p.confidence_grade ? `<span class="ml-1 px-1.5 py-0.2 rounded bg-emerald-500/20 text-emerald-300 font-black">Grade ${p.confidence_grade}</span>` : ""}
-                                </span>
-                                <strong class="text-xs font-black text-emerald-400 truncate block">${p.recommended_pick || "Analyse prête"}</strong>
+                        <div class="pt-2 border-t border-slate-800/80 space-y-1.5">
+                            <div class="flex items-center justify-between gap-2">
+                                <div class="min-w-0">
+                                    <span class="text-[10px] uppercase tracking-wider text-slate-400 block">
+                                        Conseil IA ${p.confidence_grade ? `<span class="ml-1 px-1.5 py-0.2 rounded bg-emerald-500/20 text-emerald-300 font-black">Grade ${p.confidence_grade}</span>` : ""}
+                                    </span>
+                                    <strong class="text-xs font-black text-emerald-400 truncate block">${p.recommended_pick || "Analyse prête"}</strong>
+                                </div>
+                                <div class="flex items-center gap-1.5 shrink-0">
+                                    ${stakeEur ? `<span class="text-[10px] font-bold text-sky-300 bg-sky-950/80 px-2 py-0.5 rounded border border-sky-500/30">${stakeEur} €</span>` : ""}
+                                    <span class="px-2.5 py-1 rounded-lg bg-emerald-500 text-slate-950 font-black text-xs">${Number(p.bookmaker_odd || 1.5).toFixed(2)}</span>
+                                </div>
                             </div>
-                            <div class="flex items-center gap-1.5 shrink-0">
-                                ${stakeEur ? `<span class="text-[10px] font-bold text-sky-300 bg-sky-950/80 px-2 py-0.5 rounded border border-sky-500/30">${stakeEur} €</span>` : ""}
-                                <span class="px-2.5 py-1 rounded-lg bg-emerald-500 text-slate-950 font-black text-xs">${Number(p.bookmaker_odd || 1.5).toFixed(2)}</span>
-                            </div>
+                            ${bestBk ? `<div class="text-[10px] text-slate-400 flex items-center justify-between"><span>🏆 Meilleure cote FR : <strong class="text-amber-300">${bestBk.bookmaker} @ ${bestBk.odd.toFixed(2)}</strong></span></div>` : ""}
                         </div>
                     ` : `
                         <div class="pt-2 border-t border-slate-800/80 flex items-center justify-between gap-2">
@@ -1141,6 +1452,9 @@
 
             const filtered = allPredictions.filter(m => {
                 const p = m.payload || {};
+                if (activeQuickFilter === "FAV" && !favoriteFixtureIds.has(m.fixture_id)) return false;
+                if (activeQuickFilter === "SHARP" && !getSharpDropInfo(p).isSharp) return false;
+                if (activeQuickFilter === "GRADE_A" && !["A+", "A"].includes(p.confidence_grade)) return false;
                 if (leagueVal !== "ALL" && p.league !== leagueVal) return false;
                 if (statusVal === "LIVE" && !["1H", "HT", "2H", "ET", "P", "LIVE"].includes(p.status_short)) return false;
                 if (statusVal === "FT" && p.status_short !== "FT") return false;
@@ -1148,6 +1462,8 @@
                 if (q && !`${p.home_team} ${p.away_team} ${p.league}`.toLowerCase().includes(q)) return false;
                 return true;
             });
+
+            filtered.sort((a, b) => (favoriteFixtureIds.has(b.fixture_id) ? 1 : 0) - (favoriteFixtureIds.has(a.fixture_id) ? 1 : 0));
 
             grid.innerHTML = filtered.length
                 ? filtered.map(buildMatchCardHTML).join("")
@@ -1222,6 +1538,31 @@
                                 + Combiné
                             </button>
                         ` : ""}
+                        <button onclick="copySingleMatchTicket(${row.fixture_id})" class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 font-extrabold text-xs cursor-pointer">
+                            📋 Partager
+                        </button>
+                    </div>
+                </div>
+
+                <!-- MINI-CALCULATEUR DE COUVERTURE / CASHOUT SÉCURISÉ -->
+                <div class="bg-slate-950 border border-slate-800 rounded-2xl p-4 space-y-2 text-xs">
+                    <div class="flex items-center justify-between">
+                        <h4 class="font-black text-sky-300">⚖️ Calculateur de Couverture / Sécurisation Live</h4>
+                        <span class="text-[10px] text-slate-400">Gain garanti quel que soit le score final</span>
+                    </div>
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 items-center">
+                        <div>
+                            <label class="text-[10px] text-slate-400 block mb-1">Gain attendu si pari passe (€)</label>
+                            <input id="hedge-target-win" type="number" value="100" oninput="computeHedgeCoverage()" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white font-bold">
+                        </div>
+                        <div>
+                            <label class="text-[10px] text-slate-400 block mb-1">Cote inverse en direct (ex: Nul/X2)</label>
+                            <input id="hedge-opp-odd" type="number" step="0.05" value="3.40" oninput="computeHedgeCoverage()" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white font-bold">
+                        </div>
+                        <div class="bg-slate-900 border border-slate-800 rounded-xl p-2 text-center">
+                            <span class="text-[10px] text-slate-400 block">Mise couverture conseillée</span>
+                            <strong id="hedge-result-label" class="text-xs font-black text-emerald-400">29.41 € (Gain net +70.59 €)</strong>
+                        </div>
                     </div>
                 </div>
 
@@ -1319,47 +1660,14 @@
             if (modal) modal.classList.add("hidden");
         }
 
-        // =========================================================================
-        // 8. MISE À JOUR INTERFACE UTILISATEUR & ADMIN
-        // =========================================================================
-        function refreshUserUI() {
-            const badgeBox = document.getElementById("user-badge-box");
-            const btnAuth = document.getElementById("btn-open-auth");
-            const navAdmin = document.getElementById("nav-admin");
-            const nameEl = document.getElementById("user-display-name");
-            const roleEl = document.getElementById("user-role-tag");
-
-            if (currentUser) {
-                if (badgeBox) { badgeBox.classList.remove("hidden"); badgeBox.classList.add("flex"); }
-                if (btnAuth) btnAuth.classList.add("hidden");
-                if (nameEl) nameEl.textContent = currentUser.username || currentUser.email.split("@")[0];
-
-                const isAdmin = currentUser.role === "admin" || (currentUser.email || "").trim().toLowerCase() === String.fromCharCode(..._0xA1);
-                if (roleEl) {
-                    if (isAdmin) {
-                        roleEl.textContent = "ADMIN";
-                        roleEl.className = "px-2 py-0.5 rounded-md text-[10px] font-extrabold bg-purple-500/25 text-purple-300";
-                    } else if (currentUser.is_vip) {
-                        roleEl.textContent = "VIP";
-                        roleEl.className = "px-2 py-0.5 rounded-md text-[10px] font-extrabold bg-amber-500/25 text-amber-300";
-                    } else {
-                        roleEl.textContent = "GRATUIT";
-                        roleEl.className = "px-2 py-0.5 rounded-md text-[10px] font-extrabold bg-emerald-500/20 text-emerald-300";
-                    }
-                }
-                if (navAdmin) {
-                    if (isAdmin) {
-                        navAdmin.classList.remove("hidden");
-                        navAdmin.style.display = "inline-flex";
-                    } else {
-                        navAdmin.classList.add("hidden");
-                        navAdmin.style.display = "none";
-                    }
-                }
-            } else {
-                if (badgeBox) { badgeBox.classList.add("hidden"); badgeBox.classList.remove("flex"); }
-                if (btnAuth) btnAuth.classList.remove("hidden");
-                if (navAdmin) { navAdmin.classList.add("hidden"); navAdmin.style.display = "none"; }
+        function computeHedgeCoverage() {
+            const targetWin = Math.max(1, Number((document.getElementById("hedge-target-win") || {}).value) || 100);
+            const oppOdd = Math.max(1.05, Number((document.getElementById("hedge-opp-odd") || {}).value) || 3.40);
+            const hedgeStake = targetWin / oppOdd;
+            const guaranteedNet = targetWin - hedgeStake;
+            const resEl = document.getElementById("hedge-result-label");
+            if (resEl) {
+                resEl.textContent = `${hedgeStake.toFixed(2)} € (Gain net +${guaranteedNet.toFixed(2)} €)`;
             }
         }
 
@@ -1475,46 +1783,71 @@
             const grid = document.getElementById("history-list-grid");
             if (!grid) return;
             const leagueVal = (document.getElementById("history-league-filter") || {}).value || "ALL";
-            const settled = allPredictions.filter(m => {
-                const p = m.payload || {};
-                if (!["won", "lost"].includes(p.settlement_status)) return false;
-                if (leagueVal !== "ALL" && p.league !== leagueVal) return false;
-                return true;
-            });
+            const allSettled = allPredictions.filter(m => ["won", "lost"].includes((m.payload || {}).settlement_status));
+            const settled = allSettled.filter(m => leagueVal === "ALL" || (m.payload || {}).league === leagueVal);
+
+            renderBankrollEvolutionAndLeagues(allSettled);
 
             grid.innerHTML = settled.length
                 ? settled.map(buildMatchCardHTML).join("")
                 : `<div class="col-span-full glass-panel rounded-2xl p-8 text-center text-sm text-slate-400">Aucun match clôturé disponible pour ce filtre.</div>`;
         }
 
-        async function adminToggleMemberVip(enableVip) {
-            const emailInput = document.getElementById("admin-vip-email");
-            const feedback = document.getElementById("admin-vip-feedback");
-            const target = (emailInput.value || "").trim().toLowerCase();
-            if (!target) return;
+        function renderBankrollEvolutionAndLeagues(settledList) {
+            const curveBox = document.getElementById("bankroll-curve-box");
+            const finalEl = document.getElementById("bankroll-sim-final");
+            const leaguesBox = document.getElementById("top-leagues-ranking");
 
-            const vipRegistry = JSON.parse(localStorage.getItem("pp_vip_emails") || "[]");
-            const updatedReg = enableVip
-                ? Array.from(new Set([...vipRegistry, target]))
-                : vipRegistry.filter(e => e !== target);
-            localStorage.setItem("pp_vip_emails", JSON.stringify(updatedReg));
-
-            if (supabaseClient) {
-                try {
-                    await supabaseClient.from("profiles").update({
-                        is_vip: enableVip,
-                        vip_plan: enableVip ? "VIP Offert Admin" : "Gratuit"
-                    }).eq("email", target);
-                } catch (e) {
-                    console.warn("Mise à jour profil Supabase:", e);
+            if (curveBox) {
+                if (!settledList.length) {
+                    curveBox.innerHTML = `<p class="text-xs text-slate-500">La courbe apparaîtra automatiquement dès les premiers matchs clôturés.</p>`;
+                } else {
+                    let bank = 100.0;
+                    const points = [bank];
+                    [...settledList].reverse().forEach(m => {
+                        const p = m.payload || {};
+                        const odd = Number(p.bookmaker_odd || 1.65);
+                        bank += p.settlement_status === "won" ? 5 * (odd - 1) : -5;
+                        points.push(Number(bank.toFixed(2)));
+                    });
+                    if (finalEl) {
+                        finalEl.textContent = `${bank.toFixed(2)} € (${bank >= 100 ? "+" : ""}${(bank - 100).toFixed(1)}%)`;
+                    }
+                    const minV = Math.min(...points) * 0.96;
+                    const maxV = Math.max(...points) * 1.04;
+                    const span = Math.max(1, maxV - minV);
+                    const svgPts = points.map((val, i) => {
+                        const x = points.length === 1 ? 150 : (i / (points.length - 1)) * 300;
+                        const y = 110 - ((val - minV) / span) * 95;
+                        return `${x.toFixed(1)},${y.toFixed(1)}`;
+                    }).join(" ");
+                    curveBox.innerHTML = `
+                        <svg viewBox="0 0 300 120" class="w-full h-full overflow-visible">
+                            <polyline fill="none" stroke="#10b981" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" points="${svgPts}" />
+                        </svg>
+                    `;
                 }
             }
 
-            if (feedback) {
-                feedback.textContent = enableVip
-                    ? `✅ Statut VIP activé pour ${target}`
-                    : `ℹ️ Statut VIP retiré pour ${target}`;
-                feedback.classList.remove("hidden");
+            if (leaguesBox) {
+                const byLeague = {};
+                settledList.forEach(m => {
+                    const p = m.payload || {};
+                    const lg = p.league || "Autre";
+                    if (!byLeague[lg]) byLeague[lg] = { wins: 0, total: 0 };
+                    byLeague[lg].total += 1;
+                    if (p.settlement_status === "won") byLeague[lg].wins += 1;
+                });
+                const ranked = Object.entries(byLeague)
+                    .map(([lg, st]) => ({ lg, rate: Math.round((st.wins / st.total) * 100), wins: st.wins, total: st.total }))
+                    .sort((a, b) => b.rate - a.rate || b.total - a.total);
+
+                leaguesBox.innerHTML = ranked.length ? ranked.map(r => `
+                    <div class="p-2 rounded-xl bg-slate-950/90 border border-slate-800 flex items-center justify-between text-xs">
+                        <span class="font-bold text-slate-200 truncate pr-2">${r.lg}</span>
+                        <span class="font-black ${r.rate >= 60 ? "text-emerald-400" : "text-amber-300"} shrink-0">${r.rate}% (${r.wins}/${r.total})</span>
+                    </div>
+                `).join("") : `<p class="text-xs text-slate-500">En attente de résultats clôturés.</p>`;
             }
         }
 
@@ -1624,12 +1957,75 @@
             switchTab("home");
         }
 
+        function refreshUserUI() {
+            const badgeBox = document.getElementById("user-badge-box");
+            const authBtn = document.getElementById("btn-open-auth");
+            const nameEl = document.getElementById("user-display-name");
+            const roleEl = document.getElementById("user-role-tag");
+            const adminNav = document.getElementById("nav-admin");
+
+            if (!currentUser) {
+                if (badgeBox) { badgeBox.classList.add("hidden"); badgeBox.classList.remove("flex"); }
+                if (authBtn) authBtn.classList.remove("hidden");
+                if (adminNav) adminNav.classList.add("hidden");
+                return;
+            }
+
+            if (badgeBox) { badgeBox.classList.remove("hidden"); badgeBox.classList.add("flex"); }
+            if (authBtn) authBtn.classList.add("hidden");
+            if (nameEl) nameEl.textContent = currentUser.username || currentUser.email || "Membre";
+
+            const isOwner = currentUser.role === "admin" || (currentUser.email || "").trim().toLowerCase() === String.fromCharCode(..._0xA1);
+            if (adminNav) adminNav.classList.toggle("hidden", !isOwner);
+
+            if (roleEl) {
+                if (isOwner) {
+                    roleEl.textContent = "ADMIN";
+                    roleEl.className = "px-2 py-0.5 rounded-md text-[10px] font-extrabold bg-purple-500/25 text-purple-300";
+                } else if (currentUser.is_vip) {
+                    roleEl.textContent = "VIP";
+                    roleEl.className = "px-2 py-0.5 rounded-md text-[10px] font-extrabold bg-amber-500/25 text-amber-300";
+                } else {
+                    roleEl.textContent = "GRATUIT";
+                    roleEl.className = "px-2 py-0.5 rounded-md text-[10px] font-extrabold bg-emerald-500/20 text-emerald-300";
+                }
+            }
+        }
+
+        async function adminToggleMemberVip(enableVip) {
+            const emailInput = document.getElementById("admin-vip-email");
+            const feedback = document.getElementById("admin-vip-feedback");
+            const email = ((emailInput || {}).value || "").trim().toLowerCase();
+            if (!email) return;
+
+            let vipRegistry = JSON.parse(localStorage.getItem("pp_vip_emails") || "[]");
+            if (enableVip) {
+                if (!vipRegistry.includes(email)) vipRegistry.push(email);
+            } else {
+                vipRegistry = vipRegistry.filter(e => e !== email);
+            }
+            localStorage.setItem("pp_vip_emails", JSON.stringify(vipRegistry));
+
+            if (supabaseClient) {
+                try {
+                    await supabaseClient.from("profiles").update({ is_vip: enableVip, vip_plan: enableVip ? "VIP Mensuel" : "Gratuit" }).eq("email", email);
+                } catch (e) {}
+            }
+
+            if (feedback) {
+                feedback.textContent = enableVip ? `✅ Statut VIP activé pour ${email}` : `ℹ️ Statut VIP retiré pour ${email}`;
+                feedback.classList.remove("hidden");
+            }
+            showToast(enableVip ? `👑 VIP activé pour ${email}` : `Statut VIP retiré pour ${email}`);
+        }
+
         // =========================================================================
         // 10. DÉMARRAGE AUTOMATIQUE AU CHARGEMENT DE LA PAGE
         // =========================================================================
         window.addEventListener("DOMContentLoaded", () => {
             const bkInput = document.getElementById("bankroll-input");
             if (bkInput) bkInput.value = userBankroll;
+            updateLiveAlertButtonUI();
             refreshUserUI();
             loadPredictionsFromSupabase();
             subscribeToRealtimePredictions();
