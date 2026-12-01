@@ -959,6 +959,18 @@
             renderMatches();
         }
 
+        function getEffectiveGrade(m) {
+            const rawGrade = String(m.confidence_grade || "B").trim().toUpperCase();
+            if (["A+", "A"].includes(rawGrade)) return rawGrade;
+            const probs = m.final_probabilities || {};
+            const maxP = Math.max(parseFloat(probs["1"] || 0), parseFloat(probs["N"] || 0), parseFloat(probs["2"] || 0));
+            const dc = (m.secondary_markets || {}).double_chance || {};
+            const maxDc = Math.max(Number((dc["1X"] || {}).prob || 0), Number((dc["12"] || {}).prob || 0), Number((dc["X2"] || {}).prob || 0));
+            if (maxP >= 76) return "A+";
+            if (maxP >= 65 || (maxDc >= 82 && Number(m.bookmaker_odd || 0) >= 1.20)) return "A";
+            return rawGrade || "B";
+        }
+
         function renderHighProbAndComboSections() {
             const active = ALL_MATCHES.filter(m => m.status_short !== "FT");
 
@@ -1094,10 +1106,8 @@
                 if (QUICK_CHIP === "FAV" && !favIds.includes(Number(m.fixture_id))) return false;
                 if (QUICK_CHIP === "SHARP" && getSharpDropPct(m) < 10) return false;
                 if (QUICK_CHIP === "GRADE_A") {
-                    const g = String(m.confidence_grade || "");
-                    const probs = m.final_probabilities || {};
-                    const maxP = Math.max(parseFloat(probs["1"] || 0), parseFloat(probs["N"] || 0), parseFloat(probs["2"] || 0));
-                    if (!["A", "A+"].includes(g) && maxP < 65) return false;
+                    const effGrade = getEffectiveGrade(m);
+                    if (!["A", "A+"].includes(effGrade)) return false;
                 }
                 return true;
             });
@@ -1122,7 +1132,8 @@
                 const kellyPct = Number(m.kelly_stake_pct || 1.0);
                 const stakeEur = Math.max(1, (USER_BANKROLL * kellyPct) / 100).toFixed(2);
                 const koTime = m.kickoff ? new Date(m.kickoff).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }) : "--:--";
-                const gradeColor = m.confidence_grade === "A+" ? "bg-emerald-500 text-slate-950" : (m.confidence_grade === "A" ? "bg-emerald-500/20 text-emerald-300 border border-emerald-500/40" : "bg-slate-800 text-slate-300");
+                const effGrade = getEffectiveGrade(m);
+                const gradeColor = effGrade === "A+" ? "bg-emerald-500 text-slate-950" : (effGrade === "A" ? "bg-emerald-500/20 text-emerald-300 border border-emerald-500/40" : "bg-slate-800 text-slate-300");
 
                 return `
                 <article onclick="openMatchModal(${m.fixture_id})" class="glass-panel hover:border-emerald-500/50 rounded-2xl p-4 flex flex-col justify-between gap-3.5 transition cursor-pointer group">
@@ -1169,7 +1180,7 @@
 
                     <div class="bg-slate-950/90 border border-slate-800 rounded-xl p-3 space-y-2">
                         <div class="flex items-center justify-between gap-2">
-                            <span class="text-[10px] font-extrabold uppercase px-2 py-0.5 rounded-md ${gradeColor}">Confiance ${m.confidence_grade || "B"}</span>
+                            <span class="text-[10px] font-extrabold uppercase px-2 py-0.5 rounded-md ${gradeColor}">Confiance ${effGrade}</span>
                             <span class="text-[11px] font-bold text-slate-300">Mise : <strong class="text-white">${stakeEur} €</strong></span>
                         </div>
                         <div class="flex items-center justify-between gap-2">
@@ -1217,12 +1228,13 @@
             const bkList = m.bookmakers_fr || [];
             const injList = m.injuries_list || [];
             const scorer = m.top_scorer_pick || {};
+            const effGrade = getEffectiveGrade(m);
 
             body.innerHTML = `
                 <div class="space-y-1">
                     <div class="flex items-center justify-between gap-2">
                         <span class="text-slate-400 font-semibold">${m.league}</span>
-                        <span class="px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 font-extrabold">Grade ${m.confidence_grade || "B"}</span>
+                        <span class="px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 font-extrabold">Grade ${effGrade}</span>
                     </div>
                     <h3 class="text-lg sm:text-xl font-black text-white">${m.home_team} vs ${m.away_team}</h3>
                     <p class="text-[11px] text-slate-400">📍 ${m.venue || "Stade officiel"} • ${koFormatted}</p>
