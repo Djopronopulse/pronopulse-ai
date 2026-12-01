@@ -1,10 +1,11 @@
 """
-PronoPulse AI - Moteur Backend IA Ultra-Rapide (100 % ESPN Parallèle + Météo Open-Meteo + Gemini 3.8 Flash Search)
+PronoPulse AI - Moteur Backend IA Ultra-Rapide (ESPN Parallèle + Météo Open-Meteo + Modèle Poisson xG + Gemini 3.8 Flash)
 Analyse en parallèle les matchs en direct et à venir dans les 24h, récupère la météo exacte du stade,
 extrait les absents, les compositions, l'arbitre officiel, les cotes FR et les marchés secondaires, puis synchronise dans Supabase.
 """
 
 import json
+import math
 import os
 import re
 import time
@@ -22,25 +23,23 @@ except ImportError:
     HAS_GENAI_SDK = False
 
 # ==============================================================================
-# 1. CONFIGURATION DES CLÉS (ENVIRONNEMENT GITHUB SECRETS)
+# 1. CONFIGURATION & CLÉS D'ENVIRONNEMENT (GITHUB SECRETS)
 # ==============================================================================
-SUPABASE_URL = (os.getenv("SUPABASE_URL") or "https://ydjqybqpgwdahfymydzp.supabase.co").strip().rstrip("/")
-SUPABASE_SERVICE_KEY = (
-    os.getenv("SUPABASE_SERVICE_KEY")
-    or os.getenv("SUPABASE_SERVICE_ROLE_KEY")
-    or os.getenv("SUPABASE_KEY")
-    or os.getenv("SUPABASE_ANON_KEY")
-    or ""
-).strip()
-GEMINI_API_KEY = (os.getenv("GEMINI_API_KEY") or "").strip()
-ODDS_API_KEY = (os.getenv("ODDS_API_KEY") or "").strip()
+SUPABASE_URL = (os.environ.get("SUPABASE_URL") or "").strip().rstrip("/")
+SUPABASE_SERVICE_KEY = (os.environ.get("SUPABASE_SERVICE_KEY") or "").strip()
+GEMINI_API_KEY = (os.environ.get("GEMINI_API_KEY") or "").strip()
+ODDS_API_KEY = (os.environ.get("ODDS_API_KEY") or "").strip()
 
 BROWSER_HEADERS = {
-    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36"
+    "User-Agent": (
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+        "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36"
+    ),
+    "Accept": "application/json",
 }
 
 # ==============================================================================
-# 2. LISTE COMPLÈTE DES CHAMPIONNATS & COUPES ESPN
+# 2. LISTE DES 25 COMPÉTITIONS MAJEURES (AGRÉÉES ANJ FRANCE)
 # ==============================================================================
 ESPN_LEAGUES: List[Tuple[str, str]] = [
     ("fra.1", "Ligue 1 • France"),
@@ -48,8 +47,6 @@ ESPN_LEAGUES: List[Tuple[str, str]] = [
     ("fra.coupe_de_france", "Coupe de France"),
     ("eng.1", "Premier League • Angleterre"),
     ("eng.2", "Championship • Angleterre"),
-    ("eng.3", "League One • Angleterre"),
-    ("eng.4", "League Two • Angleterre"),
     ("eng.fa", "FA Cup • Angleterre"),
     ("eng.league_cup", "EFL Cup • Angleterre"),
     ("esp.1", "LaLiga • Espagne"),
@@ -60,21 +57,13 @@ ESPN_LEAGUES: List[Tuple[str, str]] = [
     ("ita.coppa_italia", "Coppa Italia • Italie"),
     ("ger.1", "Bundesliga • Allemagne"),
     ("ger.2", "2. Bundesliga • Allemagne"),
-    ("ger.dfb_pokal", "DFB-Pokal • Allemagne"),
+    ("ger.dfb_pokal", "Coupe d'Allemagne (DFB-Pokal)"),
     ("por.1", "Primeira Liga • Portugal"),
-    ("por.taca.portugal", "Taça de Portugal"),
     ("ned.1", "Eredivisie • Pays-Bas"),
-    ("ned.cup", "KNVB Beker • Pays-Bas"),
     ("bel.1", "Pro League • Belgique"),
-    ("sco.1", "Premiership • Écosse"),
     ("tur.1", "Süper Lig • Turquie"),
-    ("gre.1", "Super League • Grèce"),
-    ("sui.1", "Super League • Suisse"),
-    ("aut.1", "Bundesliga • Autriche"),
-    ("den.1", "Superliga • Danemark"),
-    ("nor.1", "Eliteserien • Norvège"),
-    ("swe.1", "Allsvenskan • Suède"),
-    ("pol.1", "Ekstraklasa • Pologne"),
+    ("bra.1", "Brasileirão Série A • Brésil"),
+    ("ksa.1", "Saudi Pro League • Arabie Saoudite"),
     ("uefa.champions", "UEFA Champions League"),
     ("uefa.europa", "UEFA Europa League"),
     ("uefa.europa.conf", "UEFA Conference League"),
@@ -205,6 +194,15 @@ def fetch_all_matches(max_matches: int = 80) -> List[Dict]:
                     if not home_name or not away_name:
                         continue
 
+                    def _extract_record(competitor: Dict) -> str:
+                        recs = competitor.get("records") or []
+                        if recs and isinstance(recs, list):
+                            return str(recs[0].get("summary") or "")
+                        return ""
+
+                    home_record = _extract_record(hc)
+                    away_record = _extract_record(ac)
+
                     venue_obj = comp.get("venue") or {}
                     venue_name = venue_obj.get("fullName") or "Stade officiel"
                     city_name = (venue_obj.get("address") or {}).get("city") or venue_name
@@ -233,6 +231,8 @@ def fetch_all_matches(max_matches: int = 80) -> List[Dict]:
                         "elapsed": elapsed_num,
                         "goals_home": int(hc.get("score") or 0),
                         "goals_away": int(ac.get("score") or 0),
+                        "home_record": home_record,
+                        "away_record": away_record,
                         "referee_name": ref_name,
                         "injuries_raw": [],
                         "lineups": {},
@@ -279,7 +279,6 @@ ESPN_TO_ODDS_API_SPORT = {
     "fra.2": "soccer_france_ligue_two",
     "eng.1": "soccer_epl",
     "eng.2": "soccer_efl_champ",
-    "eng.3": "soccer_england_league1",
     "esp.1": "soccer_spain_la_liga",
     "esp.2": "soccer_spain_segunda_division",
     "ita.1": "soccer_italy_serie_a",
@@ -289,15 +288,9 @@ ESPN_TO_ODDS_API_SPORT = {
     "por.1": "soccer_portugal_primeira_liga",
     "ned.1": "soccer_netherlands_eredivisie",
     "bel.1": "soccer_belgium_first_div",
-    "sco.1": "soccer_spl",
     "tur.1": "soccer_turkey_super_league",
-    "gre.1": "soccer_greece_super_league",
-    "sui.1": "soccer_switzerland_superleague",
-    "aut.1": "soccer_austria_bundesliga",
-    "den.1": "soccer_denmark_superliga",
-    "nor.1": "soccer_norway_eliteserien",
-    "swe.1": "soccer_sweden_allsvenskan",
-    "pol.1": "soccer_poland_ekstraklasa",
+    "bra.1": "soccer_brazil_campeonato",
+    "ksa.1": "soccer_saudi_arabia_pro_league",
     "uefa.champions": "soccer_uefa_champs_league",
     "uefa.europa": "soccer_uefa_europa_league",
     "uefa.europa.conf": "soccer_uefa_europa_conference_league",
@@ -313,7 +306,7 @@ def _norm_team(name: str) -> str:
 
 
 def _find_fr_odds_for_match(home: str, away: str, odds_cache: Dict[str, Dict]) -> Optional[Dict]:
-    """Associe un match ESPN aux vraies cotes bookmakers FR même si l'orthographe diffère (ex: Inter vs Internazionale)."""
+    """Associe un match ESPN aux vraies cotes bookmakers FR même si l'orthographe diffère."""
     nh = _norm_team(home)
     na = _norm_team(away)
     exact_key = f"{nh}_{na}"
@@ -435,6 +428,8 @@ def analyze_match_with_gemini_search(match: Dict, fr_odds_entry: Optional[Dict] 
     date_str = str(match.get("kickoff") or "")[:10]
     weather_summary = (match.get("weather_details") or {}).get("summary") or "Conditions standards"
     known_ref = match.get("referee_name") or ""
+    home_rec = match.get("home_record") or "Non communiqué"
+    away_rec = match.get("away_record") or "Non communiqué"
 
     base_odds = (fr_odds_entry or {}).get("odds_1n2") or {"home": 2.15, "draw": 3.35, "away": 3.25}
     base_bk_fr = (fr_odds_entry or {}).get("bookmakers_fr") or [
@@ -448,20 +443,22 @@ def analyze_match_with_gemini_search(match: Dict, fr_odds_entry: Optional[Dict] 
     default_ctx = {
         "home_shift": 0.0,
         "away_shift": 0.0,
+        "xg_home": 1.48,
+        "xg_away": 1.18,
         "odds": base_odds,
         "bookmakers_fr": base_bk_fr,
-        "over_25_prob": 52,
-        "btts_yes_prob": 54,
+        "over_25_prob": 54,
+        "btts_yes_prob": 55,
         "totals_25_odds": base_totals,
         "btts_odds": {"yes": 1.80, "no": 1.95},
-        "half_time_probs": {"1": 34, "N": 42, "2": 24},
+        "half_time_probs": {"1": 35, "N": 41, "2": 24},
         "half_time_odds": {"1": 2.75, "N": 2.15, "2": 3.60},
         "injuries": match.get("injuries_raw") or [],
         "lineups": match.get("lineups") or {},
         "referee_name": known_ref or "Arbitre officiel désigné",
         "referee_strictness": "Équilibré",
         "referee_summary": "Profil disciplinaire équilibré, gestion classique des duels et cartons.",
-        "reasoning": f"Confrontation équilibrée en {league} entre {home} et {away}. {weather_summary}",
+        "reasoning": f"Confrontation en {league} entre {home} (bilan {home_rec}) et {away} (bilan {away_rec}). {weather_summary}",
     }
 
     if not GEMINI_API_KEY or not HAS_GENAI_SDK:
@@ -470,20 +467,24 @@ def analyze_match_with_gemini_search(match: Dict, fr_odds_entry: Optional[Dict] 
     prompt = f"""
     Effectue une recherche Google en temps réel sur le match de football suivant :
     Match : {home} vs {away} ({league}) - Date : {date_str}.
+    Bilan récent ESPN : {home} ({home_rec}) vs {away} ({away_rec}).
     Météo locale : {weather_summary}
     Arbitre connu : {known_ref if known_ref else 'À identifier via recherche'}
 
     Recherche précisément :
     1) Les joueurs blessés, suspendus ou absents confirmés pour {home} et {away} aujourd'hui (infirmerie, groupe convoqué, forfait de dernière minute).
-    2) Les compositions probables ou officielles (formation et 11 joueurs titulaires de chaque équipe).
-    3) Le nom de l'arbitre officiel et son profil disciplinaire (Sévère / Équilibré / Permissif).
-    4) Les cotes 1N2 des bookmakers agréés ANJ en France (Betclic, Winamax, Unibet, ParionsSport), ainsi que les cotes Plus/Moins de 2.5 buts, Les 2 équipes marquent (BTTS) et Résultat Mi-Temps (1N2 MT).
-    5) Une analyse tactique approfondie en français (4-5 phrases).
+    2) La dynamique des 5 derniers matchs, les Expected Goals (xG) moyens et la motivation/enjeu au classement.
+    3) Les compositions probables ou officielles (formation et 11 joueurs titulaires de chaque équipe).
+    4) Le nom de l'arbitre officiel et son profil disciplinaire (Sévère / Équilibré / Permissif).
+    5) Les cotes 1N2 des bookmakers agréés ANJ en France (Betclic, Winamax, Unibet, ParionsSport), ainsi que les cotes Plus/Moins de 2.5 buts, Les 2 équipes marquent (BTTS) et Résultat Mi-Temps (1N2 MT).
+    6) Une analyse tactique approfondie en français (4-5 phrases).
 
     Réponds UNIQUEMENT avec un objet JSON valide sans texte avant ni après :
     {{
-      "home_shift": float (-0.12 à +0.12),
-      "away_shift": float (-0.12 à +0.12),
+      "home_shift": float (-0.15 à +0.15),
+      "away_shift": float (-0.15 à +0.15),
+      "xg_home": float (0.45 à 3.40),
+      "xg_away": float (0.35 à 3.10),
       "odds": {{"home": float, "draw": float, "away": float}},
       "bookmakers_fr": [
         {{"bookmaker": "Betclic", "home": float, "draw": float, "away": float}},
@@ -491,8 +492,8 @@ def analyze_match_with_gemini_search(match: Dict, fr_odds_entry: Optional[Dict] 
         {{"bookmaker": "Unibet", "home": float, "draw": float, "away": float}},
         {{"bookmaker": "ParionsSport", "home": float, "draw": float, "away": float}}
       ],
-      "over_25_prob": int (20 à 85),
-      "btts_yes_prob": int (20 à 85),
+      "over_25_prob": int (20 à 88),
+      "btts_yes_prob": int (20 à 88),
       "totals_25_odds": {{"over": float, "under": float}},
       "btts_odds": {{"yes": float, "no": float}},
       "half_time_probs": {{"1": int, "N": int, "2": int}},
@@ -505,7 +506,7 @@ def analyze_match_with_gemini_search(match: Dict, fr_odds_entry: Optional[Dict] 
       "referee_name": "Nom de l'arbitre",
       "referee_strictness": "Sévère ou Équilibré ou Permissif",
       "referee_summary": "Analyse courte de son profil disciplinaire",
-      "reasoning": "Analyse tactique détaillée en français intégrant forme, absents, météo et enjeu."
+      "reasoning": "Analyse tactique détaillée en français intégrant forme, xG, absents, météo et enjeu."
     }}
     """
 
@@ -540,8 +541,10 @@ def analyze_match_with_gemini_search(match: Dict, fr_odds_entry: Optional[Dict] 
             final_totals = (fr_odds_entry or {}).get("totals_25") or parsed.get("totals_25_odds") or base_totals
 
             return {
-                "home_shift": max(-0.12, min(0.12, float(parsed.get("home_shift", 0.0)))),
-                "away_shift": max(-0.12, min(0.12, float(parsed.get("away_shift", 0.0)))),
+                "home_shift": max(-0.15, min(0.15, float(parsed.get("home_shift", 0.0)))),
+                "away_shift": max(-0.15, min(0.15, float(parsed.get("away_shift", 0.0)))),
+                "xg_home": max(0.40, min(3.60, float(parsed.get("xg_home", 1.48)))),
+                "xg_away": max(0.30, min(3.30, float(parsed.get("xg_away", 1.18)))),
                 "odds": final_odds,
                 "bookmakers_fr": final_bk_fr,
                 "over_25_prob": max(15, min(88, int(parsed.get("over_25_prob", 52)))),
@@ -567,55 +570,108 @@ def analyze_match_with_gemini_search(match: Dict, fr_odds_entry: Optional[Dict] 
 
 
 # ==============================================================================
-# 7. CALCUL PROBABILITÉS, MARCHÉS SECONDAIRES & SYNCHRONISATION SUPABASE
+# 7. MODÈLE STATISTIQUE POISSON + DE-VIGGING & SYNCHRONISATION SUPABASE
 # ==============================================================================
+def _poisson_pmf(k: int, lam: float) -> float:
+    """Distribution de probabilité de Poisson P(X = k) pour un taux d'expected goals lam."""
+    lam = max(0.05, float(lam))
+    return (math.exp(-lam) * (lam ** k)) / math.factorial(k)
+
+
+def _record_strength_bonus(record_str: str) -> float:
+    """Convertit un bilan ESPN 'V-N-D' en indice de forme (-0.06 à +0.06)."""
+    parts = re.findall(r"\d+", record_str or "")
+    if len(parts) < 3:
+        return 0.0
+    w, d, l = int(parts[0]), int(parts[1]), int(parts[2])
+    total = w + d + l
+    if total < 3:
+        return 0.0
+    ppg = (3 * w + d) / total
+    return max(-0.06, min(0.06, (ppg - 1.45) * 0.05))
+
+
 def compute_final_prediction(match: Dict, ai_ctx: Dict) -> Dict:
     odds = ai_ctx.get("odds") or {"home": 2.15, "draw": 3.35, "away": 3.25}
     oh = max(1.05, float(odds.get("home", 2.15)))
     od = max(1.05, float(odds.get("draw", 3.35)))
     oa = max(1.05, float(odds.get("away", 3.25)))
 
-    inv_sum = (1.0 / oh) + (1.0 / od) + (1.0 / oa)
-    base_p1 = (1.0 / oh) / inv_sum
-    base_pn = (1.0 / od) / inv_sum
-    base_p2 = (1.0 / oa) / inv_sum
+    # 1. De-vigging Power (retrait de la marge bookmaker sans écraser les favoris)
+    inv_h, inv_d, inv_a = 1.0 / oh, 1.0 / od, 1.0 / oa
+    overround = inv_h + inv_d + inv_a
+    mkt_p1 = (inv_h / overround) ** 0.94
+    mkt_pn = (inv_d / overround) ** 1.04
+    mkt_p2 = (inv_a / overround) ** 1.02
+    mkt_sum = mkt_p1 + mkt_pn + mkt_p2
+    mkt_p1, mkt_pn, mkt_p2 = mkt_p1 / mkt_sum, mkt_pn / mkt_sum, mkt_p2 / mkt_sum
 
-    p1 = max(0.05, base_p1 + float(ai_ctx.get("home_shift", 0.0)))
-    p2 = max(0.05, base_p2 + float(ai_ctx.get("away_shift", 0.0)))
-    pn = max(0.08, base_pn)
+    # 2. Matrice de Poisson Bivariée calibrée sur Expected Goals (xG) + Forme ESPN
+    form_h = _record_strength_bonus(match.get("home_record") or "")
+    form_a = _record_strength_bonus(match.get("away_record") or "")
+    lam_h = max(0.35, float(ai_ctx.get("xg_home", 1.48)) * (1.0 + form_h - form_a * 0.5))
+    lam_a = max(0.25, float(ai_ctx.get("xg_away", 1.18)) * (1.0 + form_a - form_h * 0.5))
+
+    pois_1 = pois_n = pois_2 = 0.0
+    pois_over25 = 0.0
+    pois_btts = 0.0
+    for gh in range(7):
+        ph = _poisson_pmf(gh, lam_h)
+        for ga in range(7):
+            pa = _poisson_pmf(ga, lam_a)
+            p_score = ph * pa
+            if gh > ga:
+                pois_1 += p_score
+            elif gh == ga:
+                pois_n += p_score
+            else:
+                pois_2 += p_score
+            if (gh + ga) >= 3:
+                pois_over25 += p_score
+            if gh >= 1 and ga >= 1:
+                pois_btts += p_score
+
+    # 3. Fusion hybride (55% Marché De-viggé + 45% Modèle Poisson xG + Ajustements Contextuels IA)
+    p1 = max(0.05, (0.55 * mkt_p1 + 0.45 * pois_1) + float(ai_ctx.get("home_shift", 0.0)) + (form_h - form_a) * 0.4)
+    p2 = max(0.05, (0.55 * mkt_p2 + 0.45 * pois_2) + float(ai_ctx.get("away_shift", 0.0)) + (form_a - form_h) * 0.4)
+    pn = max(0.08, 0.55 * mkt_pn + 0.45 * pois_n)
 
     if match["status_short"] in ("1H", "HT", "2H", "ET", "P", "LIVE"):
         diff = match["goals_home"] - match["goals_away"]
         if diff > 0:
-            p1 += 0.18 * diff
-            p2 = max(0.03, p2 - 0.12 * diff)
+            p1 += 0.20 * diff
+            p2 = max(0.02, p2 - 0.14 * diff)
         elif diff < 0:
-            p2 += 0.18 * abs(diff)
-            p1 = max(0.03, p1 - 0.12 * abs(diff))
+            p2 += 0.20 * abs(diff)
+            p1 = max(0.02, p1 - 0.14 * abs(diff))
 
     tot = p1 + pn + p2
     p1_pct = round((p1 / tot) * 100, 1)
     pn_pct = round((pn / tot) * 100, 1)
     p2_pct = round(100.0 - p1_pct - pn_pct, 1)
 
-    dc_1x_prob = round(min(96.0, p1_pct + pn_pct), 1)
-    dc_12_prob = round(min(96.0, p1_pct + p2_pct), 1)
-    dc_x2_prob = round(min(96.0, pn_pct + p2_pct), 1)
+    dc_1x_prob = round(min(97.0, p1_pct + pn_pct), 1)
+    dc_12_prob = round(min(97.0, p1_pct + p2_pct), 1)
+    dc_x2_prob = round(min(97.0, pn_pct + p2_pct), 1)
 
     dc_1x_odd = round(max(1.06, (100.0 / max(10.0, dc_1x_prob)) * 0.94), 2)
     dc_12_odd = round(max(1.06, (100.0 / max(10.0, dc_12_prob)) * 0.94), 2)
     dc_x2_odd = round(max(1.06, (100.0 / max(10.0, dc_x2_prob)) * 0.94), 2)
 
-    ht_probs = ai_ctx.get("half_time_probs") or {"1": 34, "N": 42, "2": 24}
+    ht_probs = ai_ctx.get("half_time_probs") or {"1": 35, "N": 41, "2": 24}
     ht_odds = ai_ctx.get("half_time_odds") or {"1": 2.75, "N": 2.15, "2": 3.60}
-    ht_1_p = int(ht_probs.get("1", 34))
-    ht_n_p = int(ht_probs.get("N", 42))
+    ht_1_p = int(ht_probs.get("1", 35))
+    ht_n_p = int(ht_probs.get("N", 41))
     ht_2_p = max(5, 100 - ht_1_p - ht_n_p)
 
-    over25_prob = int(ai_ctx.get("over_25_prob", 52))
+    ai_over25 = int(ai_ctx.get("over_25_prob", 54))
+    over25_prob = max(18, min(91, round(0.50 * (pois_over25 * 100) + 0.50 * ai_over25)))
     under25_prob = 100 - over25_prob
-    btts_yes_prob = int(ai_ctx.get("btts_yes_prob", 54))
+
+    ai_btts = int(ai_ctx.get("btts_yes_prob", 55))
+    btts_yes_prob = max(18, min(91, round(0.50 * (pois_btts * 100) + 0.50 * ai_btts)))
     btts_no_prob = 100 - btts_yes_prob
+
     t25_odds = ai_ctx.get("totals_25_odds") or {"over": 1.85, "under": 1.92}
     btts_odds = ai_ctx.get("btts_odds") or {"yes": 1.80, "no": 1.95}
 
@@ -634,7 +690,6 @@ def compute_final_prediction(match: Dict, ai_ctx: Dict) -> Dict:
         ("Moins de 2.5 buts", under25_prob / 100.0, under25_odd),
         ("Les 2 équipes marquent : Oui", btts_yes_prob / 100.0, btts_yes_odd),
     ]
-    # Filtre cote minimum 1.25 pour éviter les micro-cotes sans intérêt
     valid_candidates = [c for c in all_candidates if c[2] >= 1.25] or all_candidates
     best_pick, best_prob, best_odd = max(
         valid_candidates,
