@@ -998,8 +998,19 @@ def compute_final_prediction(
             p2 = max(0.02, p2 - 0.18 * (rc_a - rc_h))
 
     tot = p1 + pn + p2
-    p1_pct = round((p1 / tot) * 100, 1)
-    pn_pct = round((pn / tot) * 100, 1)
+    p1_raw_norm = p1 / tot
+    pn_raw_norm = pn / tot
+    p2_raw_norm = p2 / tot
+
+    # Garde-fou Bayésien : empêche un gros outsider (cote > 3.20) d'être surévalué face au marché
+    if oh > 3.20 and p1_raw_norm > mkt_p1 * 1.35:
+        p1_raw_norm = mkt_p1 * 1.35
+    if oa > 3.20 and p2_raw_norm > mkt_p2 * 1.35:
+        p2_raw_norm = mkt_p2 * 1.35
+
+    renorm = p1_raw_norm + pn_raw_norm + p2_raw_norm
+    p1_pct = round((p1_raw_norm / renorm) * 100, 1)
+    pn_pct = round((pn_raw_norm / renorm) * 100, 1)
     p2_pct = round(100.0 - p1_pct - pn_pct, 1)
 
     dc_1x_prob = round(min(97.5, p1_pct + pn_pct), 1)
