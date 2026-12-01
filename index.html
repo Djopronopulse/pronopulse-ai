@@ -859,10 +859,10 @@
                 }
             }
 
-            // 2. Value Bets & Cotes Attractives (>= 1.80 avec Value Edge positif > +1.5%)
+            // 2. Value Bets & Cotes Attractives (1.80 à 4.20 avec Value Edge réaliste +2% à +25%)
             const valueByFixture = new Map();
             allOptions
-                .filter(o => o.odd >= 1.80 && o.edgePct > 1.5 && o.prob >= 40)
+                .filter(o => o.odd >= 1.80 && o.odd <= 4.20 && o.edgePct >= 2.0 && o.edgePct <= 25.0 && o.prob >= 42)
                 .sort((a, b) => b.edgePct - a.edgePct)
                 .forEach(opt => {
                     if (!valueByFixture.has(opt.fixture_id)) {
