@@ -904,6 +904,9 @@ def compute_final_prediction(
     pois_1 = pois_n = pois_2 = 0.0
     pois_over25 = 0.0
     pois_btts = 0.0
+    pois_cs_home = 0.0
+    pois_cs_away = 0.0
+    score_matrix: List[Tuple[str, float]] = []
     norm_matrix = 0.0
     for gh in range(8):
         ph = _poisson_pmf(gh, lam_h)
@@ -912,6 +915,7 @@ def compute_final_prediction(
             dc_corr = _dixon_coles_tau(gh, ga, lam_h, lam_a)
             p_score = ph * pa * dc_corr
             norm_matrix += p_score
+            score_matrix.append((f"{gh}-{ga}", p_score))
             if gh > ga:
                 pois_1 += p_score
             elif gh == ga:
@@ -922,6 +926,10 @@ def compute_final_prediction(
                 pois_over25 += p_score
             if gh >= 1 and ga >= 1:
                 pois_btts += p_score
+            if ga == 0:
+                pois_cs_home += p_score
+            if gh == 0:
+                pois_cs_away += p_score
 
     if norm_matrix > 0:
         pois_1 /= norm_matrix
@@ -929,6 +937,16 @@ def compute_final_prediction(
         pois_2 /= norm_matrix
         pois_over25 /= norm_matrix
         pois_btts /= norm_matrix
+        pois_cs_home /= norm_matrix
+        pois_cs_away /= norm_matrix
+        score_matrix = [(sc, pr / norm_matrix) for sc, pr in score_matrix]
+
+    exact_scores_top3 = [
+        {"score": sc, "prob": round(pr * 100, 1)}
+        for sc, pr in sorted(score_matrix, key=lambda x: x[1], reverse=True)[:3]
+    ]
+    cs_home_pct = round(max(5.0, min(85.0, pois_cs_home * 100)), 1)
+    cs_away_pct = round(max(5.0, min(85.0, pois_cs_away * 100)), 1)
 
     # 3. Fusion hybride + Calibration de Précision (Temperature Scaling tau=0.86)
     h2h_edge = float(ai_ctx.get("h2h_edge_home", 0.0))
@@ -1038,6 +1056,22 @@ def compute_final_prediction(
     raw_edge = ((best_prob * best_odd) - 1.0) * 100
     value_edge = round(max(-12.0, min(22.0, raw_edge)), 1)
 
+    # 4. Critère de Kelly Fractionné (1/4 Kelly) pour le dimensionnement optimal de mise (% bankroll)
+    b_net = max(0.05, best_odd - 1.0)
+    full_kelly = ((best_prob * b_net) - (1.0 - best_prob)) / b_net
+    quarter_kelly_pct = round(max(0.5, min(5.0, full_kelly * 0.25 * 100)), 1) if full_kelly > 0 else 0.5
+
+    # 5. Indice de Convergence & Grade de Fiabilité (A+, A, B, C)
+    has_alerts = bool(ai_ctx.get("press_alerts")) or (rot_h <= -0.10) or (rot_a <= -0.10)
+    if best_prob >= 0.78 and value_edge >= 2.0 and not has_alerts:
+        confidence_grade = "A+"
+    elif best_prob >= 0.68 and value_edge >= 0.0:
+        confidence_grade = "A"
+    elif best_prob >= 0.55:
+        confidence_grade = "B"
+    else:
+        confidence_grade = "C"
+
     w_details = match.get("weather_details") or {}
 
     return {
@@ -1051,6 +1085,10 @@ def compute_final_prediction(
         "goals_home": match["goals_home"],
         "goals_away": match["goals_away"],
         "final_probabilities": {"1": f"{p1_pct}%", "N": f"{pn_pct}%", "2": f"{p2_pct}%"},
+        "exact_scores_top3": exact_scores_top3,
+        "clean_sheet_probs": {"home": cs_home_pct, "away": cs_away_pct},
+        "confidence_grade": confidence_grade,
+        "kelly_stake_pct": quarter_kelly_pct,
         "opening_odds": saved_open,
         "bookmaker_odds": {"home": round(oh, 2), "draw": round(od, 2), "away": round(oa, 2)},
         "bookmakers_fr": ai_ctx.get("bookmakers_fr") or [],
@@ -1245,19 +1283,32 @@ def settle_finished_predictions_in_supabase() -> int:
         else:
             actual_outcome = "N"
 
-        if "nul" in pick:
-            predicted_outcome = "N"
+        is_won = False
+        if "double chance 1x" in pick:
+            is_won = actual_outcome in ("1", "N")
+        elif "double chance 12" in pick:
+            is_won = actual_outcome in ("1", "2")
+        elif "double chance x2" in pick:
+            is_won = actual_outcome in ("N", "2")
+        elif "plus de 2.5" in pick:
+            is_won = (gh + ga) >= 3
+        elif "moins de 2.5" in pick:
+            is_won = (gh + ga) <= 2
+        elif "2 équipes marquent" in pick or "2 equipes marquent" in pick:
+            is_won = (gh >= 1 and ga >= 1) if "oui" in pick else not (gh >= 1 and ga >= 1)
+        elif "nul" in pick:
+            is_won = actual_outcome == "N"
         elif away_team and away_team in pick:
-            predicted_outcome = "2"
+            is_won = actual_outcome == "2"
         elif home_team and home_team in pick:
-            predicted_outcome = "1"
+            is_won = actual_outcome == "1"
         else:
-            predicted_outcome = "1"
+            is_won = actual_outcome == "1"
 
         payload["status_short"] = "FT"
         payload["goals_home"] = gh
         payload["goals_away"] = ga
-        payload["settlement_status"] = "won" if predicted_outcome == actual_outcome else "lost"
+        payload["settlement_status"] = "won" if is_won else "lost"
 
         if upsert_prediction_to_supabase(fid, row.get("match_label") or "", payload):
             settled += 1
