@@ -262,7 +262,7 @@
                             <option value="NS">🕒 À venir uniquement</option>
                         </select>
                     </div>
-                    <input id="search-team" name="pp_team_filter" type="search" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" data-lpignore="true" data-form-type="other" oninput="renderMatches()" placeholder="🔍 Rechercher une équipe (ex: PSG, Arsenal, Betis...)" class="bg-slate-900 border border-slate-700 rounded-xl px-3.5 py-2 text-xs text-white placeholder-slate-400 focus:outline-none focus:border-emerald-500 sm:w-72">
+                    <input id="search-team" name="pp_team_filter_nodata" type="text" readonly onfocus="this.removeAttribute('readonly')" autocomplete="new-password" autocorrect="off" autocapitalize="off" spellcheck="false" data-lpignore="true" data-form-type="other" oninput="renderMatches()" placeholder="🔍 Rechercher une équipe (ex: PSG, Arsenal, Betis...)" class="bg-slate-900 border border-slate-700 rounded-xl px-3.5 py-2 text-xs text-white placeholder-slate-400 focus:outline-none focus:border-emerald-500 sm:w-72">
                 </div>
             </div>
 
@@ -691,6 +691,8 @@
                 is_vip: isAdmEmail,
                 vip_plan: isAdmEmail ? "Admin VIP" : "Gratuit"
             };
+            const searchEl = document.getElementById("search-team");
+            if (searchEl && searchEl.value.includes("@")) searchEl.value = "";
             refreshUserUI();
             trackUserPresence();
             await loadPredictionsFromSupabase();
@@ -1195,7 +1197,13 @@
             });
 
             if (!filtered.length) {
-                grid.innerHTML = `<div class="col-span-full glass-panel rounded-2xl p-8 text-center text-slate-400 text-xs">Aucun match ne correspond à vos filtres actuels.</div>`;
+                grid.innerHTML = `
+                    <div class="col-span-full glass-panel rounded-2xl p-8 text-center text-slate-400 text-xs space-y-3">
+                        <p>Aucun match ne correspond à vos filtres actuels.</p>
+                        <button type="button" onclick="resetAllMatchFilters()" class="px-3.5 py-2 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-500/40 text-emerald-300 font-bold cursor-pointer">
+                            🔄 Réinitialiser tous les filtres
+                        </button>
+                    </div>`;
                 return;
             }
 
@@ -1559,6 +1567,24 @@
             renderMatches();
         }
 
+        function resetAllMatchFilters() {
+            ACTIVE_QUICK_CHIP = "ALL";
+            ["ALL", "FAV", "SHARP", "GRADE_A"].forEach(id => {
+                const el = document.getElementById("chip-" + id);
+                if (!el) return;
+                el.className = id === "ALL"
+                    ? "px-3 py-1.5 rounded-xl text-xs font-bold bg-emerald-500 text-slate-950 transition cursor-pointer"
+                    : "px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-900 text-slate-300 border border-slate-800 hover:border-emerald-500/40 transition cursor-pointer";
+            });
+            const lgSel = document.getElementById("filter-league");
+            if (lgSel) lgSel.value = "ALL";
+            const stSel = document.getElementById("filter-status");
+            if (stSel) stSel.value = "ALL";
+            const searchEl = document.getElementById("search-team");
+            if (searchEl) searchEl.value = "";
+            clearSelectedLeagues();
+        }
+
         function populateLeagueFilter() {
             const select = document.getElementById("filter-league");
             const multiBox = document.getElementById("multi-leagues-checkboxes");
@@ -1714,22 +1740,32 @@
             if (bkInput) bkInput.value = String(USER_BANKROLL);
             const favBadge = document.getElementById("fav-count-badge");
             if (favBadge) favBadge.textContent = String(getUserFavorites().length);
+            const searchEl = document.getElementById("search-team");
+            if (searchEl) searchEl.value = "";
+
+            refreshUserUI();
+            let initialSessionHandled = false;
 
             if (sbClient) {
                 const { data: { session } } = await sbClient.auth.getSession();
-                if (session) await syncUserSession(session);
+                if (session) {
+                    initialSessionHandled = true;
+                    await syncUserSession(session);
+                }
                 sbClient.auth.onAuthStateChange(async (event, session) => {
                     if (event === "PASSWORD_RECOVERY") {
                         openAuthModal();
                         setAuthMode("recovery");
-                    } else if (session) {
+                    } else if (event === "SIGNED_IN" && session) {
                         await syncUserSession(session);
                     }
                 });
             }
-            refreshUserUI();
-            trackUserPresence();
-            await loadPredictionsFromSupabase();
+
+            if (!initialSessionHandled) {
+                trackUserPresence();
+                await loadPredictionsFromSupabase();
+            }
             setInterval(loadPredictionsFromSupabase, 60000);
         });
     </script>
