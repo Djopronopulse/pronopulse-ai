@@ -579,7 +579,9 @@
         let PREVIOUS_LIVE_SCORES = {};
         let ONLINE_PRESENCE_CHANNEL = null;
         let ONLINE_USER_IDS = new Set();
+        let ONLINE_EMAILS = new Set();
         let ONLINE_TOTAL_COUNT = 0;
+        let ONLINE_PRESENCE_KEY = null;
 
         function isUserVip() {
             if (!CURRENT_USER) return false;
@@ -1444,7 +1446,7 @@
             }
             box.innerHTML = (data || []).map(u => {
                 const exp = u.vip_expires_at ? new Date(u.vip_expires_at).toLocaleDateString("fr-FR") : "Illimité";
-                const isOnline = ONLINE_USER_IDS.has(u.id);
+                const isOnline = ONLINE_USER_IDS.has(u.id) || (u.email && ONLINE_EMAILS.has(u.email.toLowerCase()));
                 return `
                 <div class="bg-slate-950/90 border ${isOnline ? 'border-emerald-500/40' : 'border-slate-800'} rounded-xl p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                     <div>
@@ -1468,35 +1470,44 @@
         function updateOnlineCounterUI() {
             const badge = document.getElementById("admin-online-counter");
             if (!badge) return;
-            const membersCount = ONLINE_USER_IDS.size;
+            const membersCount = Math.max(ONLINE_USER_IDS.size, ONLINE_EMAILS.size);
             const guestsCount = Math.max(0, ONLINE_TOTAL_COUNT - membersCount);
             badge.innerHTML = `<span class="w-2 h-2 rounded-full bg-emerald-400 animate-ping"></span> ${ONLINE_TOTAL_COUNT} en ligne (${membersCount} membre${membersCount > 1 ? 's' : ''}, ${guestsCount} visiteur${guestsCount > 1 ? 's' : ''})`;
         }
 
         async function trackUserPresence() {
             if (!sbClient) return;
-            const sessionKey = CURRENT_USER?.id || ("guest-" + (sessionStorage.getItem("pp_guest_id") || (() => {
+            const desiredKey = CURRENT_USER?.id || ("guest-" + (sessionStorage.getItem("pp_guest_id") || (() => {
                 const gid = Math.random().toString(36).slice(2, 10);
                 sessionStorage.setItem("pp_guest_id", gid);
                 return gid;
             })()));
 
+            if (ONLINE_PRESENCE_CHANNEL && ONLINE_PRESENCE_KEY !== desiredKey) {
+                try { await sbClient.removeChannel(ONLINE_PRESENCE_CHANNEL); } catch (e) {}
+                ONLINE_PRESENCE_CHANNEL = null;
+            }
+
             if (!ONLINE_PRESENCE_CHANNEL) {
+                ONLINE_PRESENCE_KEY = desiredKey;
                 ONLINE_PRESENCE_CHANNEL = sbClient.channel("pronopulse-online-users", {
-                    config: { presence: { key: sessionKey } }
+                    config: { presence: { key: desiredKey } }
                 });
 
                 ONLINE_PRESENCE_CHANNEL.on("presence", { event: "sync" }, () => {
                     const state = ONLINE_PRESENCE_CHANNEL.presenceState();
                     const ids = new Set();
+                    const emails = new Set();
                     let total = 0;
                     Object.values(state).forEach(presences => {
                         (presences || []).forEach(p => {
                             total += 1;
                             if (p.user_id) ids.add(p.user_id);
+                            if (p.email) emails.add(String(p.email).toLowerCase());
                         });
                     });
                     ONLINE_USER_IDS = ids;
+                    ONLINE_EMAILS = emails;
                     ONLINE_TOTAL_COUNT = total;
                     updateOnlineCounterUI();
                     if (!document.getElementById("tab-admin")?.classList.contains("hidden")) {
@@ -1508,6 +1519,7 @@
                     if (status === "SUBSCRIBED") {
                         await ONLINE_PRESENCE_CHANNEL.track({
                             user_id: CURRENT_USER?.id || null,
+                            email: CURRENT_USER?.email || null,
                             username: CURRENT_USER?.username || "Visiteur",
                             online_at: new Date().toISOString()
                         });
@@ -1516,6 +1528,7 @@
             } else {
                 await ONLINE_PRESENCE_CHANNEL.track({
                     user_id: CURRENT_USER?.id || null,
+                    email: CURRENT_USER?.email || null,
                     username: CURRENT_USER?.username || "Visiteur",
                     online_at: new Date().toISOString()
                 });
