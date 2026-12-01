@@ -922,10 +922,17 @@
             const sel = document.getElementById("filter-league");
             if (!sel) return;
             const current = sel.value || "ALL";
-            const leagues = [...new Set(ALL_MATCHES.filter(m => m.status_short !== "FT").map(m => (m.league || "").trim()).filter(Boolean))].sort();
+            const leagues = [...new Set(ALL_MATCHES.filter(m => String(m.status_short || "").toUpperCase() !== "FT").map(m => (m.league || "").trim()).filter(Boolean))].sort();
             sel.innerHTML = `<option value="ALL">🌍 Toutes les compétitions (${leagues.length})</option>` +
                 leagues.map(l => `<option value="${l.replace(/"/g, '&quot;')}">${l}</option>`).join("");
             sel.value = leagues.includes(current) ? current : "ALL";
+        }
+
+        function isMatchLive(m) {
+            const st = String(m.status_short || "NS").toUpperCase().trim();
+            if (["LIVE", "IN", "1H", "HT", "2H", "ET", "P"].includes(st)) return true;
+            if (st === "NS" && Number(m.elapsed || 0) > 0) return true;
+            return false;
         }
 
         function resetAllMatchFilters() {
@@ -1072,13 +1079,13 @@
             const favIds = getUserFavorites();
 
             const filtered = ALL_MATCHES.filter(m => {
-                const st = String(m.status_short || "NS").toUpperCase();
-                if (st === "FT") return false;
-                if (leagueVal && leagueVal !== "ALL" && (m.league || "").trim() !== leagueVal) return false;
+                const st = String(m.status_short || "NS").toUpperCase().trim();
+                if (st === "FT" || st === "POST" || st === "AET" || st === "PEN") return false;
+                if (leagueVal && leagueVal !== "ALL" && (m.league || "").trim().toLowerCase() !== leagueVal.toLowerCase()) return false;
                 if (statusVal && statusVal !== "ALL") {
-                    const isMatchLive = ["LIVE", "1H", "HT", "2H", "ET", "P"].includes(st);
-                    if (statusVal === "LIVE" && !isMatchLive) return false;
-                    if (statusVal === "NS" && isMatchLive) return false;
+                    const liveNow = isMatchLive(m);
+                    if (statusVal === "LIVE" && !liveNow) return false;
+                    if (statusVal === "NS" && liveNow) return false;
                 }
                 if (searchVal) {
                     const hay = `${m.home_team || ""} ${m.away_team || ""} ${m.league || ""}`.toLowerCase();
@@ -1102,8 +1109,8 @@
             }
 
             grid.innerHTML = filtered.map(m => {
-                const isLive = m.status_short === "LIVE";
-                const isFav = favIds.includes(m.fixture_id);
+                const isLive = isMatchLive(m);
+                const isFav = favIds.includes(Number(m.fixture_id));
                 const dropPct = getSharpDropPct(m);
                 const bestBk = getBestFrBookmaker(m);
                 const probs = m.final_probabilities || { "1": "40%", "N": "30%", "2": "30%" };
