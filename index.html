@@ -424,7 +424,7 @@
                     </div>
                     <div class="space-y-2.5 text-xs">
                         <input id="admin-friend-username" type="text" placeholder="Pseudo (ex: MarcoVIP)" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-white focus:outline-none focus:border-emerald-500">
-                        <input id="admin-friend-email" type="email" placeholder="Email de l'ami" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-white focus:outline-none focus:border-emerald-500">
+                        <input id="admin-friend-email" type="text" autocomplete="off" placeholder="Email de l'ami (ex: ami@outlook.fr)" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-white focus:outline-none focus:border-emerald-500">
                         <input id="admin-friend-password" type="text" placeholder="Mot de passe provisoire (ex: Prono2026)" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-white focus:outline-none focus:border-emerald-500">
                         <select id="admin-friend-duration" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-white focus:outline-none focus:border-emerald-500">
                             <option value="30">VIP Offert — 1 Mois (30 jours)</option>
@@ -1465,7 +1465,7 @@
 
         async function adminCreateFriendAccount() {
             const username = (document.getElementById("admin-friend-username")?.value || "").trim();
-            const email = (document.getElementById("admin-friend-email")?.value || "").trim();
+            const email = (document.getElementById("admin-friend-email")?.value || "").replace(/\s+/g, "").toLowerCase();
             const password = (document.getElementById("admin-friend-password")?.value || "").trim();
             const days = parseInt(document.getElementById("admin-friend-duration")?.value || "30", 10);
 
