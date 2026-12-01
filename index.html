@@ -1093,7 +1093,12 @@
                 }
                 if (QUICK_CHIP === "FAV" && !favIds.includes(Number(m.fixture_id))) return false;
                 if (QUICK_CHIP === "SHARP" && getSharpDropPct(m) < 10) return false;
-                if (QUICK_CHIP === "GRADE_A" && !["A", "A+"].includes(String(m.confidence_grade || ""))) return false;
+                if (QUICK_CHIP === "GRADE_A") {
+                    const g = String(m.confidence_grade || "");
+                    const probs = m.final_probabilities || {};
+                    const maxP = Math.max(parseFloat(probs["1"] || 0), parseFloat(probs["N"] || 0), parseFloat(probs["2"] || 0));
+                    if (!["A", "A+"].includes(g) && maxP < 65) return false;
+                }
                 return true;
             });
 
