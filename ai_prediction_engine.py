@@ -808,6 +808,15 @@ def compute_final_prediction(match: Dict, ai_ctx: Dict, opening_odds: Optional[D
     )
     raw_pn = max(0.07, 0.52 * mkt_pn + 0.48 * pois_n)
 
+    # Garde-fou 1 : Ancrage Bayesian Shrinkage sur les gros outsiders (cote > 3.20)
+    # Évite qu'un modèle Poisson ne surestime artificiellement un outsider à @6.20
+    if oh > 3.20:
+        shrink = min(0.75, (oh - 3.20) * 0.18)
+        raw_p1 = raw_p1 * (1.0 - shrink) + mkt_p1 * shrink
+    if oa > 3.20:
+        shrink = min(0.75, (oa - 3.20) * 0.18)
+        raw_p2 = raw_p2 * (1.0 - shrink) + mkt_p2 * shrink
+
     # Temperature sharpening (tau = 0.86) pour affiner la confiance sur les signaux convergents
     tau_inv = 1.0 / 0.86
     p1 = raw_p1 ** tau_inv
@@ -869,12 +878,18 @@ def compute_final_prediction(match: Dict, ai_ctx: Dict, opening_odds: Optional[D
         ("Moins de 2.5 buts", under25_prob / 100.0, under25_odd),
         ("Les 2 équipes marquent : Oui", btts_yes_prob / 100.0, btts_yes_odd),
     ]
-    valid_candidates = [c for c in all_candidates if c[2] >= 1.15] or all_candidates
+    # Garde-fou 2 : Le Pronostic Principal Recommandé exige au moins 48% de probabilité et cote >= 1.15
+    primary_pool = [c for c in all_candidates if c[2] >= 1.15 and c[1] >= 0.48]
+    if not primary_pool:
+        primary_pool = [c for c in all_candidates if c[2] >= 1.15] or all_candidates
+
+    # Garde-fou 3 : Priorité à la probabilité (65%) + Value Edge plafonné à +22% (35%)
     best_pick, best_prob, best_odd = max(
-        valid_candidates,
-        key=lambda x: ((x[1] * x[2]) - 1.0) * 0.65 + (x[1] * 0.35),
+        primary_pool,
+        key=lambda x: (x[1] * 0.65) + (min(0.22, max(-0.10, (x[1] * x[2]) - 1.0)) * 0.35),
     )
-    value_edge = round(((best_prob * best_odd) - 1.0) * 100, 1)
+    raw_edge = ((best_prob * best_odd) - 1.0) * 100
+    value_edge = round(max(-12.0, min(22.0, raw_edge)), 1)
 
     w_details = match.get("weather_details") or {}
 
