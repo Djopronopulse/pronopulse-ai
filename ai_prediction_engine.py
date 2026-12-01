@@ -299,6 +299,26 @@ def fetch_all_matches(max_matches: int = 80) -> List[Dict]:
                     return res_st
         return {}
 
+    def _extract_records(competitor: Dict) -> Tuple[str, str]:
+        recs = competitor.get("records") or []
+        overall = ""
+        venue_rec = ""
+        if isinstance(recs, list):
+            for r_item in recs:
+                r_type = str(r_item.get("type") or r_item.get("name") or "").lower()
+                summary = str(r_item.get("summary") or "").strip()
+                if not summary:
+                    continue
+                if not overall and ("total" in r_type or "overall" in r_type or r_type == ""):
+                    overall = summary
+                elif ("home" in r_type and competitor.get("homeAway") == "home") or (
+                    ("road" in r_type or "away" in r_type) and competitor.get("homeAway") == "away"
+                ):
+                    venue_rec = summary
+            if not overall and recs:
+                overall = str(recs[0].get("summary") or "")
+        return overall, (venue_rec or overall)
+
     def _fetch_league(item: Tuple[str, str]) -> List[Dict]:
         slug, league_label = item
         found: List[Dict] = []
@@ -341,35 +361,19 @@ def fetch_all_matches(max_matches: int = 80) -> List[Dict]:
                     a_st = _lookup_team_standing(slug, away_name)
 
                     # Règle ANJ France pour les coupes nationales (Copa del Rey, FA Cup, Coupe de France...) :
-                    # Autorisé uniquement à partir des 16es/8es de finale ou lorsque les deux équipes sont des clubs pros (D1/D2)
+                    # Pour la Copa del Rey : strictement à partir des 16es de finale (Round of 32)
                     if slug in CUP_TO_DOMESTIC_SLUGS:
                         notes_str = " ".join(str(n.get("headline") or "") for n in (comp.get("notes") or [])).lower()
                         season_slug = str(((ev.get("season") or {}).get("slug")) or "").lower()
                         round_ctx = f"{notes_str} {season_slug}"
-                        is_late_stage = any(k in round_ctx for k in ("round of 16", "huiti", "quarter", "quart", "semi", "demi", "final", "round of 32", "seizi"))
-                        both_pro_clubs = bool(h_st) and bool(a_st)
-                        if not is_late_stage and not both_pro_clubs:
-                            continue
-
-                    def _extract_records(competitor: Dict) -> Tuple[str, str]:
-                        recs = competitor.get("records") or []
-                        overall = ""
-                        venue_rec = ""
-                        if isinstance(recs, list):
-                            for r_item in recs:
-                                r_type = (r_item.get("type") or r_item.get("name") or "").lower()
-                                summary = str(r_item.get("summary") or "")
-                                if not summary:
-                                    continue
-                                if not overall and ("total" in r_type or "overall" in r_type or r_type == ""):
-                                    overall = summary
-                                elif ("home" in r_type and competitor.get("homeAway") == "home") or (
-                                    ("road" in r_type or "away" in r_type) and competitor.get("homeAway") == "away"
-                                ):
-                                    venue_rec = summary
-                            if not overall and recs:
-                                overall = str(recs[0].get("summary") or "")
-                        return overall, (venue_rec or overall)
+                        is_round_of_32_plus = any(k in round_ctx for k in ("round of 32", "seizi", "16e", "round of 16", "huiti", "8e", "quarter", "quart", "semi", "demi", "final"))
+                        if slug == "esp.copa_del_rey":
+                            if not is_round_of_32_plus:
+                                continue
+                        else:
+                            both_pro_clubs = bool(h_st) and bool(a_st)
+                            if not is_round_of_32_plus and not both_pro_clubs:
+                                continue
 
                     home_record, home_venue_record = _extract_records(hc)
                     if not home_record and h_st.get("record"):
@@ -663,7 +667,6 @@ def analyze_match_with_gemini_search(match: Dict, fr_odds_entry: Optional[Dict] 
     )
     travel_km = int(match.get("travel_distance_km") or 0)
 
-    # Estimation intelligente des cotes & xG de secours basée sur la division et le classement ESPN
     h_rank = int(h_st.get("rank") or 10)
     a_rank = int(a_st.get("rank") or 10)
     div_score_h = 2.0 if h_div == "D1" else (1.0 if h_div == "D2" else (0.0 if is_cup_match else 1.5))
@@ -735,26 +738,20 @@ def analyze_match_with_gemini_search(match: Dict, fr_odds_entry: Optional[Dict] 
     Arbitre connu : {known_ref if known_ref else 'À identifier via recherche'}
 
     RÈGLE CRITIQUE POUR LES MATCHS DE COUPE NATIONALE (Copa del Rey, Coppa Italia, DFB-Pokal, Coupe de France, FA Cup) :
-    - Vérifie impérativement la division réelle de {home} et de {away} (D1, D2, D3 Primera/Segunda Federación, D4, Regionalliga...).
-    - Si un club de D1 (ex: Real Betis, Athletic Club, Girona, Rayo Vallecano, Alavés, Elche, Levante, Bayern Munich, Stuttgart, Cologne, Inter Milan) affronte un club de D3 ou D4 (ex: Numancia, Reus FC Reddis, CE Europa, CD Extremadura, Gimnástica Torrelavega, Antequera), les vraies cotes du favori D1 sont généralement entre 1.12 et 1.45 (et JAMAIS 2.15 !). Fournis les VRAIES cotes du marché pour ce match de coupe !
-    - Vérifie également le groupe convoqué / les absents annoncés en conférence de presse avant ce tour de coupe (cadres laissés au repos ou blessés).
+    - Vérifie impérativement la division réelle de {home} et de {away} (D1, D2, D3, D4...).
+    - Si un club de D1 affronte un club de division inférieure, fournis les vraies cotes du marché pour ce match de coupe !
+    - Vérifie également le groupe convoqué / les absents annoncés en conférence de presse avant ce tour de coupe.
 
-    Analyse l'intégralité des paramètres suivants :
-    1) Infirmerie & Groupe convoqué : joueurs blessés, suspendus, incertains ou cadres laissés au repos pour {home} et {away} (précise le poste clé si gardien, défenseur central ou meilleur buteur).
-    2) Veille Presse & Coulisses Vestiaire (7 derniers jours) : scrute la presse sportive pour repérer toute tension entre joueurs, clash joueur/entraîneur, crise interne, coach menacé de limogeage, ou à l'inverse électrochoc / nouvel entraîneur.
-    3) Confrontations directes (H2H récents), Expected Goals (xG) moyens récents et type de pelouse (indique si le stade est en pelouse synthétique).
-    4) Fatigue calendrier & Turnover / Impasse : vérifie d'une part si une équipe a joué il y a moins de 72h, ET d'autre part si un gros club prépare un match décisif de championnat ou coupe d'Europe dans les 4 prochains jours et aligne une équipe bis / fait tourner son effectif.
-    5) Buteur le plus probable (« Anytime Goalscorer ») : identifie le buteur le plus en forme / tireur de penalties parmi les titulaires convoqués avec sa probabilité et sa cote FR estimée.
-    6) Compositions probables ou officielles (formation et 11 joueurs titulaires).
-    7) Arbitre officiel et son profil disciplinaire (Sévère / Équilibré / Permissif).
-    8) Cotes 1N2 réelles des bookmakers agréés ANJ en France (Betclic, Winamax, Unibet, ParionsSport), Plus/Moins 2.5 buts, BTTS et Résultat Mi-Temps (1N2 MT).
-    9) Analyse tactique complète en français (4-5 phrases synthétiques précisant la division exacte de chaque club, le contexte du tour de coupe, le groupe convoqué et d'éventuelles rotations d'effectif).
+    Réponds STRICTEMENT avec un objet JSON valide (sans texte avant ni après) au format exact suivant :
+    {{
+      "home_shift": float (-0.15 à +0.15),
+      "away_shift": float (-0.15 à +0.15),
       "morale_shift_home": float (-0.10 à +0.08),
       "morale_shift_away": float (-0.10 à +0.08),
-      "rotation_penalty_home": float (-0.25 à 0.0, négatif si {home} aligne une équipe bis / fait tourner avant un choc C1/C3),
-      "rotation_penalty_away": float (-0.25 à 0.0, négatif si {away} aligne une équipe bis / fait tourner avant un choc C1/C3),
-      "synthetic_turf": boolean (true uniquement si le stade est en gazon synthétique),
-      "press_alerts": ["Résumé court d'une alerte presse / vestiaire / coach / turnover avant C1 si détectée, sinon liste vide []"],
+      "rotation_penalty_home": float (-0.25 à 0.0),
+      "rotation_penalty_away": float (-0.25 à 0.0),
+      "synthetic_turf": boolean,
+      "press_alerts": ["Résumé court si alerte presse/vestiaire, sinon []"],
       "top_scorer_pick": {{"player": "Nom du buteur en forme", "team": "{home} ou {away}", "odd": float, "prob": int}},
       "xg_home": float (0.40 à 3.50),
       "xg_away": float (0.30 à 3.20),
@@ -776,11 +773,13 @@ def analyze_match_with_gemini_search(match: Dict, fr_odds_entry: Optional[Dict] 
       "half_time_odds": {{"1": float, "N": float, "2": float}},
       "injuries": [{{"player": "Nom Joueur", "team": "{home} ou {away}", "reason": "Blessé / Suspendu / Gardien / Buteur clé"}}],
       "lineups": {{
-        "home": {{"team": "{home}", "formation": "4-3-3", "starters": ["Joueur 1", "Joueur 2", "..."]}},
-        "away": {{"team": "{away}", "formation": "4-2-3-1", "starters": ["Joueur 1", "Joueur 2", "..."]}}
+        "home": {{"team": "{home}", "formation": "4-3-3", "starters": ["Joueur 1", "Joueur 2"]}},
+        "away": {{"team": "{away}", "formation": "4-2-3-1", "starters": ["Joueur 1", "Joueur 2"]}}
       }},
       "referee_name": "Nom de l'arbitre",
-            "reasoning": "Analyse tactique détaillée en français intégrant classement, forme, H2H, xG, absents clés, fatigue et météo."
+      "referee_strictness": "Sévère ou Équilibré ou Permissif",
+      "referee_summary": "Style de l'arbitre en 1 phrase.",
+      "reasoning": "Analyse tactique détaillée en français intégrant classement, forme, H2H, xG, absents clés, fatigue et météo."
     }}
     """
 
@@ -791,7 +790,7 @@ def analyze_match_with_gemini_search(match: Dict, fr_odds_entry: Optional[Dict] 
         try:
             API_USAGE_STATS["gemini_calls"] += 1
             response = client.models.generate_content(
-                model="gemini-3.8-flash",
+                model="gemini-2.5-flash",
                 contents=prompt,
                 config=types.GenerateContentConfig(
                     tools=[types.Tool(google_search=types.GoogleSearch())],
@@ -1021,13 +1020,10 @@ def compute_final_prediction(
     open_h = max(1.05, float(saved_open.get("home", oh)))
     open_a = max(1.05, float(saved_open.get("away", oa)))
 
-    # Si l'écart entre l'ancienne cote enregistrée et la nouvelle dépasse 35% (ex: bascule fallback -> vraie cote),
-    # on réinitialise la cote d'ouverture pour éviter de faux signaux de chute de cote.
     if abs(open_h - oh) / open_h > 0.35 or abs(open_a - oa) / open_a > 0.35:
         saved_open = {"home": oh, "draw": od, "away": oa}
         open_h, open_a = oh, oa
 
-    # Détection de chute de cote pré-match (Dropping Odds / Sharp Money réaliste : 8% à 35%)
     drop_shift_h = 0.0
     drop_shift_a = 0.0
     if match["status_short"] == "NS":
@@ -1036,14 +1032,12 @@ def compute_final_prediction(
         if open_a > oa and 0.08 <= ((open_a - oa) / open_a) <= 0.35:
             drop_shift_a = min(0.06, ((open_a - oa) / open_a) * 0.40)
 
-    # 1. De-vigging Power
     inv_h, inv_d, inv_a = 1.0 / oh, 1.0 / od, 1.0 / oa
     overround = inv_h + inv_d + inv_a
     mkt_p1 = inv_h / overround
     mkt_pn = inv_d / overround
     mkt_p2 = inv_a / overround
 
-    # 2. Matrice Dixon-Coles + Poisson Bivariée
     form_h = 0.45 * _record_strength_bonus(match.get("home_record") or "") + 0.55 * _record_strength_bonus(
         match.get("home_venue_record") or ""
     ) + _standings_stakes_bonus(match.get("home_standing") or {})
@@ -1116,7 +1110,6 @@ def compute_final_prediction(
     cs_home_pct = round(max(5.0, min(85.0, pois_cs_home * 100)), 1)
     cs_away_pct = round(max(5.0, min(85.0, pois_cs_away * 100)), 1)
 
-    # 3. Fusion hybride + Calibration de Précision
     h2h_edge = float(ai_ctx.get("h2h_edge_home", 0.0))
     raw_p1 = max(
         0.04,
@@ -1168,7 +1161,6 @@ def compute_final_prediction(
     pn_raw_norm = pn / tot
     p2_raw_norm = p2 / tot
 
-    # Garde-fou Bayésien : empêche un gros outsider (cote > 3.20) d'être surévalué face au marché
     if oh > 3.20 and p1_raw_norm > mkt_p1 * 1.35:
         p1_raw_norm = mkt_p1 * 1.35
     if oa > 3.20 and p2_raw_norm > mkt_p2 * 1.35:
@@ -1183,7 +1175,6 @@ def compute_final_prediction(
     dc_12_prob = round(min(97.5, p1_pct + p2_pct), 1)
     dc_x2_prob = round(min(97.5, pn_pct + p2_pct), 1)
 
-    # Calcul exact des cotes Double Chance tel que pratiqué par les bookmakers FR (marge ~8%)
     dc_1x_odd = round(max(1.01, (1.0 / ((1.0 / oh) + (1.0 / od))) * 0.92), 2)
     dc_12_odd = round(max(1.01, (1.0 / ((1.0 / oh) + (1.0 / oa))) * 0.92), 2)
     dc_x2_odd = round(max(1.01, (1.0 / ((1.0 / od) + (1.0 / oa))) * 0.92), 2)
@@ -1232,12 +1223,10 @@ def compute_final_prediction(
     raw_edge = ((best_prob * best_odd) - 1.0) * 100
     value_edge = round(max(-12.0, min(22.0, raw_edge)), 1)
 
-    # 4. Critère de Kelly Fractionné (1/4 Kelly)
     b_net = max(0.05, best_odd - 1.0)
     full_kelly = ((best_prob * b_net) - (1.0 - best_prob)) / b_net
     quarter_kelly_pct = round(max(0.5, min(5.0, full_kelly * 0.25 * 100)), 1) if full_kelly > 0 else 0.5
 
-    # 5. Indice de Convergence & Grade de Fiabilité (A+, A, B, C)
     has_alerts = bool(ai_ctx.get("press_alerts")) or (rot_h <= -0.10) or (rot_a <= -0.10)
     if best_prob >= 0.76 and value_edge >= -1.0 and not has_alerts:
         confidence_grade = "A+"
@@ -1438,7 +1427,6 @@ def main():
         except Exception:
             pass
 
-    # Mode Veille Nocturne Intelligent (01h30 -> 07h00 UTC = 02h30 -> 08h00 Paris)
     is_night_window = (now_utc.hour == 1 and now_utc.minute >= 30) or (2 <= now_utc.hour < 7)
     if is_night_window and not has_live_match and not imminent_or_live_slugs:
         settled_count = settle_finished_predictions_in_supabase()
