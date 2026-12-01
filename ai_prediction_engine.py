@@ -1,7 +1,8 @@
 """
-PronoPulse AI - Moteur Backend IA Ultra-Rapide (ESPN Parallèle + Météo Open-Meteo + Modèle Poisson xG + Gemini 3.8 Flash)
+PronoPulse AI - Moteur Backend IA Ultra-Rapide (ESPN Parallèle + Météo Open-Meteo + Modèle Dixon-Coles xG + Gemini 3.8 Flash)
 Analyse en parallèle les matchs en direct et à venir dans les 24h, récupère la météo exacte du stade,
-extrait les absents, les compositions, l'arbitre officiel, les cotes FR et les marchés secondaires, puis synchronise dans Supabase.
+extrait les absents, les compositions, la veille presse/vestiaire, les rotations d'effectif avant coupe d'Europe,
+l'arbitre officiel, les cotes FR et les marchés secondaires, puis synchronise dans Supabase.
 """
 
 import json
@@ -180,7 +181,7 @@ def fetch_all_matches(max_matches: int = 80) -> List[Dict]:
                     kickoff_raw = ev.get("date") or ""
                     try:
                         ko_dt = datetime.fromisoformat(kickoff_raw.replace("Z", "+00:00"))
-                        if state == "pre" and (ko_dt < now_utc - timedelta(minutes=15) or ko_dt > horizon_utc):
+                        if state != "in" and ko_dt > horizon_utc:
                             continue
                     except Exception:
                         pass
@@ -194,14 +195,28 @@ def fetch_all_matches(max_matches: int = 80) -> List[Dict]:
                     if not home_name or not away_name:
                         continue
 
-                    def _extract_record(competitor: Dict) -> str:
+                    def _extract_records(competitor: Dict) -> Tuple[str, str]:
                         recs = competitor.get("records") or []
-                        if recs and isinstance(recs, list):
-                            return str(recs[0].get("summary") or "")
-                        return ""
+                        overall = ""
+                        venue_rec = ""
+                        if isinstance(recs, list):
+                            for r_item in recs:
+                                r_type = (r_item.get("type") or r_item.get("name") or "").lower()
+                                summary = str(r_item.get("summary") or "")
+                                if not summary:
+                                    continue
+                                if not overall and ("total" in r_type or "overall" in r_type or r_type == ""):
+                                    overall = summary
+                                elif ("home" in r_type and competitor.get("homeAway") == "home") or (
+                                    ("road" in r_type or "away" in r_type) and competitor.get("homeAway") == "away"
+                                ):
+                                    venue_rec = summary
+                            if not overall and recs:
+                                overall = str(recs[0].get("summary") or "")
+                        return overall, (venue_rec or overall)
 
-                    home_record = _extract_record(hc)
-                    away_record = _extract_record(ac)
+                    home_record, home_venue_record = _extract_records(hc)
+                    away_record, away_venue_record = _extract_records(ac)
 
                     venue_obj = comp.get("venue") or {}
                     venue_name = venue_obj.get("fullName") or "Stade officiel"
@@ -232,7 +247,9 @@ def fetch_all_matches(max_matches: int = 80) -> List[Dict]:
                         "goals_home": int(hc.get("score") or 0),
                         "goals_away": int(ac.get("score") or 0),
                         "home_record": home_record,
+                        "home_venue_record": home_venue_record,
                         "away_record": away_record,
+                        "away_venue_record": away_venue_record,
                         "referee_name": ref_name,
                         "injuries_raw": [],
                         "lineups": {},
@@ -421,7 +438,7 @@ def _clean_json_payload(raw_text: str) -> Dict:
 
 
 def analyze_match_with_gemini_search(match: Dict, fr_odds_entry: Optional[Dict] = None) -> Dict:
-    """Utilise Gemini 3.8 Flash + Google Search en temps réel pour les blessés, compos, arbitre, cotes FR et marchés secondaires."""
+    """Utilise Gemini 3.8 Flash + Google Search en temps réel pour les blessés, compos, presse, rotations, H2H, arbitre et cotes FR."""
     home = match["home_team"]
     away = match["away_team"]
     league = match["league"]
@@ -429,7 +446,9 @@ def analyze_match_with_gemini_search(match: Dict, fr_odds_entry: Optional[Dict] 
     weather_summary = (match.get("weather_details") or {}).get("summary") or "Conditions standards"
     known_ref = match.get("referee_name") or ""
     home_rec = match.get("home_record") or "Non communiqué"
+    home_v_rec = match.get("home_venue_record") or home_rec
     away_rec = match.get("away_record") or "Non communiqué"
+    away_v_rec = match.get("away_venue_record") or away_rec
 
     base_odds = (fr_odds_entry or {}).get("odds_1n2") or {"home": 2.15, "draw": 3.35, "away": 3.25}
     base_bk_fr = (fr_odds_entry or {}).get("bookmakers_fr") or [
@@ -443,8 +462,16 @@ def analyze_match_with_gemini_search(match: Dict, fr_odds_entry: Optional[Dict] 
     default_ctx = {
         "home_shift": 0.0,
         "away_shift": 0.0,
+        "morale_shift_home": 0.0,
+        "morale_shift_away": 0.0,
+        "rotation_penalty_home": 0.0,
+        "rotation_penalty_away": 0.0,
+        "press_alerts": [],
         "xg_home": 1.48,
         "xg_away": 1.18,
+        "fatigue_home": 0.0,
+        "fatigue_away": 0.0,
+        "h2h_edge_home": 0.0,
         "odds": base_odds,
         "bookmakers_fr": base_bk_fr,
         "over_25_prob": 54,
@@ -458,33 +485,43 @@ def analyze_match_with_gemini_search(match: Dict, fr_odds_entry: Optional[Dict] 
         "referee_name": known_ref or "Arbitre officiel désigné",
         "referee_strictness": "Équilibré",
         "referee_summary": "Profil disciplinaire équilibré, gestion classique des duels et cartons.",
-        "reasoning": f"Confrontation en {league} entre {home} (bilan {home_rec}) et {away} (bilan {away_rec}). {weather_summary}",
+        "reasoning": f"Confrontation en {league} entre {home} (bilan général {home_rec}, domicile {home_v_rec}) et {away} (bilan général {away_rec}, extérieur {away_v_rec}). {weather_summary}",
     }
 
     if not GEMINI_API_KEY or not HAS_GENAI_SDK:
         return default_ctx
 
     prompt = f"""
-    Effectue une recherche Google en temps réel sur le match de football suivant :
+    Effectue une recherche Google approfondie en temps réel sur le match de football suivant :
     Match : {home} vs {away} ({league}) - Date : {date_str}.
-    Bilan récent ESPN : {home} ({home_rec}) vs {away} ({away_rec}).
+    Bilans ESPN : {home} (Général: {home_rec} | Domicile: {home_v_rec}) vs {away} (Général: {away_rec} | Extérieur: {away_v_rec}).
     Météo locale : {weather_summary}
     Arbitre connu : {known_ref if known_ref else 'À identifier via recherche'}
 
-    Recherche précisément :
-    1) Les joueurs blessés, suspendus ou absents confirmés pour {home} et {away} aujourd'hui (infirmerie, groupe convoqué, forfait de dernière minute).
-    2) La dynamique des 5 derniers matchs, les Expected Goals (xG) moyens et la motivation/enjeu au classement.
-    3) Les compositions probables ou officielles (formation et 11 joueurs titulaires de chaque équipe).
-    4) Le nom de l'arbitre officiel et son profil disciplinaire (Sévère / Équilibré / Permissif).
-    5) Les cotes 1N2 des bookmakers agréés ANJ en France (Betclic, Winamax, Unibet, ParionsSport), ainsi que les cotes Plus/Moins de 2.5 buts, Les 2 équipes marquent (BTTS) et Résultat Mi-Temps (1N2 MT).
-    6) Une analyse tactique approfondie en français (4-5 phrases).
+    Analyse l'intégralité des paramètres suivants :
+    1) Infirmerie complète : joueurs blessés, suspendus ou incertains pour {home} et {away} (précise le poste clé si gardien, défenseur central ou meilleur buteur).
+    2) Veille Presse & Coulisses Vestiaire (7 derniers jours) : scrute la presse sportive pour repérer toute tension entre joueurs, clash joueur/entraîneur, crise interne, coach menacé de limogeage, ou à l'inverse électrochoc / nouvel entraîneur.
+    3) Confrontations directes (H2H récents) et Expected Goals (xG) moyens récents des deux équipes.
+    4) Fatigue calendrier & Turnover / Impasse : vérifie d'une part si une équipe a joué il y a moins de 72h, ET d'autre part si un gros club prépare un match décisif de Ligue des Champions / Europa League / championnat dans les 4 prochains jours et fait tourner son effectif (équipe bis / cadres au repos en Coupe Nationale ou match secondaire).
+    5) Compositions probables ou officielles (formation et 11 joueurs titulaires).
+    6) Arbitre officiel et son profil disciplinaire (Sévère / Équilibré / Permissif).
+    7) Cotes 1N2 des bookmakers agréés ANJ en France (Betclic, Winamax, Unibet, ParionsSport), Plus/Moins 2.5 buts, BTTS et Résultat Mi-Temps (1N2 MT).
+    8) Analyse tactique complète en français (4-5 phrases synthétiques intégrant le climat vestiaire et d'éventuelles rotations d'effectif).
 
     Réponds UNIQUEMENT avec un objet JSON valide sans texte avant ni après :
     {{
-      "home_shift": float (-0.15 à +0.15),
-      "away_shift": float (-0.15 à +0.15),
-      "xg_home": float (0.45 à 3.40),
-      "xg_away": float (0.35 à 3.10),
+      "home_shift": float (-0.18 à +0.18),
+      "away_shift": float (-0.18 à +0.18),
+      "morale_shift_home": float (-0.10 à +0.08),
+      "morale_shift_away": float (-0.10 à +0.08),
+      "rotation_penalty_home": float (-0.25 à 0.0, négatif si {home} aligne une équipe bis / fait tourner avant un choc C1/C3),
+      "rotation_penalty_away": float (-0.25 à 0.0, négatif si {away} aligne une équipe bis / fait tourner avant un choc C1/C3),
+      "press_alerts": ["Résumé court d'une alerte presse / vestiaire / coach / turnover avant C1 si détectée, sinon liste vide []"],
+      "xg_home": float (0.40 à 3.50),
+      "xg_away": float (0.30 à 3.20),
+      "fatigue_home": float (-0.12 à 0.0),
+      "fatigue_away": float (-0.12 à 0.0),
+      "h2h_edge_home": float (-0.08 à +0.08),
       "odds": {{"home": float, "draw": float, "away": float}},
       "bookmakers_fr": [
         {{"bookmaker": "Betclic", "home": float, "draw": float, "away": float}},
@@ -492,13 +529,13 @@ def analyze_match_with_gemini_search(match: Dict, fr_odds_entry: Optional[Dict] 
         {{"bookmaker": "Unibet", "home": float, "draw": float, "away": float}},
         {{"bookmaker": "ParionsSport", "home": float, "draw": float, "away": float}}
       ],
-      "over_25_prob": int (20 à 88),
-      "btts_yes_prob": int (20 à 88),
+      "over_25_prob": int (18 à 90),
+      "btts_yes_prob": int (18 à 90),
       "totals_25_odds": {{"over": float, "under": float}},
       "btts_odds": {{"yes": float, "no": float}},
       "half_time_probs": {{"1": int, "N": int, "2": int}},
       "half_time_odds": {{"1": float, "N": float, "2": float}},
-      "injuries": [{{"player": "Nom Joueur", "team": "{home} ou {away}", "reason": "Blessé / Suspendu / Incertain"}}],
+      "injuries": [{{"player": "Nom Joueur", "team": "{home} ou {away}", "reason": "Blessé / Suspendu / Gardien / Buteur clé"}}],
       "lineups": {{
         "home": {{"team": "{home}", "formation": "4-3-3", "starters": ["Joueur 1", "Joueur 2", "..."]}},
         "away": {{"team": "{away}", "formation": "4-2-3-1", "starters": ["Joueur 1", "Joueur 2", "..."]}}
@@ -506,7 +543,7 @@ def analyze_match_with_gemini_search(match: Dict, fr_odds_entry: Optional[Dict] 
       "referee_name": "Nom de l'arbitre",
       "referee_strictness": "Sévère ou Équilibré ou Permissif",
       "referee_summary": "Analyse courte de son profil disciplinaire",
-      "reasoning": "Analyse tactique détaillée en français intégrant forme, xG, absents, météo et enjeu."
+      "reasoning": "Analyse tactique détaillée en français intégrant forme, H2H, xG, absents clés, fatigue et météo."
     }}
     """
 
@@ -541,14 +578,22 @@ def analyze_match_with_gemini_search(match: Dict, fr_odds_entry: Optional[Dict] 
             final_totals = (fr_odds_entry or {}).get("totals_25") or parsed.get("totals_25_odds") or base_totals
 
             return {
-                "home_shift": max(-0.15, min(0.15, float(parsed.get("home_shift", 0.0)))),
-                "away_shift": max(-0.15, min(0.15, float(parsed.get("away_shift", 0.0)))),
-                "xg_home": max(0.40, min(3.60, float(parsed.get("xg_home", 1.48)))),
-                "xg_away": max(0.30, min(3.30, float(parsed.get("xg_away", 1.18)))),
+                "home_shift": max(-0.18, min(0.18, float(parsed.get("home_shift", 0.0)))),
+                "away_shift": max(-0.18, min(0.18, float(parsed.get("away_shift", 0.0)))),
+                "morale_shift_home": max(-0.10, min(0.08, float(parsed.get("morale_shift_home", 0.0)))),
+                "morale_shift_away": max(-0.10, min(0.08, float(parsed.get("morale_shift_away", 0.0)))),
+                "rotation_penalty_home": max(-0.25, min(0.0, float(parsed.get("rotation_penalty_home", 0.0)))),
+                "rotation_penalty_away": max(-0.25, min(0.0, float(parsed.get("rotation_penalty_away", 0.0)))),
+                "press_alerts": [str(x).strip() for x in (parsed.get("press_alerts") or []) if str(x).strip()][:4],
+                "xg_home": max(0.35, min(3.65, float(parsed.get("xg_home", 1.48)))),
+                "xg_away": max(0.25, min(3.35, float(parsed.get("xg_away", 1.18)))),
+                "fatigue_home": max(-0.15, min(0.0, float(parsed.get("fatigue_home", 0.0)))),
+                "fatigue_away": max(-0.15, min(0.0, float(parsed.get("fatigue_away", 0.0)))),
+                "h2h_edge_home": max(-0.10, min(0.10, float(parsed.get("h2h_edge_home", 0.0)))),
                 "odds": final_odds,
                 "bookmakers_fr": final_bk_fr,
-                "over_25_prob": max(15, min(88, int(parsed.get("over_25_prob", 52)))),
-                "btts_yes_prob": max(15, min(88, int(parsed.get("btts_yes_prob", 54)))),
+                "over_25_prob": max(15, min(90, int(parsed.get("over_25_prob", 52)))),
+                "btts_yes_prob": max(15, min(90, int(parsed.get("btts_yes_prob", 54)))),
                 "totals_25_odds": final_totals,
                 "btts_odds": parsed.get("btts_odds") or default_ctx["btts_odds"],
                 "half_time_probs": parsed.get("half_time_probs") or default_ctx["half_time_probs"],
@@ -570,7 +615,7 @@ def analyze_match_with_gemini_search(match: Dict, fr_odds_entry: Optional[Dict] 
 
 
 # ==============================================================================
-# 7. MODÈLE STATISTIQUE POISSON + DE-VIGGING & SYNCHRONISATION SUPABASE
+# 7. MODÈLE STATISTIQUE DIXON-COLES + POISSON + DROPPING ODDS & SUPABASE
 # ==============================================================================
 def _poisson_pmf(k: int, lam: float) -> float:
     """Distribution de probabilité de Poisson P(X = k) pour un taux d'expected goals lam."""
@@ -578,48 +623,149 @@ def _poisson_pmf(k: int, lam: float) -> float:
     return (math.exp(-lam) * (lam ** k)) / math.factorial(k)
 
 
+def _dixon_coles_tau(x: int, y: int, lam_x: float, lam_y: float, rho: float = -0.11) -> float:
+    """Facteur correctif Dixon-Coles pour la corrélation des scores faibles (0-0, 1-0, 0-1, 1-1)."""
+    if x == 0 and y == 0:
+        return max(0.1, 1.0 - (lam_x * lam_y * rho))
+    if x == 0 and y == 1:
+        return max(0.1, 1.0 + (lam_x * rho))
+    if x == 1 and y == 0:
+        return max(0.1, 1.0 + (lam_y * rho))
+    if x == 1 and y == 1:
+        return max(0.1, 1.0 - rho)
+    return 1.0
+
+
 def _record_strength_bonus(record_str: str) -> float:
-    """Convertit un bilan ESPN 'V-N-D' en indice de forme (-0.06 à +0.06)."""
+    """Convertit un bilan ESPN 'V-N-D' en indice de forme (-0.08 à +0.08)."""
     parts = re.findall(r"\d+", record_str or "")
     if len(parts) < 3:
         return 0.0
     w, d, l = int(parts[0]), int(parts[1]), int(parts[2])
     total = w + d + l
-    if total < 3:
+    if total < 2:
         return 0.0
     ppg = (3 * w + d) / total
-    return max(-0.06, min(0.06, (ppg - 1.45) * 0.05))
+    return max(-0.08, min(0.08, (ppg - 1.42) * 0.06))
 
 
-def compute_final_prediction(match: Dict, ai_ctx: Dict) -> Dict:
+def _injury_xg_impact(injuries: List[Dict], home_team: str, away_team: str) -> Tuple[float, float]:
+    """Calcule l'ajustement xG selon le nombre et le poste des absents (gardien, buteur, défenseur)."""
+    h_att_mult, h_def_leak = 1.0, 1.0
+    a_att_mult, a_def_leak = 1.0, 1.0
+    h_low = (home_team or "").lower()
+    a_low = (away_team or "").lower()
+
+    for inj in injuries or []:
+        t_low = str(inj.get("team") or "").lower()
+        r_low = str(inj.get("reason") or "").lower()
+        is_home = h_low and (h_low in t_low or t_low in h_low)
+        is_away = a_low and (a_low in t_low or t_low in a_low)
+        if not is_home and not is_away:
+            continue
+
+        is_gk_or_def = any(k in r_low for k in ("gardien", "goalkeeper", "défenseur", "defenseur", "capitaine"))
+        is_scorer = any(k in r_low for k in ("buteur", "attaquant", "meneur", "clé", "cle", "majeur"))
+
+        if is_home:
+            if is_gk_or_def:
+                a_def_leak += 0.12
+            elif is_scorer:
+                h_att_mult -= 0.12
+            else:
+                h_att_mult -= 0.035
+        elif is_away:
+            if is_gk_or_def:
+                h_def_leak += 0.12
+            elif is_scorer:
+                a_att_mult -= 0.12
+            else:
+                a_att_mult -= 0.035
+
+    return max(0.65, h_att_mult * h_def_leak), max(0.65, a_att_mult * a_def_leak)
+
+
+def _fetch_existing_opening_odds() -> Dict[int, Dict[str, float]]:
+    """Récupère les cotes d'ouverture déjà stockées dans Supabase pour détecter les Dropping Odds."""
+    opening_map: Dict[int, Dict[str, float]] = {}
+    if not SUPABASE_URL or not SUPABASE_SERVICE_KEY:
+        return opening_map
+    try:
+        res = requests.get(
+            f"{SUPABASE_URL}/rest/v1/predictions?select=fixture_id,payload&limit=150",
+            headers={"apikey": SUPABASE_SERVICE_KEY, "Authorization": f"Bearer {SUPABASE_SERVICE_KEY}"},
+            timeout=6,
+        )
+        if res.status_code == 200:
+            for row in res.json() or []:
+                fid = row.get("fixture_id")
+                p = row.get("payload") or {}
+                op = p.get("opening_odds") or p.get("bookmaker_odds")
+                if fid and isinstance(op, dict):
+                    opening_map[int(fid)] = op
+    except Exception:
+        pass
+    return opening_map
+
+
+def compute_final_prediction(match: Dict, ai_ctx: Dict, opening_odds: Optional[Dict[str, float]] = None) -> Dict:
     odds = ai_ctx.get("odds") or {"home": 2.15, "draw": 3.35, "away": 3.25}
     oh = max(1.05, float(odds.get("home", 2.15)))
     od = max(1.05, float(odds.get("draw", 3.35)))
     oa = max(1.05, float(odds.get("away", 3.25)))
 
+    saved_open = opening_odds or {"home": oh, "draw": od, "away": oa}
+    open_h = max(1.05, float(saved_open.get("home", oh)))
+    open_a = max(1.05, float(saved_open.get("away", oa)))
+
+    # Détection de chute de cote (Dropping Odds / Sharp Money)
+    drop_shift_h = 0.0
+    drop_shift_a = 0.0
+    if open_h > oh and ((open_h - oh) / open_h) >= 0.06:
+        drop_shift_h = min(0.07, ((open_h - oh) / open_h) * 0.45)
+    if open_a > oa and ((open_a - oa) / open_a) >= 0.06:
+        drop_shift_a = min(0.07, ((open_a - oa) / open_a) * 0.45)
+
     # 1. De-vigging Power (retrait de la marge bookmaker sans écraser les favoris)
     inv_h, inv_d, inv_a = 1.0 / oh, 1.0 / od, 1.0 / oa
     overround = inv_h + inv_d + inv_a
-    mkt_p1 = (inv_h / overround) ** 0.94
-    mkt_pn = (inv_d / overround) ** 1.04
-    mkt_p2 = (inv_a / overround) ** 1.02
+    mkt_p1 = (inv_h / overround) ** 0.90
+    mkt_pn = (inv_d / overround) ** 1.06
+    mkt_p2 = (inv_a / overround) ** 1.00
     mkt_sum = mkt_p1 + mkt_pn + mkt_p2
     mkt_p1, mkt_pn, mkt_p2 = mkt_p1 / mkt_sum, mkt_pn / mkt_sum, mkt_p2 / mkt_sum
 
-    # 2. Matrice de Poisson Bivariée calibrée sur Expected Goals (xG) + Forme ESPN
-    form_h = _record_strength_bonus(match.get("home_record") or "")
-    form_a = _record_strength_bonus(match.get("away_record") or "")
-    lam_h = max(0.35, float(ai_ctx.get("xg_home", 1.48)) * (1.0 + form_h - form_a * 0.5))
-    lam_a = max(0.25, float(ai_ctx.get("xg_away", 1.18)) * (1.0 + form_a - form_h * 0.5))
+    # 2. Matrice Dixon-Coles + Poisson Bivariée (Forme + Bilan Dom/Ext + Absents + Fatigue + Morale + Rotation)
+    form_h = 0.45 * _record_strength_bonus(match.get("home_record") or "") + 0.55 * _record_strength_bonus(
+        match.get("home_venue_record") or ""
+    )
+    form_a = 0.45 * _record_strength_bonus(match.get("away_record") or "") + 0.55 * _record_strength_bonus(
+        match.get("away_venue_record") or ""
+    )
+    inj_mult_h, inj_mult_a = _injury_xg_impact(
+        ai_ctx.get("injuries") or [], match["home_team"], match["away_team"]
+    )
+    fat_h = 1.0 + float(ai_ctx.get("fatigue_home", 0.0))
+    fat_a = 1.0 + float(ai_ctx.get("fatigue_away", 0.0))
+    rot_h = float(ai_ctx.get("rotation_penalty_home", 0.0))
+    rot_a = float(ai_ctx.get("rotation_penalty_away", 0.0))
+    morale_h = float(ai_ctx.get("morale_shift_home", 0.0))
+    morale_a = float(ai_ctx.get("morale_shift_away", 0.0))
+
+    lam_h = max(0.32, float(ai_ctx.get("xg_home", 1.48)) * (1.0 + form_h - form_a * 0.55 + morale_h * 0.8 + rot_h) * inj_mult_h * fat_h)
+    lam_a = max(0.22, float(ai_ctx.get("xg_away", 1.18)) * (1.0 + form_a - form_h * 0.55 + morale_a * 0.8 + rot_a) * inj_mult_a * fat_a)
 
     pois_1 = pois_n = pois_2 = 0.0
     pois_over25 = 0.0
     pois_btts = 0.0
-    for gh in range(7):
+    norm_matrix = 0.0
+    for gh in range(8):
         ph = _poisson_pmf(gh, lam_h)
-        for ga in range(7):
+        for ga in range(8):
             pa = _poisson_pmf(ga, lam_a)
-            p_score = ph * pa
+            dc_corr = _dixon_coles_tau(gh, ga, lam_h, lam_a)
+            p_score = ph * pa * dc_corr
+            norm_matrix += p_score
             if gh > ga:
                 pois_1 += p_score
             elif gh == ga:
@@ -631,28 +777,60 @@ def compute_final_prediction(match: Dict, ai_ctx: Dict) -> Dict:
             if gh >= 1 and ga >= 1:
                 pois_btts += p_score
 
-    # 3. Fusion hybride (55% Marché De-viggé + 45% Modèle Poisson xG + Ajustements Contextuels IA)
-    p1 = max(0.05, (0.55 * mkt_p1 + 0.45 * pois_1) + float(ai_ctx.get("home_shift", 0.0)) + (form_h - form_a) * 0.4)
-    p2 = max(0.05, (0.55 * mkt_p2 + 0.45 * pois_2) + float(ai_ctx.get("away_shift", 0.0)) + (form_a - form_h) * 0.4)
-    pn = max(0.08, 0.55 * mkt_pn + 0.45 * pois_n)
+    if norm_matrix > 0:
+        pois_1 /= norm_matrix
+        pois_n /= norm_matrix
+        pois_2 /= norm_matrix
+        pois_over25 /= norm_matrix
+        pois_btts /= norm_matrix
+
+    # 3. Fusion hybride + Calibration de Précision (Temperature Scaling tau=0.86)
+    h2h_edge = float(ai_ctx.get("h2h_edge_home", 0.0))
+    raw_p1 = max(
+        0.04,
+        (0.52 * mkt_p1 + 0.48 * pois_1)
+        + float(ai_ctx.get("home_shift", 0.0))
+        + morale_h
+        + (rot_h * 0.65)
+        + (form_h - form_a) * 0.45
+        + drop_shift_h
+        + h2h_edge,
+    )
+    raw_p2 = max(
+        0.04,
+        (0.52 * mkt_p2 + 0.48 * pois_2)
+        + float(ai_ctx.get("away_shift", 0.0))
+        + morale_a
+        + (rot_a * 0.65)
+        + (form_a - form_h) * 0.45
+        + drop_shift_a
+        - h2h_edge,
+    )
+    raw_pn = max(0.07, 0.52 * mkt_pn + 0.48 * pois_n)
+
+    # Temperature sharpening (tau = 0.86) pour affiner la confiance sur les signaux convergents
+    tau_inv = 1.0 / 0.86
+    p1 = raw_p1 ** tau_inv
+    pn = raw_pn ** tau_inv
+    p2 = raw_p2 ** tau_inv
 
     if match["status_short"] in ("1H", "HT", "2H", "ET", "P", "LIVE"):
         diff = match["goals_home"] - match["goals_away"]
         if diff > 0:
-            p1 += 0.20 * diff
-            p2 = max(0.02, p2 - 0.14 * diff)
+            p1 += 0.24 * diff
+            p2 = max(0.02, p2 - 0.16 * diff)
         elif diff < 0:
-            p2 += 0.20 * abs(diff)
-            p1 = max(0.02, p1 - 0.14 * abs(diff))
+            p2 += 0.24 * abs(diff)
+            p1 = max(0.02, p1 - 0.16 * abs(diff))
 
     tot = p1 + pn + p2
     p1_pct = round((p1 / tot) * 100, 1)
     pn_pct = round((pn / tot) * 100, 1)
     p2_pct = round(100.0 - p1_pct - pn_pct, 1)
 
-    dc_1x_prob = round(min(97.0, p1_pct + pn_pct), 1)
-    dc_12_prob = round(min(97.0, p1_pct + p2_pct), 1)
-    dc_x2_prob = round(min(97.0, pn_pct + p2_pct), 1)
+    dc_1x_prob = round(min(97.5, p1_pct + pn_pct), 1)
+    dc_12_prob = round(min(97.5, p1_pct + p2_pct), 1)
+    dc_x2_prob = round(min(97.5, pn_pct + p2_pct), 1)
 
     dc_1x_odd = round(max(1.06, (100.0 / max(10.0, dc_1x_prob)) * 0.94), 2)
     dc_12_odd = round(max(1.06, (100.0 / max(10.0, dc_12_prob)) * 0.94), 2)
@@ -665,11 +843,11 @@ def compute_final_prediction(match: Dict, ai_ctx: Dict) -> Dict:
     ht_2_p = max(5, 100 - ht_1_p - ht_n_p)
 
     ai_over25 = int(ai_ctx.get("over_25_prob", 54))
-    over25_prob = max(18, min(91, round(0.50 * (pois_over25 * 100) + 0.50 * ai_over25)))
+    over25_prob = max(16, min(92, round(0.55 * (pois_over25 * 100) + 0.45 * ai_over25)))
     under25_prob = 100 - over25_prob
 
     ai_btts = int(ai_ctx.get("btts_yes_prob", 55))
-    btts_yes_prob = max(18, min(91, round(0.50 * (pois_btts * 100) + 0.50 * ai_btts)))
+    btts_yes_prob = max(16, min(92, round(0.55 * (pois_btts * 100) + 0.45 * ai_btts)))
     btts_no_prob = 100 - btts_yes_prob
 
     t25_odds = ai_ctx.get("totals_25_odds") or {"over": 1.85, "under": 1.92}
@@ -711,6 +889,7 @@ def compute_final_prediction(match: Dict, ai_ctx: Dict) -> Dict:
         "goals_home": match["goals_home"],
         "goals_away": match["goals_away"],
         "final_probabilities": {"1": f"{p1_pct}%", "N": f"{pn_pct}%", "2": f"{p2_pct}%"},
+        "opening_odds": saved_open,
         "bookmaker_odds": {"home": round(oh, 2), "draw": round(od, 2), "away": round(oa, 2)},
         "bookmakers_fr": ai_ctx.get("bookmakers_fr") or [],
         "secondary_markets": {
@@ -743,6 +922,7 @@ def compute_final_prediction(match: Dict, ai_ctx: Dict) -> Dict:
         "referee_name": ai_ctx.get("referee_name") or "Arbitre officiel désigné",
         "referee_strictness": ai_ctx.get("referee_strictness") or "Équilibré",
         "referee_summary": ai_ctx.get("referee_summary") or "Profil disciplinaire standard.",
+        "press_alerts": ai_ctx.get("press_alerts") or [],
         "ai_reasoning": ai_ctx.get("reasoning") or "",
     }
 
@@ -776,12 +956,14 @@ def upsert_prediction_to_supabase(fixture_id: int, match_label: str, payload: Di
         return False
 
 
-def _process_single_match(m: Dict, fr_odds_cache: Dict[str, Dict]) -> Tuple[str, int, bool]:
-    """Analyse un match via Gemini Search + Bookmakers FR et le synchronise dans Supabase."""
+def _process_single_match(
+    m: Dict, fr_odds_cache: Dict[str, Dict], opening_odds_cache: Dict[int, Dict[str, float]]
+) -> Tuple[str, int, bool]:
+    """Analyse un match via Gemini Search + Bookmakers FR + Dixon-Coles et le synchronise dans Supabase."""
     label = f"{m['home_team']} vs {m['away_team']}"
     fr_entry = _find_fr_odds_for_match(m["home_team"], m["away_team"], fr_odds_cache)
     ctx = analyze_match_with_gemini_search(m, fr_entry)
-    payload = compute_final_prediction(m, ctx)
+    payload = compute_final_prediction(m, ctx, opening_odds_cache.get(m["fixture_id"]))
     payload["odds_source"] = "official_fr" if fr_entry else "ai_estimated"
     ok = upsert_prediction_to_supabase(m["fixture_id"], label, payload)
     abs_count = len(payload.get("injuries_list") or [])
@@ -799,11 +981,12 @@ def main():
     if fr_odds_cache:
         print(f"[Cotes FR] {len(fr_odds_cache)} affiche(s) récupérées depuis les bookmakers agréés France.", flush=True)
 
+    opening_odds_cache = _fetch_existing_opening_odds()
     unique_matches = {m["fixture_id"]: m for m in matches}
     items = list(unique_matches.values())[:45]
 
     with ThreadPoolExecutor(max_workers=8) as pool:
-        futures = [pool.submit(_process_single_match, m, fr_odds_cache) for m in items]
+        futures = [pool.submit(_process_single_match, m, fr_odds_cache, opening_odds_cache) for m in items]
         for idx, fut in enumerate(as_completed(futures), start=1):
             label, abs_count, ok = fut.result()
             print(f" [{idx}/{len(items)}] {label} | Absents : {abs_count} | Sync Supabase : {ok}", flush=True)
