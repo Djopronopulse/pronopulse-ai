@@ -685,12 +685,13 @@ def compute_final_prediction(match: Dict, ai_ctx: Dict) -> Dict:
         ("Match Nul", pn_pct / 100.0, od),
         (f"Victoire {match['away_team']}", p2_pct / 100.0, oa),
         (f"Double Chance 1X ({match['home_team']} ou Nul)", dc_1x_prob / 100.0, dc_1x_odd),
+        (f"Double Chance 12 ({match['home_team']} ou {match['away_team']})", dc_12_prob / 100.0, dc_12_odd),
         (f"Double Chance X2 (Nul ou {match['away_team']})", dc_x2_prob / 100.0, dc_x2_odd),
         ("Plus de 2.5 buts", over25_prob / 100.0, over25_odd),
         ("Moins de 2.5 buts", under25_prob / 100.0, under25_odd),
         ("Les 2 équipes marquent : Oui", btts_yes_prob / 100.0, btts_yes_odd),
     ]
-    valid_candidates = [c for c in all_candidates if c[2] >= 1.25] or all_candidates
+    valid_candidates = [c for c in all_candidates if c[2] >= 1.15] or all_candidates
     best_pick, best_prob, best_odd = max(
         valid_candidates,
         key=lambda x: ((x[1] * x[2]) - 1.0) * 0.65 + (x[1] * 0.35),
