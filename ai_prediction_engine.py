@@ -927,6 +927,7 @@ def _fetch_calibration_history() -> Tuple[Dict[int, Dict[str, float]], Dict[int,
                 is_valid_cached = (
                     fid
                     and upd_raw
+                    and p.get("engine_v2") is True
                     and p.get("ai_reasoning")
                     and not p.get("is_fallback")
                     and p.get("status_short") == "NS"
@@ -1197,6 +1198,7 @@ def compute_final_prediction(
     w_details = match.get("weather_details") or {}
 
     return {
+        "engine_v2": True,
         "is_fallback": bool(ai_ctx.get("is_fallback", False)),
         "league": match["league"],
         "home_team": match["home_team"],
