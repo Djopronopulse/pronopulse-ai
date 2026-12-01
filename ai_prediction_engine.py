@@ -24,6 +24,51 @@ except ImportError:
     HAS_GENAI_SDK = False
 
 # ==============================================================================
+# 1. CONFIGURATION DES CLÉS API & EN-TÊTES RÉSEAU
+# ==============================================================================
+SUPABASE_URL = os.environ.get("SUPABASE_URL", "").strip()
+SUPABASE_SERVICE_KEY = os.environ.get("SUPABASE_SERVICE_KEY", "").strip()
+GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY", "").strip()
+ODDS_API_KEY = os.environ.get("ODDS_API_KEY", "").strip()
+
+BROWSER_HEADERS = {
+    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36",
+    "Accept": "application/json, text/plain, */*",
+    "Accept-Language": "fr-FR,fr;q=0.9,en;q=0.8",
+}
+
+# ==============================================================================
+# 2. LISTE OFFICIELLE DES 25 COMPÉTITIONS MAJEURES SUIVIES (AGRÉÉES ANJ)
+# ==============================================================================
+ESPN_LEAGUES: List[Tuple[str, str]] = [
+    ("fra.1", "Ligue 1 • France"),
+    ("fra.2", "Ligue 2 • France"),
+    ("fra.coupe_de_france", "Coupe de France • France"),
+    ("eng.1", "Premier League • Angleterre"),
+    ("eng.2", "Championship • Angleterre"),
+    ("eng.fa", "FA Cup • Angleterre"),
+    ("eng.league_cup", "EFL Cup • Angleterre"),
+    ("esp.1", "LaLiga • Espagne"),
+    ("esp.2", "LaLiga 2 • Espagne"),
+    ("esp.copa_del_rey", "Copa del Rey • Espagne"),
+    ("ita.1", "Serie A • Italie"),
+    ("ita.2", "Serie B • Italie"),
+    ("ita.coppa_italia", "Coppa Italia • Italie"),
+    ("ger.1", "Bundesliga • Allemagne"),
+    ("ger.2", "2. Bundesliga • Allemagne"),
+    ("ger.dfb_pokal", "DFB-Pokal • Allemagne"),
+    ("por.1", "Liga Portugal • Portugal"),
+    ("ned.1", "Eredivisie • Pays-Bas"),
+    ("bel.1", "Jupiler Pro League • Belgique"),
+    ("tur.1", "Süper Lig • Turquie"),
+    ("bra.1", "Brasileirão Série A • Brésil"),
+    ("ksa.1", "Saudi Pro League • Arabie Saoudite"),
+    ("uefa.champions", "Ligue des Champions • UEFA"),
+    ("uefa.europa", "Europa League • UEFA"),
+    ("uefa.europa.conf", "Conference League • UEFA"),
+]
+
+# ==============================================================================
 # 3. MÉTÉO STADE OPEN-METEO & DISTANCE DE DÉPLACEMENT (HAVERSINE)
 # ==============================================================================
 _GEO_CACHE: Dict[str, Optional[Tuple[float, float]]] = {}
@@ -826,6 +871,10 @@ def compute_final_prediction(
     # 1. De-vigging Power (retrait de la marge bookmaker sans écraser les favoris)
     inv_h, inv_d, inv_a = 1.0 / oh, 1.0 / od, 1.0 / oa
     overround = inv_h + inv_d + inv_a
+    mkt_p1 = inv_h / overround
+    mkt_pn = inv_d / overround
+    mkt_p2 = inv_a / overround
+
     # 2. Matrice Dixon-Coles + Poisson Bivariée (Forme + Bilan Dom/Ext + Classement + Voyage + Synthétique + Absents + Morale + Rotation)
     form_h = 0.45 * _record_strength_bonus(match.get("home_record") or "") + 0.55 * _record_strength_bonus(
         match.get("home_venue_record") or ""
@@ -893,6 +942,7 @@ def compute_final_prediction(
         + drop_shift_h
         + h2h_edge,
     )
+    raw_pn = max(0.04, (0.52 * mkt_pn + 0.48 * pois_n))
     raw_p2 = max(
         0.04,
         (0.52 * mkt_p2 + 0.48 * pois_2)
