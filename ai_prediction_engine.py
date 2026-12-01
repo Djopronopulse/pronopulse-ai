@@ -337,6 +337,20 @@ def fetch_all_matches(max_matches: int = 80) -> List[Dict]:
                     if not home_name or not away_name:
                         continue
 
+                    h_st = _lookup_team_standing(slug, home_name)
+                    a_st = _lookup_team_standing(slug, away_name)
+
+                    # Règle ANJ France pour les coupes nationales (Copa del Rey, FA Cup, Coupe de France...) :
+                    # Autorisé uniquement à partir des 16es/8es de finale ou lorsque les deux équipes sont des clubs pros (D1/D2)
+                    if slug in CUP_TO_DOMESTIC_SLUGS:
+                        notes_str = " ".join(str(n.get("headline") or "") for n in (comp.get("notes") or [])).lower()
+                        season_slug = str(((ev.get("season") or {}).get("slug")) or "").lower()
+                        round_ctx = f"{notes_str} {season_slug}"
+                        is_late_stage = any(k in round_ctx for k in ("round of 16", "huiti", "quarter", "quart", "semi", "demi", "final", "round of 32", "seizi"))
+                        both_pro_clubs = bool(h_st) and bool(a_st)
+                        if not is_late_stage and not both_pro_clubs:
+                            continue
+
                     def _extract_records(competitor: Dict) -> Tuple[str, str]:
                         recs = competitor.get("records") or []
                         overall = ""
@@ -354,11 +368,8 @@ def fetch_all_matches(max_matches: int = 80) -> List[Dict]:
                                 ):
                                     venue_rec = summary
                             if not overall and recs:
-                                overall = str(recs[0].get("summary") or "")
+                            overall = str(recs[0].get("summary") or "")
                         return overall, (venue_rec or overall)
-
-                    h_st = _lookup_team_standing(slug, home_name)
-                    a_st = _lookup_team_standing(slug, away_name)
 
                     home_record, home_venue_record = _extract_records(hc)
                     if not home_record and h_st.get("record"):
