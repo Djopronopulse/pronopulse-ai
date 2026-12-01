@@ -699,10 +699,13 @@
                     <!-- Pronostic Recommandé -->
                     <div class="pt-2 border-t border-slate-800/80 flex items-center justify-between gap-2">
                         <div class="min-w-0">
-                            <span class="text-[10px] uppercase tracking-wider text-slate-400 block">Conseil IA</span>
+                            <span class="text-[10px] uppercase tracking-wider text-slate-400 block">
+                                Conseil IA ${p.confidence_grade ? `<span class="ml-1 px-1.5 py-0.2 rounded bg-emerald-500/20 text-emerald-300 font-black">Grade ${p.confidence_grade}</span>` : ""}
+                            </span>
                             <strong class="text-xs font-black text-emerald-400 truncate block">${p.recommended_pick || "Analyse prête"}</strong>
                         </div>
                         <div class="flex items-center gap-1.5 shrink-0">
+                            ${p.kelly_stake_pct ? `<span class="text-[10px] font-bold text-slate-400 hidden sm:inline">Mise ${p.kelly_stake_pct}%</span>` : ""}
                             <span class="px-2.5 py-1 rounded-lg bg-emerald-500 text-slate-950 font-black text-xs">${Number(p.bookmaker_odd || 1.5).toFixed(2)}</span>
                         </div>
                     </div>
@@ -799,10 +802,19 @@
                 <!-- Pronostic Principal -->
                 <div class="bg-gradient-to-r from-emerald-500/15 to-teal-500/10 border border-emerald-500/40 rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3">
                     <div>
-                        <span class="text-[11px] font-bold uppercase text-emerald-300 block">Pronostic Principal Recommandé</span>
+                        <div class="flex items-center gap-2 mb-0.5">
+                            <span class="text-[11px] font-bold uppercase text-emerald-300">Pronostic Principal Recommandé</span>
+                            ${p.confidence_grade ? `<span class="px-2 py-0.5 rounded bg-emerald-500/25 text-emerald-200 text-[10px] font-black">Grade ${p.confidence_grade}</span>` : ""}
+                        </div>
                         <strong class="text-lg font-black text-white">${p.recommended_pick || "-"}</strong>
                     </div>
                     <div class="flex items-center gap-3">
+                        ${p.kelly_stake_pct ? `
+                            <div class="text-right">
+                                <span class="text-[10px] text-slate-400 block">Mise ¼ Kelly</span>
+                                <strong class="text-xs font-extrabold text-sky-300">${p.kelly_stake_pct}% BK</strong>
+                            </div>
+                        ` : ""}
                         <div class="text-right">
                             <span class="text-[10px] text-slate-400 block">Value Edge</span>
                             <strong class="text-xs font-extrabold text-emerald-400">${p.value_edge_pct || "+0.0%"}</strong>
@@ -810,6 +822,35 @@
                         <span class="px-4 py-2 rounded-xl bg-emerald-500 text-slate-950 font-black text-base">${Number(p.bookmaker_odd || 1.5).toFixed(2)}</span>
                     </div>
                 </div>
+
+                ${(Array.isArray(p.exact_scores_top3) && p.exact_scores_top3.length) ? `
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div class="bg-slate-950/90 border border-slate-800 rounded-2xl p-4">
+                            <h4 class="text-xs font-black text-slate-300 mb-2.5">🎯 Top 3 Scores Exacts (Dixon-Coles)</h4>
+                            <div class="grid grid-cols-3 gap-2 text-center text-xs">
+                                ${p.exact_scores_top3.map(sc => `
+                                    <div class="bg-slate-900 p-2 rounded-xl border border-slate-800">
+                                        <strong class="text-white font-black text-sm block">${sc.score}</strong>
+                                        <span class="text-[10px] text-emerald-400 font-bold">${sc.prob}%</span>
+                                    </div>
+                                `).join("")}
+                            </div>
+                        </div>
+                        <div class="bg-slate-950/90 border border-slate-800 rounded-2xl p-4">
+                            <h4 class="text-xs font-black text-slate-300 mb-2.5">🧤 Probabilité Clean Sheet (Cage Inviolée)</h4>
+                            <div class="grid grid-cols-2 gap-2 text-center text-xs">
+                                <div class="bg-slate-900 p-2 rounded-xl border border-slate-800">
+                                    <span class="text-slate-400 block text-[10px] truncate">${p.home_team}</span>
+                                    <strong class="text-emerald-400 font-black">${(p.clean_sheet_probs || {}).home || "--"}%</strong>
+                                </div>
+                                <div class="bg-slate-900 p-2 rounded-xl border border-slate-800">
+                                    <span class="text-slate-400 block text-[10px] truncate">${p.away_team}</span>
+                                    <strong class="text-sky-300 font-black">${(p.clean_sheet_probs || {}).away || "--"}%</strong>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                ` : ""}
 
                 <!-- Comparateur Cotes Bookmakers France -->
                 ${bkList.length ? `
