@@ -211,10 +211,22 @@
                 </div>
 
                 <div class="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
-                    <div class="flex flex-wrap items-center gap-2">
+                    <div class="flex flex-wrap items-center gap-2 relative">
                         <select id="filter-league" onchange="renderMatches()" class="bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs font-semibold text-white focus:outline-none focus:border-emerald-500">
                             <option value="ALL">🌍 Toutes les compétitions</option>
                         </select>
+                        <button type="button" id="btn-multi-leagues" onclick="toggleLeaguePickerPanel()" class="bg-slate-900 hover:bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-xs font-semibold text-emerald-300 transition cursor-pointer flex items-center gap-1.5">
+                            <span>🎯 Mes Ligues</span>
+                            <span id="selected-leagues-count" class="px-1.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 text-[10px] font-black">Toutes</span>
+                        </button>
+                        <div id="multi-leagues-panel" class="hidden absolute top-11 left-0 z-30 w-72 sm:w-80 glass-panel rounded-2xl p-3.5 border-slate-700 shadow-2xl space-y-2.5">
+                            <div class="flex items-center justify-between border-b border-slate-800 pb-2">
+                                <span class="text-[11px] font-extrabold text-white">Sélectionner mes compétitions</span>
+                                <button type="button" onclick="clearSelectedLeagues()" class="text-[10px] font-bold text-rose-300 hover:underline cursor-pointer">Tout afficher</button>
+                            </div>
+                            <div id="multi-leagues-checkboxes" class="max-h-56 overflow-y-auto space-y-1.5 text-xs pr-1"></div>
+                            <button type="button" onclick="toggleLeaguePickerPanel()" class="w-full py-1.5 rounded-lg bg-emerald-500 text-slate-950 font-extrabold text-[11px] cursor-pointer">Appliquer</button>
+                        </div>
                         <select id="filter-status" onchange="renderMatches()" class="bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs font-semibold text-white focus:outline-none focus:border-emerald-500">
                             <option value="ALL">⏱️ Tous les statuts (Live &amp; À venir)</option>
                             <option value="LIVE">🔴 En direct uniquement</option>
@@ -453,18 +465,52 @@
             if (badge) badge.textContent = String(favList.length);
         }
 
-        function toggleFavoriteMatch(fixtureId, ev) {
-            if (ev) ev.stopPropagation();
-            const favs = getUserFavorites();
-            const idx = favs.indexOf(fixtureId);
-            if (idx >= 0) {
-                favs.splice(idx, 1);
-                showToast("Retiré de vos favoris ★");
-            } else {
-                favs.push(fixtureId);
-                showToast("Ajouté à vos favoris ★ (Alertes live activées pour ce match)");
+        function getUserLeaguesKey() {
+            const email = (CURRENT_USER && CURRENT_USER.email) ? CURRENT_USER.email.toLowerCase().trim() : "guest";
+            return `pp_selected_leagues_${email}`;
+        }
+
+        function getSelectedLeagues() {
+            try {
+                return JSON.parse(localStorage.getItem(getUserLeaguesKey()) || "[]");
+            } catch (e) {
+                return [];
             }
-            saveUserFavorites(favs);
+        }
+
+        function saveSelectedLeagues(list) {
+            localStorage.setItem(getUserLeaguesKey(), JSON.stringify(list));
+            updateSelectedLeaguesBadge();
+        }
+
+        function updateSelectedLeaguesBadge() {
+            const chosen = getSelectedLeagues();
+            const badge = document.getElementById("selected-leagues-count");
+            if (badge) badge.textContent = chosen.length ? `${chosen.length} choisie(s)` : "Toutes";
+        }
+
+        function toggleLeaguePickerPanel() {
+            const panel = document.getElementById("multi-leagues-panel");
+            if (!panel) return;
+            panel.classList.toggle("hidden");
+        }
+
+        function toggleLeagueSelection(leagueName, isChecked) {
+            let chosen = getSelectedLeagues();
+            if (isChecked) {
+                if (!chosen.includes(leagueName)) chosen.push(leagueName);
+            } else {
+                chosen = chosen.filter(l => l !== leagueName);
+            }
+            saveSelectedLeagues(chosen);
+            const selLeague = document.getElementById("filter-league");
+            if (selLeague && chosen.length) selLeague.value = "ALL";
+            renderMatches();
+        }
+
+        function clearSelectedLeagues() {
+            saveSelectedLeagues([]);
+            populateLeagueFilter();
             renderMatches();
         }
 
@@ -694,7 +740,7 @@
             if (bkInput) bkInput.value = String(USER_BANKROLL);
             updateLiveAlertButtonUI();
             saveUserFavorites(getUserFavorites());
-
+            updateSelectedLeaguesBadge();
             const badge = document.getElementById("user-badge");
             const authBtn = document.getElementById("btn-open-auth");
             const adminNav = document.getElementById("nav-admin");
@@ -920,12 +966,27 @@
 
         function populateLeagueFilter() {
             const sel = document.getElementById("filter-league");
-            if (!sel) return;
-            const current = sel.value || "ALL";
+            const box = document.getElementById("multi-leagues-checkboxes");
+            const current = (sel && sel.value) ? sel.value : "ALL";
             const leagues = [...new Set(ALL_MATCHES.filter(m => String(m.status_short || "").toUpperCase() !== "FT").map(m => (m.league || "").trim()).filter(Boolean))].sort();
-            sel.innerHTML = `<option value="ALL">🌍 Toutes les compétitions (${leagues.length})</option>` +
-                leagues.map(l => `<option value="${l.replace(/"/g, '&quot;')}">${l}</option>`).join("");
-            sel.value = leagues.includes(current) ? current : "ALL";
+            if (sel) {
+                sel.innerHTML = `<option value="ALL">🌍 Toutes les compétitions (${leagues.length})</option>` +
+                    leagues.map(l => `<option value="${l.replace(/"/g, '&quot;')}">${l}</option>`).join("");
+                sel.value = leagues.includes(current) ? current : "ALL";
+            }
+            if (box) {
+                const chosen = getSelectedLeagues();
+                box.innerHTML = leagues.map(l => {
+                    const safeAttr = l.replace(/'/g, "\\'").replace(/"/g, "&quot;");
+                    const checked = chosen.includes(l) ? "checked" : "";
+                    return `
+                        <label class="flex items-center gap-2 bg-slate-950/80 hover:bg-slate-900 px-2.5 py-1.5 rounded-lg cursor-pointer">
+                            <input type="checkbox" ${checked} onchange="toggleLeagueSelection('${safeAttr}', this.checked)" class="accent-emerald-500 rounded cursor-pointer">
+                            <span class="text-slate-200 truncate">${l}</span>
+                        </label>`;
+                }).join("");
+            }
+            updateSelectedLeaguesBadge();
         }
 
         function isMatchLive(m) {
@@ -942,6 +1003,8 @@
             if (selLeague) selLeague.value = "ALL";
             if (selStatus) selStatus.value = "ALL";
             if (searchInp) searchInp.value = "";
+            saveSelectedLeagues([]);
+            populateLeagueFilter();
             setQuickChip("ALL");
         }
 
@@ -1089,15 +1152,16 @@
             const statusVal = (selStatus && selStatus.value) ? selStatus.value.trim() : "ALL";
             const searchVal = (inpSearch && inpSearch.value) ? inpSearch.value.toLowerCase().trim() : "";
             const favIds = getUserFavorites();
+            const chosenLeagues = getSelectedLeagues().map(x => x.toLowerCase());
 
             const filtered = ALL_MATCHES.filter(m => {
                 const st = String(m.status_short || "NS").toUpperCase().trim();
                 if (st === "FT" || st === "POST" || st === "AET" || st === "PEN") return false;
-                if (leagueVal && leagueVal !== "ALL" && (m.league || "").trim().toLowerCase() !== leagueVal.toLowerCase()) return false;
-                if (statusVal && statusVal !== "ALL") {
-                    const liveNow = isMatchLive(m);
-                    if (statusVal === "LIVE" && !liveNow) return false;
-                    if (statusVal === "NS" && liveNow) return false;
+                const mLeagueLow = (m.league || "").trim().toLowerCase();
+                if (leagueVal && leagueVal !== "ALL") {
+                    if (mLeagueLow !== leagueVal.toLowerCase()) return false;
+                } else if (chosenLeagues.length > 0) {
+                    if (!chosenLeagues.includes(mLeagueLow)) return false;
                 }
                 if (searchVal) {
                     const hay = `${m.home_team || ""} ${m.away_team || ""} ${m.league || ""}`.toLowerCase();
