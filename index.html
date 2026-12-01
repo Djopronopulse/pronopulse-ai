@@ -546,8 +546,8 @@
         // =====================================================================
         // 1. CONFIGURATION SUPABASE & CLIENT AUTHENTIFIÉ SÉCURISÉ
         // =====================================================================
-        const SUPABASE_URL = "https://ydjqybqpgwdahfymydzp.supabase.co";
-        const SUPABASE_ANON_KEY = "sb_publishable_855V8grxOJ3fKO5VInSLfA_5ljUFaM3";
+        const SUPABASE_URL = "https://VOTRE_PROJET.supabase.co";
+        const SUPABASE_ANON_KEY = "VOTRE_CLE_PUBLIQUE_ANON_SUPABASE";
 
         function hasSupabaseConfigured() {
             return Boolean(SUPABASE_URL && !SUPABASE_URL.includes("VOTRE_PROJET") && SUPABASE_ANON_KEY && !SUPABASE_ANON_KEY.includes("VOTRE_CLE"));
@@ -1119,6 +1119,13 @@
                 await sbClient.auth.signOut();
             }
             CURRENT_USER = null;
+            LAST_CONFIDENCE_COMBO = [];
+            LAST_MIXED_COMBO = [];
+            Object.keys(localStorage).forEach(k => {
+                if (k.startsWith("pp_conf_combo_") || k.startsWith("pp_mixed_combo_")) {
+                    localStorage.removeItem(k);
+                }
+            });
             refreshUserUI();
             await loadPredictionsFromSupabase();
             showToast("Déconnexion effectuée.");
@@ -1207,7 +1214,6 @@
         }
 
         function renderHighProbAndComboSections() {
-            const unlockedPool = ALL_MATCHES.filter(m => isAnjAllowedLeague(m.league) && !m.locked && !["FT", "POST", "AET", "PEN"].includes(String(m.status_short || "NS").toUpperCase()));
             const vip = isUserVip();
             const dayKey = getDailyComboWindowKey();
 
@@ -1217,6 +1223,41 @@
             const mixedList = document.getElementById("mixed-combo-list");
             const scorersPills = document.getElementById("top-scorers-pills");
 
+            // Sécurité stricte : aucune donnée de combiné ou sélection VIP n'est générée ni injectée dans le DOM si non-VIP
+            if (!vip) {
+                LAST_CONFIDENCE_COMBO = [];
+                LAST_MIXED_COMBO = [];
+                const confStake = Math.max(1, USER_BANKROLL * 0.02);
+                const mixStake = Math.max(1, USER_BANKROLL * 0.01);
+
+                if (document.getElementById("conf-combo-odd")) document.getElementById("conf-combo-odd").textContent = "Cote 🔒";
+                if (document.getElementById("conf-combo-stake")) document.getElementById("conf-combo-stake").textContent = `${confStake.toFixed(2)} €`;
+                if (document.getElementById("conf-combo-payout")) document.getElementById("conf-combo-payout").textContent = "🔒 VIP";
+
+                if (document.getElementById("mixed-combo-odd")) document.getElementById("mixed-combo-odd").textContent = "Cote 🔒";
+                if (document.getElementById("mixed-combo-stake")) document.getElementById("mixed-combo-stake").textContent = `${mixStake.toFixed(2)} €`;
+                if (document.getElementById("mixed-combo-payout")) document.getElementById("mixed-combo-payout").textContent = "🔒 VIP";
+
+                const lockedCta = (label) => `
+                    <div class="p-3 rounded-xl bg-slate-950/85 border border-slate-800 text-center space-y-2">
+                        <p class="text-[11px] text-slate-400">🔒 ${label}</p>
+                        <button type="button" onclick="switchTab('vip')" class="px-3 py-1 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/40 text-amber-300 font-bold text-[11px] transition cursor-pointer">
+                            Débloquer avec le VIP 👑
+                        </button>
+                    </div>
+                `;
+                if (highList) highList.innerHTML = lockedCta("Sélections +80% réservées aux membres VIP");
+                if (valList) valList.innerHTML = lockedCta("Value Bets IA réservés aux membres VIP");
+                if (confList) confList.innerHTML = lockedCta("Ticket Confiance (09h00) réservé aux membres VIP");
+                if (mixedList) mixedList.innerHTML = lockedCta("Ticket Mixte (09h00) réservé aux membres VIP");
+                if (scorersPills) {
+                    scorersPills.innerHTML = `<button type="button" onclick="switchTab('vip')" class="px-3 py-1 rounded-full bg-amber-500/15 border border-amber-500/35 text-amber-300 font-bold cursor-pointer">🔒 Buteurs &amp; Scores Exacts réservés aux membres VIP</button>`;
+                }
+                return;
+            }
+
+            const unlockedPool = ALL_MATCHES.filter(m => isAnjAllowedLeague(m.league) && !m.locked && !["FT", "POST", "AET", "PEN"].includes(String(m.status_short || "NS").toUpperCase()));
+
             const highPicks = unlockedPool.filter(m => ["A+", "A"].includes(m.confidence_grade)).slice(0, 3);
             if (highList) {
                 highList.innerHTML = highPicks.length
@@ -1224,12 +1265,12 @@
                         <div onclick="openMatchModal(${m.fixture_id})" class="p-2 rounded-xl bg-slate-950/80 border border-slate-800 hover:border-emerald-500/40 cursor-pointer flex items-center justify-between gap-2">
                             <div class="truncate">
                                 <p class="font-bold text-white truncate">${m.home_team} - ${m.away_team}</p>
-                                <p class="text-[11px] text-emerald-300 truncate ${vip ? "" : "blur-xs select-none"}">${m.recommended_pick}</p>
+                                <p class="text-[11px] text-emerald-300 truncate">${m.recommended_pick}</p>
                             </div>
-                            <span class="px-2 py-0.5 rounded-lg bg-emerald-500/20 text-emerald-300 font-extrabold shrink-0">${vip ? Number(m.bookmaker_odd || 1.4).toFixed(2) : "🔒"}</span>
+                            <span class="px-2 py-0.5 rounded-lg bg-emerald-500/20 text-emerald-300 font-extrabold shrink-0">${Number(m.bookmaker_odd || 1.4).toFixed(2)}</span>
                         </div>
                     `).join("")
-                    : `<p class="text-slate-400 italic">${vip ? "Aucune sélection +80% active." : "🔒 Réservé aux membres VIP"}</p>`;
+                    : `<p class="text-slate-400 italic">Aucune sélection +80% active.</p>`;
             }
 
             const valuePicks = unlockedPool.filter(m => {
@@ -1248,7 +1289,7 @@
                             <span class="px-2 py-0.5 rounded-lg bg-sky-500/20 text-sky-300 font-extrabold shrink-0">${Number(m.bookmaker_odd || 2.0).toFixed(2)}</span>
                         </div>
                     `).join("")
-                    : `<p class="text-slate-400 italic">${vip ? "Aucun value bet détecté actuellement." : "🔒 Réservé aux membres VIP"}</p>`;
+                    : `<p class="text-slate-400 italic">Aucun value bet détecté actuellement.</p>`;
             }
 
             // Combiné Confiance (Cote 2.50 - 7.00, < 8 matchs, fixé 1x/jour à 09h00)
@@ -1283,21 +1324,21 @@
             const confTotalOdd = confLegs.reduce((acc, x) => acc * Number(x.odd || 1), 1);
             const confStake = Math.max(1, USER_BANKROLL * 0.02);
             if (document.getElementById("conf-combo-odd")) {
-                document.getElementById("conf-combo-odd").textContent = vip && confLegs.length ? `Cote ${confTotalOdd.toFixed(2)}` : "Cote 🔒";
+                document.getElementById("conf-combo-odd").textContent = confLegs.length ? `Cote ${confTotalOdd.toFixed(2)}` : "Cote --";
             }
             if (document.getElementById("conf-combo-stake")) document.getElementById("conf-combo-stake").textContent = `${confStake.toFixed(2)} €`;
             if (document.getElementById("conf-combo-payout")) {
-                document.getElementById("conf-combo-payout").textContent = vip && confLegs.length ? `${(confStake * confTotalOdd).toFixed(2)} €` : "🔒 VIP";
+                document.getElementById("conf-combo-payout").textContent = confLegs.length ? `${(confStake * confTotalOdd).toFixed(2)} €` : "-- €";
             }
             if (confList) {
                 confList.innerHTML = confLegs.length
                     ? confLegs.map(leg => `
-                        <div class="flex items-center justify-between gap-2 bg-slate-950/75 px-2.5 py-1.5 rounded-lg border border-slate-800/80 ${vip ? "" : "blur-xs select-none"}">
+                        <div class="flex items-center justify-between gap-2 bg-slate-950/75 px-2.5 py-1.5 rounded-lg border border-slate-800/80">
                             <span class="truncate text-slate-200">${leg.match} • <strong class="text-emerald-300">${leg.pick}</strong></span>
                             <span class="font-bold text-white shrink-0">${Number(leg.odd).toFixed(2)}</span>
                         </div>
                     `).join("")
-                    : `<p class="text-slate-400 italic">${vip ? "Publication automatique à 09h00." : "🔒 Ticket réservé aux membres VIP"}</p>`;
+                    : `<p class="text-slate-400 italic">Publication automatique à 09h00.</p>`;
             }
 
             // Combiné Mixte (1x/jour à 09h00)
@@ -1331,21 +1372,21 @@
             const mixTotalOdd = mixedLegs.reduce((acc, x) => acc * Number(x.odd || 1), 1);
             const mixStake = Math.max(1, USER_BANKROLL * 0.01);
             if (document.getElementById("mixed-combo-odd")) {
-                document.getElementById("mixed-combo-odd").textContent = vip && mixedLegs.length ? `Cote ${mixTotalOdd.toFixed(2)}` : "Cote 🔒";
+                document.getElementById("mixed-combo-odd").textContent = mixedLegs.length ? `Cote ${mixTotalOdd.toFixed(2)}` : "Cote --";
             }
             if (document.getElementById("mixed-combo-stake")) document.getElementById("mixed-combo-stake").textContent = `${mixStake.toFixed(2)} €`;
             if (document.getElementById("mixed-combo-payout")) {
-                document.getElementById("mixed-combo-payout").textContent = vip && mixedLegs.length ? `${(mixStake * mixTotalOdd).toFixed(2)} €` : "🔒 VIP";
+                document.getElementById("mixed-combo-payout").textContent = mixedLegs.length ? `${(mixStake * mixTotalOdd).toFixed(2)} €` : "-- €";
             }
             if (mixedList) {
                 mixedList.innerHTML = mixedLegs.length
                     ? mixedLegs.map(leg => `
-                        <div class="flex items-center justify-between gap-2 bg-slate-950/75 px-2.5 py-1.5 rounded-lg border border-slate-800/80 ${vip ? "" : "blur-xs select-none"}">
+                        <div class="flex items-center justify-between gap-2 bg-slate-950/75 px-2.5 py-1.5 rounded-lg border border-slate-800/80">
                             <span class="truncate text-slate-200">${leg.match} • <strong class="text-amber-300">${leg.pick}</strong></span>
                             <span class="font-bold text-white shrink-0">${Number(leg.odd).toFixed(2)}</span>
                         </div>
                     `).join("")
-                    : `<p class="text-slate-400 italic">${vip ? "Publication automatique à 09h00." : "🔒 Ticket réservé aux membres VIP"}</p>`;
+                    : `<p class="text-slate-400 italic">Publication automatique à 09h00.</p>`;
             }
 
             // Buteurs en feu
@@ -1353,11 +1394,11 @@
                 const scorers = unlockedPool.filter(m => m.top_scorer_pick && m.top_scorer_pick.player).slice(0, 5);
                 scorersPills.innerHTML = scorers.length
                     ? scorers.map(m => `
-                        <span onclick="openMatchModal(${m.fixture_id})" class="px-2.5 py-1 rounded-full bg-slate-900 border border-slate-700 text-slate-200 cursor-pointer hover:border-emerald-500/40 ${vip ? "" : "blur-xs select-none"}">
+                        <span onclick="openMatchModal(${m.fixture_id})" class="px-2.5 py-1 rounded-full bg-slate-900 border border-slate-700 text-slate-200 cursor-pointer hover:border-emerald-500/40">
                             ⚽ <strong>${m.top_scorer_pick.player}</strong> (${Number(m.top_scorer_pick.odd || 2.4).toFixed(2)})
                         </span>
                     `).join("")
-                    : `<span class="text-slate-400 italic">🔒 Sélections buteurs réservées aux membres VIP</span>`;
+                    : `<span class="text-slate-400 italic">Aucune sélection buteur active.</span>`;
             }
         }
 
