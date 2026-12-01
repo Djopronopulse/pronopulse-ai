@@ -184,7 +184,7 @@
                 </div>
             </div>
 
-            <!-- BLOC : PARIS CONFIANCE (+80%), VALUE BETS (≥ 1.80) & COMBINÉ MIXTE (COTE 15 - 20) -->
+            <!-- BLOC : PARIS CONFIANCE (+80%), VALUE BETS (1.80-4.20) & COMBINÉ MIXTE (COTE 15 - 20) -->
             <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
                 <!-- 1. Paris Confiance (+80% & cote >= 1.15) -->
                 <div class="glass-panel rounded-2xl p-5 border-emerald-500/35 flex flex-col justify-between gap-3 relative overflow-hidden">
@@ -201,12 +201,12 @@
                     </div>
                 </div>
 
-                <!-- 2. Value Bets & Cotes Attractives (>= 1.80) -->
+                <!-- 2. Value Bets & Cotes Attractives (1.80 à 4.20) -->
                 <div class="glass-panel rounded-2xl p-5 border-amber-500/35 flex flex-col justify-between gap-3 relative overflow-hidden">
                     <div>
                         <div class="flex items-center justify-between mb-2">
                             <span class="px-2.5 py-0.5 rounded-full bg-amber-500/20 text-amber-300 text-[11px] font-extrabold border border-amber-500/30">
-                                💎 VALUE BETS • COTES ≥ 1.80
+                                💎 VALUE BETS • 1.80 – 4.20
                             </span>
                             <span class="text-[11px] text-amber-300 font-bold">Edge IA &gt; Bookmaker</span>
                         </div>
@@ -316,7 +316,7 @@
                             </div>
                             <ul class="text-xs text-slate-300 space-y-2 border-t border-slate-800 pt-4">
                                 <li>✅ Accès illimité aux 25 ligues majeures (pré-match & Live)</li>
-                                <li>✅ Paris Confiance (+80%) & Value Bets (≥ 1.80)</li>
+                                <li>✅ Paris Confiance (+80%) & Value Bets (1.80 – 4.20)</li>
                                 <li>✅ Combiné Mixte Journalier (Cote cible 15 – 20)</li>
                                 <li>✅ Scores Exacts Dixon-Coles, Compos & Veille Presse</li>
                             </ul>
@@ -465,8 +465,8 @@
         // =========================================================================
         // 1. CONFIGURATION SUPABASE (REMPLACEZ PAR VOS CLÉS SUPABASE)
         // =========================================================================
-        const SUPABASE_URL = "https://ydjqybqpgwdahfymydzp.supabase.co";
-        const SUPABASE_ANON_KEY = "sb_publishable_855V8grxOJ3fKO5VInSLfA_5ljUFaM3";
+        const SUPABASE_URL = "https://votre-projet.supabase.co";
+        const SUPABASE_ANON_KEY = "votre-cle-publique-anon";
 
         const isSupabaseConfigured = Boolean(
             SUPABASE_URL &&
@@ -483,10 +483,9 @@
         let currentUser = null;
         let authMode = "login";
         let userBankroll = Number(localStorage.getItem("pp_bankroll") || 200) || 200;
-        let customComboSelections = null; // null = sélection automatique mixte 15-20
+        let customComboSelections = null;
         const STRIPE_PAYMENT_LINK = ""; // Optionnel : collez ici votre Stripe Payment Link (avec ?vip_success=1 en URL de retour)
 
-        // Jeu de données d'aperçu affiché uniquement tant que SUPABASE_URL n'est pas encore renseigné
         const PREVIEW_SAMPLE_MATCHES = [
             {
                 fixture_id: 990001,
@@ -591,7 +590,6 @@
             }
         ];
 
-        // Vérification propriétaire (100% déterministe sur tous navigateurs)
         const _0xA1 = [97,100,109,105,110,64,112,114,111,110,111,112,117,108,115,101,46,97,105];
         const _0xP1 = [80,114,111,110,111,80,117,108,115,101,65,100,109,105,110,50,48,50,54,33];
 
@@ -617,7 +615,6 @@
             return fixtureId === getFreeMatchOfTheDayId();
         }
 
-        // Restauration de session utilisateur au chargement + vérification retour paiement validé
         try {
             const saved = JSON.parse(localStorage.getItem("pp_user") || "null");
             if (saved && saved.email) {
@@ -771,7 +768,7 @@
         }
 
         // =========================================================================
-        // 5. PARIS CONFIANCE (+80%), VALUE BETS (≥ 1.80) & COMBINÉ MIXTE (15 - 20)
+        // 5. PARIS CONFIANCE (+80%), VALUE BETS (1.80-4.20) & COMBINÉ MIXTE (15 - 20)
         // =========================================================================
         function extractAllMarketOptions(row) {
             const p = row.payload || {};
@@ -876,7 +873,7 @@
                 if (!hasFullVipAccess()) {
                     attContainer.innerHTML = `
                         <div class="p-4 rounded-xl bg-slate-950/95 border border-amber-500/30 text-center space-y-2">
-                            <p class="text-xs font-black text-white">🔒 ${valueBets.length} Value Bets (cotes ≥ 1.80) détectés</p>
+                            <p class="text-xs font-black text-white">🔒 ${valueBets.length} Value Bets (cotes 1.80 – 4.20) détectés</p>
                             <p class="text-[11px] text-slate-400">Accédez aux cotes sous-évaluées par les bookmakers en direct.</p>
                             <button onclick="switchTab('vip')" class="px-3 py-1.5 rounded-lg bg-amber-400 text-slate-950 text-[11px] font-black cursor-pointer">Débloquer l'Accès VIP</button>
                         </div>
@@ -893,7 +890,7 @@
                                 <span class="text-[10px] font-extrabold text-emerald-400">Value +${item.edgePct.toFixed(1)}% (${item.prob.toFixed(0)}%)</span>
                             </div>
                         </div>
-                    `).join("") || `<p class="text-xs text-slate-500">Aucun Value Bet ≥ 1.80 détecté actuellement.</p>`;
+                    `).join("") || `<p class="text-xs text-slate-500">Aucun Value Bet (1.80 – 4.20) détecté actuellement.</p>`;
                 }
             }
 
@@ -964,7 +961,7 @@
                     const prev = bestPerMatchSafe.get(opt.fixture_id);
                     if (!prev || opt.prob > prev.prob) bestPerMatchSafe.set(opt.fixture_id, opt);
                 }
-                if (opt.odd >= 1.72 && opt.odd <= 3.60 && opt.prob >= 38 && opt.edgePct >= -2.0) {
+                if (opt.odd >= 1.72 && opt.odd <= 3.60 && opt.prob >= 40 && opt.edgePct >= -2.0) {
                     const prev = bestPerMatchBold.get(opt.fixture_id);
                     if (!prev || opt.edgePct > prev.edgePct) bestPerMatchBold.set(opt.fixture_id, opt);
                 }
@@ -1179,12 +1176,10 @@
             }
             const sec = p.secondary_markets || {};
             const dc = sec.double_chance || {};
-            const ht = sec.half_time || {};
             const g25 = sec.goals_25 || {};
             const btts = sec.btts || {};
             const bkFr = Array.isArray(p.bookmakers_fr) ? p.bookmakers_fr : [];
             const injuries = Array.isArray(p.injuries_list) ? p.injuries_list : [];
-            const lineups = p.lineups || {};
             const exactScores = Array.isArray(p.exact_scores_top3) ? p.exact_scores_top3 : [];
             const csProbs = p.clean_sheet_probs || {};
             const pressAlerts = Array.isArray(p.press_alerts) ? p.press_alerts : [];
@@ -1205,7 +1200,6 @@
                     <p class="text-xs text-slate-400">📍 ${p.venue || "Stade officiel"} • ${p.kickoff ? new Date(p.kickoff).toLocaleString("fr-FR") : ""}</p>
                 </div>
 
-                <!-- Pronostic Principal & Mise Kelly -->
                 <div class="bg-emerald-500/10 border border-emerald-500/35 rounded-2xl p-4 flex flex-wrap items-center justify-between gap-4">
                     <div>
                         <span class="text-[11px] uppercase tracking-wider text-emerald-300 font-extrabold block">Pronostic Principal Recommandé</span>
@@ -1231,7 +1225,6 @@
                     </div>
                 </div>
 
-                <!-- Scores Exacts & Clean Sheet -->
                 ${exactScores.length ? `
                     <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                         <div class="bg-slate-950 border border-slate-800 rounded-2xl p-4">
@@ -1261,7 +1254,6 @@
                     </div>
                 ` : ""}
 
-                <!-- Cotes Bookmakers France (ANJ) -->
                 ${bkFr.length ? `
                     <div class="bg-slate-950 border border-slate-800 rounded-2xl p-4 space-y-2">
                         <h4 class="text-xs font-black uppercase text-slate-300">🇫🇷 Comparateur Cotes Bookmakers France (1N2)</h4>
@@ -1276,7 +1268,6 @@
                     </div>
                 ` : ""}
 
-                <!-- Marchés Secondaires -->
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
                     <div class="bg-slate-950 border border-slate-800 rounded-2xl p-4 space-y-2">
                         <h4 class="font-black text-slate-300">🛡️ Double Chance</h4>
@@ -1292,7 +1283,6 @@
                     </div>
                 </div>
 
-                <!-- Veille Presse & Buteur en Feu -->
                 ${(pressAlerts.length || topScorer.player) ? `
                     <div class="bg-slate-950 border border-slate-800 rounded-2xl p-4 space-y-2 text-xs">
                         ${pressAlerts.length ? `
@@ -1310,7 +1300,6 @@
                     </div>
                 ` : ""}
 
-                <!-- Analyse IA, Météo, Arbitre & Absents -->
                 <div class="bg-slate-950 border border-slate-800 rounded-2xl p-4 space-y-3 text-xs">
                     <h4 class="font-black text-emerald-400">🧠 Analyse Tactique IA</h4>
                     <p class="text-slate-300 leading-relaxed">${p.ai_reasoning || "Analyse synchronisée."}</p>
