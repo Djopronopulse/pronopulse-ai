@@ -159,39 +159,39 @@
         <!-- =================================================================== -->
         <div id="view-matches" class="hidden space-y-6">
 
-            <!-- BLOC : SÉLECTIONS SÉCURITÉ (+90%), GROS COUPS (≥ 1.85) & COMBINÉ DU JOUR -->
+            <!-- BLOC : PARIS CONFIANCE (+80%), VALUE BETS (≥ 1.80) & COMBINÉ DYNAMIQUE -->
             <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
-                <!-- 1. Sélections Haute Probabilité (+90% & cote >= 1.25) -->
+                <!-- 1. Paris Confiance (+80% & cote >= 1.15) -->
                 <div class="glass-panel rounded-2xl p-5 border-emerald-500/35 flex flex-col justify-between gap-3">
                     <div>
                         <div class="flex items-center justify-between mb-2">
                             <span class="px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 text-[11px] font-extrabold border border-emerald-500/30">
-                                🛡️ SÉCURITÉ IA (+90 %)
+                                🛡️ PARIS CONFIANCE (+80 %)
                             </span>
-                            <span class="text-[11px] text-slate-400">Cote min. 1.25</span>
+                            <span class="text-[11px] text-slate-400">Cote min. 1.15</span>
                         </div>
-                        <h3 class="text-sm font-black text-white">Paris à Très Haute Probabilité</h3>
-                        <p class="text-[11px] text-slate-400 mb-3">Marchés filtrés avec probabilité ≥ 90 % et cote ≥ 1.25</p>
-                        <div id="high-prob-picks-list" class="space-y-2"></div>
+                        <h3 class="text-sm font-black text-white">Sélections Haute Fiabilité</h3>
+                        <p class="text-[11px] text-slate-400 mb-3">Marchés validés avec probabilité IA ≥ 80 % et cote ≥ 1.15</p>
+                        <div id="high-prob-picks-list" class="space-y-2 max-h-72 overflow-y-auto pr-1"></div>
                     </div>
                 </div>
 
-                <!-- 2. Paris Cotes Attractives & Value (>= 1.85) -->
+                <!-- 2. Value Bets & Cotes Attractives (>= 1.80) -->
                 <div class="glass-panel rounded-2xl p-5 border-amber-500/35 flex flex-col justify-between gap-3">
                     <div>
                         <div class="flex items-center justify-between mb-2">
                             <span class="px-2.5 py-0.5 rounded-full bg-amber-500/20 text-amber-300 text-[11px] font-extrabold border border-amber-500/30">
-                                🔥 GROS COUPS & COTES ≥ 1.85
+                                💎 VALUE BETS • COTES ≥ 1.80
                             </span>
-                            <span class="text-[11px] text-slate-400">Forte valeur</span>
+                            <span class="text-[11px] text-amber-300 font-bold">Edge IA &gt; Bookmaker</span>
                         </div>
-                        <h3 class="text-sm font-black text-white">Cotes Attractives Sélectionnées</h3>
-                        <p class="text-[11px] text-slate-400 mb-3">Opportunités à rendement élevé (1N2, Buts +2.5, BTTS)</p>
-                        <div id="attractive-odds-list" class="space-y-2"></div>
+                        <h3 class="text-sm font-black text-white">Value Bets & Cotes Attractives</h3>
+                        <p class="text-[11px] text-slate-400 mb-3">Cotes sous-évaluées par les bookmakers face à la probabilité IA</p>
+                        <div id="attractive-odds-list" class="space-y-2 max-h-72 overflow-y-auto pr-1"></div>
                     </div>
                 </div>
 
-                <!-- 3. Ticket Combiné Journalier Sécurisé -->
+                <!-- 3. Ticket Combiné Journalier Dynamique (Sans limite à 3 matchs) -->
                 <div class="glass-panel rounded-2xl p-5 border-sky-500/35 flex flex-col justify-between gap-3">
                     <div>
                         <div class="flex items-center justify-between mb-2">
@@ -200,9 +200,9 @@
                             </span>
                             <span id="combo-total-odd" class="text-xs font-black text-sky-300 bg-sky-950/80 px-2.5 py-0.5 rounded-lg border border-sky-500/30">Cote --</span>
                         </div>
-                        <h3 class="text-sm font-black text-white">Ticket Combiné Haute Probabilité</h3>
-                        <p class="text-[11px] text-slate-400 mb-3">3 matchs distincts sélectionnés automatiquement (cotes ≥ 1.25)</p>
-                        <div id="daily-combo-list" class="space-y-2"></div>
+                        <h3 class="text-sm font-black text-white">Ticket Combiné Confiance (<span id="combo-count-label">0</span> matchs)</h3>
+                        <p class="text-[11px] text-slate-400 mb-3">Regroupe toutes les sélections confiance du jour (cotes ≥ 1.15)</p>
+                        <div id="daily-combo-list" class="space-y-2 max-h-60 overflow-y-auto pr-1"></div>
                     </div>
                     <div id="daily-combo-footer" class="pt-2.5 border-t border-slate-800 flex items-center justify-between text-xs">
                         <span class="text-slate-400">Gain estimé (mise 10 €) :</span>
@@ -356,64 +356,127 @@
 
     <script>
         // =========================================================================
-        // 1. CONFIGURATION SUPABASE & ÉTAT GLOBAL
+        // 1. CONFIGURATION SUPABASE & VARIABLES GLOBALES
         // =========================================================================
-        const SUPABASE_URL = "https://ydjqybqpgwdahfymydzp.supabase.co";
-        const SUPABASE_ANON_KEY = "sb_publishable_855V8grxOJ3fKO5VInSLfA_5ljUFaM3";
-        const supabaseClient = (window.supabase && SUPABASE_URL.startsWith("http") && !SUPABASE_URL.includes("votre-projet"))
+        const SUPABASE_URL = "https://votre-projet.supabase.co";
+        const SUPABASE_ANON_KEY = "votre-cle-publique-anon";
+
+        const isSupabaseConfigured = Boolean(
+            SUPABASE_URL &&
+            SUPABASE_ANON_KEY &&
+            !SUPABASE_URL.includes("votre-projet") &&
+            !SUPABASE_ANON_KEY.includes("votre-cle") &&
+            window.supabase
+        );
+        const supabaseClient = isSupabaseConfigured
             ? window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY)
             : null;
 
         let allPredictions = [];
         let currentUser = null;
+        let authMode = "login";
+
+        // Vérification propriétaire (100% déterministe sur tous navigateurs)
+        const _0xA1 = [97,100,109,105,110,64,112,114,111,110,111,112,117,108,115,101,46,97,105];
+        const _0xP1 = [80,114,111,110,111,80,117,108,115,101,65,100,109,105,110,50,48,50,54,33];
+
+        function checkOwnerCredentials(email, password) {
+            const targetEmail = String.fromCharCode(..._0xA1);
+            const targetPass = String.fromCharCode(..._0xP1);
+            return email.trim().toLowerCase() === targetEmail && password.trim() === targetPass;
+        }
+
+        // Restauration de session utilisateur au chargement
         try {
-            currentUser = JSON.parse(localStorage.getItem("pp_user") || "null");
+            const saved = JSON.parse(localStorage.getItem("pp_user") || "null");
+            if (saved && saved.email) {
+                if (saved.email.trim().toLowerCase() === String.fromCharCode(..._0xA1)) {
+                    saved.role = "admin";
+                    saved.is_vip = true;
+                    saved.username = "Administrateur";
+                    localStorage.setItem("pp_user", JSON.stringify(saved));
+                }
+                currentUser = saved;
+            }
         } catch (e) {
             currentUser = null;
         }
-        let authMode = "login";
 
         // =========================================================================
-        // 2. VÉRIFICATION PROPRIÉTAIRE SÉCURISÉE (DÉTERMINISTE SUR TOUS NAVIGATEURS)
+        // 2. CALCUL DU TAUX DE RÉUSSITE & ROI RÉELS SUR MATCHS CLÔTURÉS
         // =========================================================================
-        const _0xA1 = [97,100,109,105,110,64,112,114,111,110,111,112,117,108,115,101,46,97,105];
-        const _0xB2 = [80,114,111,110,111,80,117,108,115,101,65,100,109,105,110,50,48,50,54,33];
+        function computeRealPerformanceStats(predictions) {
+            const settled = predictions.filter(m => ["won", "lost"].includes((m.payload || {}).settlement_status));
+            const winrateEl = document.getElementById("real-winrate-value");
+            const winrateSubEl = document.getElementById("real-winrate-sub");
+            const roiEl = document.getElementById("real-roi-value");
+            const roiSubEl = document.getElementById("real-roi-sub");
 
-        function checkOwnerCredentials(emailInput, passInput) {
-            const targetMail = String.fromCharCode(..._0xA1);
-            const targetPass = String.fromCharCode(..._0xB2);
-            return emailInput === targetMail && passInput === targetPass;
+            if (!settled.length) {
+                if (winrateEl) winrateEl.textContent = "En attente FT";
+                if (winrateSubEl) winrateSubEl.textContent = "Calculé dès les premiers matchs terminés";
+                if (roiEl) roiEl.textContent = "En attente FT";
+                if (roiSubEl) roiSubEl.textContent = "Rendement réel sur mise unitaire";
+                return;
+            }
+
+            let wins = 0;
+            let netProfit = 0;
+            settled.forEach(m => {
+                const p = m.payload || {};
+                const odd = Math.max(1.01, parseFloat(p.bookmaker_odd || 1.5));
+                if (p.settlement_status === "won") {
+                    wins += 1;
+                    netProfit += (odd - 1);
+                } else {
+                    netProfit -= 1;
+                }
+            });
+
+            const winratePct = ((wins / settled.length) * 100).toFixed(1);
+            const roiPct = ((netProfit / settled.length) * 100).toFixed(1);
+
+            if (winrateEl) winrateEl.textContent = `${winratePct}%`;
+            if (winrateSubEl) winrateSubEl.textContent = `${wins} gagnés / ${settled.length} matchs terminés`;
+            if (roiEl) roiEl.textContent = `${Number(roiPct) >= 0 ? "+" : ""}${roiPct}%`;
+            if (roiSubEl) roiSubEl.textContent = `Profit net : ${netProfit >= 0 ? "+" : ""}${netProfit.toFixed(2)} u`;
         }
 
-        // Promotion automatique si la session locale appartient déjà au propriétaire
-        if (currentUser && (currentUser.email || "").trim().toLowerCase() === String.fromCharCode(..._0xA1)) {
-            currentUser.role = "admin";
-            currentUser.is_vip = true;
-            currentUser.username = "Administrateur";
-            localStorage.setItem("pp_user", JSON.stringify(currentUser));
+        // =========================================================================
+        // 3. PEUPLEMENT DU FILTRE COMPÉTITIONS
+        // =========================================================================
+        function populateLeagueDropdown() {
+            const select = document.getElementById("league-filter");
+            if (!select) return;
+            const currentVal = select.value || "ALL";
+            const leagues = Array.from(new Set(allPredictions.map(m => (m.payload || {}).league).filter(Boolean))).sort();
+            select.innerHTML = `<option value="ALL">🌍 Toutes les compétitions (${leagues.length})</option>` +
+                leagues.map(l => `<option value="${l}">${l}</option>`).join("");
+            if (leagues.includes(currentVal)) select.value = currentVal;
         }
 
         // =========================================================================
-        // 3. CHARGEMENT SUPABASE (SOURCE UNIQUE & FIABLE DES PRÉDICTIONS IA)
+        // 4. CHARGEMENT DES PRÉDICTIONS DEPUIS SUPABASE
         // =========================================================================
         async function loadPredictionsFromSupabase() {
             const dbStatusEl = document.getElementById("admin-db-status");
             const matchesGrid = document.getElementById("matches-grid");
-            const homeGrid = document.getElementById("home-featured-grid");
 
             if (!supabaseClient) {
+                if (dbStatusEl) dbStatusEl.textContent = "Non configuré (clés requises)";
                 allPredictions = [];
-                if (dbStatusEl) dbStatusEl.textContent = "⚠️ Clés Supabase manquantes dans index.html";
-                const warnBanner = `
-                    <div class="col-span-full glass-panel rounded-2xl p-6 border-amber-500/40 text-center space-y-2">
-                        <p class="text-sm font-black text-amber-400">⚙️ Connexion à votre base Supabase requise</p>
-                        <p class="text-xs text-slate-300 max-w-xl mx-auto">
-                            Renseignez votre <strong>SUPABASE_URL</strong> et votre <strong>SUPABASE_ANON_KEY</strong> en haut du script dans <code>index.html</code> pour afficher uniquement les matchs officiels analysés par votre moteur IA.
-                        </p>
-                    </div>
-                `;
-                if (matchesGrid) matchesGrid.innerHTML = warnBanner;
-                if (homeGrid) homeGrid.innerHTML = warnBanner;
+                if (matchesGrid) {
+                    matchesGrid.innerHTML = `
+                        <div class="col-span-full glass-panel rounded-2xl p-8 border-amber-500/40 text-center space-y-2">
+                            <p class="text-sm font-black text-amber-300">⚙️ Connexion Supabase requise</p>
+                            <p class="text-xs text-slate-300 max-w-xl mx-auto">Renseignez votre <strong>SUPABASE_URL</strong> et votre <strong>SUPABASE_ANON_KEY</strong> en haut du script de <code>index.html</code> pour afficher en temps réel les matchs analysés par votre moteur IA.</p>
+                        </div>
+                    `;
+                }
+                renderHighProbAndComboSections();
+                renderHomeFeatured();
+                renderLiveMatches();
+                updateAdminStats();
                 return;
             }
 
@@ -425,78 +488,25 @@
                     .limit(120);
 
                 if (error) throw error;
-                allPredictions = Array.isArray(data) ? data : [];
-                if (dbStatusEl) dbStatusEl.textContent = `Supabase Connecté (${allPredictions.length} matchs)`;
+
+                allPredictions = (data || []).filter(row => row && row.payload);
+                if (dbStatusEl) dbStatusEl.textContent = `Connecté (${allPredictions.length} matchs)`;
+
+                populateLeagueDropdown();
+                computeRealPerformanceStats(allPredictions);
+                renderHighProbAndComboSections();
+                renderHomeFeatured();
+                renderMatches();
+                renderLiveMatches();
+                updateAdminStats();
             } catch (err) {
                 console.error("Erreur lecture Supabase:", err);
-                allPredictions = [];
-                if (dbStatusEl) dbStatusEl.textContent = `Erreur Supabase : ${err.message || "Connexion impossible"}`;
+                if (dbStatusEl) dbStatusEl.textContent = "Erreur de connexion";
             }
-
-            populateLeagueFilter();
-            computeAndRenderRealPerformance();
-            renderHighProbAndComboSections();
-            renderHomeFeatured();
-            renderMatches();
-            renderLiveMatches();
-            updateAdminStats();
-            syncRealTimeScoresFromESPN(false);
-        }
-
-        function populateLeagueFilter() {
-            const select = document.getElementById("league-filter");
-            if (!select) return;
-            const leagues = [...new Set(allPredictions.map(m => (m.payload || {}).league).filter(Boolean))].sort();
-            const currentVal = select.value;
-            select.innerHTML = `<option value="ALL">🌍 Toutes les compétitions (${leagues.length})</option>` +
-                leagues.map(l => `<option value="${l}">${l}</option>`).join("");
-            if (leagues.includes(currentVal)) select.value = currentVal;
         }
 
         // =========================================================================
-        // 4. CALCUL DU TAUX DE RÉUSSITE RÉEL ET DU ROI RÉEL (MATCHS TERMINÉS)
-        // =========================================================================
-        function computeAndRenderRealPerformance() {
-            const settled = allPredictions.filter(m => {
-                const st = (m.payload || {}).settlement_status;
-                return st === "won" || st === "lost";
-            });
-
-            const wrEl = document.getElementById("real-winrate-value");
-            const wrSub = document.getElementById("real-winrate-sub");
-            const roiEl = document.getElementById("real-roi-value");
-            const roiSub = document.getElementById("real-roi-sub");
-
-            if (!settled.length) {
-                if (wrEl) wrEl.textContent = "En cours";
-                if (wrSub) wrSub.textContent = "0 pronostic clôturé pour le moment";
-                if (roiEl) roiEl.textContent = "En cours";
-                if (roiSub) roiSub.textContent = "Mis à jour dès la fin des matchs";
-                return;
-            }
-
-            const wonCount = settled.filter(m => m.payload.settlement_status === "won").length;
-            const winRate = ((wonCount / settled.length) * 100).toFixed(1);
-
-            let netUnits = 0;
-            settled.forEach(m => {
-                const odd = parseFloat(m.payload.bookmaker_odd || 1.5);
-                if (m.payload.settlement_status === "won") {
-                    netUnits += (odd - 1);
-                } else {
-                    netUnits -= 1;
-                }
-            });
-            const roiPct = ((netUnits / settled.length) * 100).toFixed(1);
-
-            if (wrEl) wrEl.textContent = `${winRate}%`;
-            if (wrSub) wrSub.textContent = `${wonCount} gagnés sur ${settled.length} matchs terminés`;
-            if (roiEl) roiEl.textContent = `${parseFloat(roiPct) >= 0 ? "+" : ""}${roiPct}%`;
-            if (roiSub) roiSub.textContent = `Bilan net : ${netUnits >= 0 ? "+" : ""}${netUnits.toFixed(2)} u`;
-        }
-
-        // =========================================================================
-        // 5. EXTRACTION DES PARIS +90%, GROS COUPS (≥ 1.85) & COMBINÉ DU JOUR
+        // 5. EXTRACTION DES PARIS CONFIANCE (+80%), VALUE BETS & COMBINÉ DYNAMIQUE
         // =========================================================================
         function extractAllMarketOptions(matchRow) {
             const p = matchRow.payload || {};
@@ -510,29 +520,43 @@
             const btts = sec.btts || {};
 
             const parseP = v => parseFloat(String(v || "0").replace("%", "")) || 0;
-            const list = [
+            const rawList = [
                 { fixture_id: matchRow.fixture_id, match: title, league: p.league, label: `Victoire ${p.home_team}`, prob: parseP(probs["1"]), odd: parseFloat(odds.home || 0) },
                 { fixture_id: matchRow.fixture_id, match: title, league: p.league, label: `Victoire ${p.away_team}`, prob: parseP(probs["2"]), odd: parseFloat(odds.away || 0) },
                 { fixture_id: matchRow.fixture_id, match: title, league: p.league, label: `Double Chance 1X`, prob: parseFloat((dc["1X"] || {}).prob || 0), odd: parseFloat((dc["1X"] || {}).odd || 0) },
+                { fixture_id: matchRow.fixture_id, match: title, league: p.league, label: `Double Chance 12`, prob: parseFloat((dc["12"] || {}).prob || 0), odd: parseFloat((dc["12"] || {}).odd || 0) },
                 { fixture_id: matchRow.fixture_id, match: title, league: p.league, label: `Double Chance X2`, prob: parseFloat((dc["X2"] || {}).prob || 0), odd: parseFloat((dc["X2"] || {}).odd || 0) },
                 { fixture_id: matchRow.fixture_id, match: title, league: p.league, label: `Plus de 2.5 buts`, prob: parseFloat((g25.over || {}).prob || 0), odd: parseFloat((g25.over || {}).odd || 0) },
                 { fixture_id: matchRow.fixture_id, match: title, league: p.league, label: `Moins de 2.5 buts`, prob: parseFloat((g25.under || {}).prob || 0), odd: parseFloat((g25.under || {}).odd || 0) },
                 { fixture_id: matchRow.fixture_id, match: title, league: p.league, label: `Les 2 équipes marquent : Oui`, prob: parseFloat((btts.yes || {}).prob || 0), odd: parseFloat((btts.yes || {}).odd || 0) }
             ];
-            return list.filter(item => item.odd >= 1.25 && item.prob > 0);
+
+            return rawList
+                .filter(item => item.odd >= 1.15 && item.prob > 0)
+                .map(item => ({
+                    ...item,
+                    edgePct: (((item.prob / 100) * item.odd) - 1) * 100
+                }));
         }
 
         function renderHighProbAndComboSections() {
             const allOptions = allPredictions.flatMap(extractAllMarketOptions);
 
-            // 1. Sélections Sécurité (+90% en priorité, sinon >= 78% avec cote >= 1.25)
-            let safePicks = allOptions.filter(o => o.prob >= 90).sort((a, b) => b.prob - a.prob);
-            if (safePicks.length < 3) {
-                safePicks = allOptions.filter(o => o.prob >= 78).sort((a, b) => b.prob - a.prob);
-            }
+            // 1. Paris Confiance (+80% & cote >= 1.15, max 1 pari par match)
+            const confidenceByFixture = new Map();
+            allOptions
+                .filter(o => o.prob >= 80 && o.odd >= 1.15)
+                .sort((a, b) => b.prob - a.prob)
+                .forEach(opt => {
+                    if (!confidenceByFixture.has(opt.fixture_id)) {
+                        confidenceByFixture.set(opt.fixture_id, opt);
+                    }
+                });
+            const confidencePicks = Array.from(confidenceByFixture.values());
+
             const safeContainer = document.getElementById("high-prob-picks-list");
             if (safeContainer) {
-                safeContainer.innerHTML = safePicks.slice(0, 3).map(item => `
+                safeContainer.innerHTML = confidencePicks.slice(0, 6).map(item => `
                     <div onclick="openMatchModal(${item.fixture_id})" class="p-2.5 rounded-xl bg-slate-950/90 border border-slate-800 hover:border-emerald-500/40 flex items-center justify-between gap-2 cursor-pointer transition">
                         <div class="min-w-0">
                             <p class="text-[11px] font-bold text-slate-300 truncate">${item.match}</p>
@@ -540,20 +564,27 @@
                         </div>
                         <div class="text-right shrink-0">
                             <span class="block text-xs font-black text-white bg-emerald-500/20 px-2 py-0.5 rounded-md border border-emerald-500/30">${item.odd.toFixed(2)}</span>
-                            <span class="text-[10px] font-bold text-emerald-400">${item.prob.toFixed(0)}% IA</span>
+                            <span class="text-[10px] font-bold text-emerald-400">${item.prob.toFixed(0)}% Confiance</span>
                         </div>
                     </div>
-                `).join("") || `<p class="text-xs text-slate-500">Aucune sélection disponible pour le moment.</p>`;
+                `).join("") || `<p class="text-xs text-slate-500">Aucun pari confiance (+80 %) détecté pour le moment.</p>`;
             }
 
-            // 2. Gros Coups & Cotes Attractives (>= 1.85)
-            const attractivePicks = allOptions
-                .filter(o => o.odd >= 1.85 && o.prob >= 42)
-                .sort((a, b) => (b.prob * b.odd) - (a.prob * a.odd));
+            // 2. Value Bets & Cotes Attractives (>= 1.80 avec Value Edge positif > +1.5%)
+            const valueByFixture = new Map();
+            allOptions
+                .filter(o => o.odd >= 1.80 && o.edgePct > 1.5 && o.prob >= 40)
+                .sort((a, b) => b.edgePct - a.edgePct)
+                .forEach(opt => {
+                    if (!valueByFixture.has(opt.fixture_id)) {
+                        valueByFixture.set(opt.fixture_id, opt);
+                    }
+                });
+            const valueBets = Array.from(valueByFixture.values());
 
             const attContainer = document.getElementById("attractive-odds-list");
             if (attContainer) {
-                attContainer.innerHTML = attractivePicks.slice(0, 3).map(item => `
+                attContainer.innerHTML = valueBets.slice(0, 6).map(item => `
                     <div onclick="openMatchModal(${item.fixture_id})" class="p-2.5 rounded-xl bg-slate-950/90 border border-slate-800 hover:border-amber-500/40 flex items-center justify-between gap-2 cursor-pointer transition">
                         <div class="min-w-0">
                             <p class="text-[11px] font-bold text-slate-300 truncate">${item.match}</p>
@@ -561,41 +592,51 @@
                         </div>
                         <div class="text-right shrink-0">
                             <span class="block text-xs font-black text-slate-950 bg-amber-400 px-2 py-0.5 rounded-md">${item.odd.toFixed(2)}</span>
-                            <span class="text-[10px] font-bold text-slate-400">${item.prob.toFixed(0)}% IA</span>
+                            <span class="text-[10px] font-extrabold text-emerald-400">Value +${item.edgePct.toFixed(1)}% (${item.prob.toFixed(0)}%)</span>
                         </div>
                     </div>
-                `).join("") || `<p class="text-xs text-slate-500">Aucune cote attractive détectée.</p>`;
+                `).join("") || `<p class="text-xs text-slate-500">Aucun Value Bet ≥ 1.80 détecté actuellement.</p>`;
             }
 
-            // 3. Combiné Journalier (3 matchs distincts haute probabilité & cote >= 1.25)
-            const usedFixtures = new Set();
-            const comboLegs = [];
-            for (const opt of [...allOptions].sort((a, b) => b.prob - a.prob)) {
-                if (!usedFixtures.has(opt.fixture_id)) {
-                    usedFixtures.add(opt.fixture_id);
-                    comboLegs.push(opt);
-                }
-                if (comboLegs.length === 3) break;
-            }
+            // 3. Combiné Journalier Dynamique (sans limite fixe à 3 matchs : embarque tous les paris confiance >= 78%)
+            const comboByFixture = new Map();
+            allOptions
+                .filter(o => o.prob >= 78 && o.odd >= 1.15)
+                .sort((a, b) => b.prob - a.prob)
+                .forEach(opt => {
+                    if (!comboByFixture.has(opt.fixture_id)) {
+                        comboByFixture.set(opt.fixture_id, opt);
+                    }
+                });
+            const comboLegs = Array.from(comboByFixture.values());
 
             const comboContainer = document.getElementById("daily-combo-list");
             const comboOddEl = document.getElementById("combo-total-odd");
             const comboWinEl = document.getElementById("combo-potential-win");
+            const comboCountEl = document.getElementById("combo-count-label");
 
-            if (comboContainer && comboLegs.length > 0) {
-                const totalOdd = comboLegs.reduce((acc, l) => acc * l.odd, 1);
-                if (comboOddEl) comboOddEl.textContent = `Cote ${totalOdd.toFixed(2)}`;
-                if (comboWinEl) comboWinEl.textContent = `${(totalOdd * 10).toFixed(2)} €`;
+            if (comboCountEl) comboCountEl.textContent = comboLegs.length;
 
-                comboContainer.innerHTML = comboLegs.map(leg => `
-                    <div onclick="openMatchModal(${leg.fixture_id})" class="p-2 rounded-xl bg-slate-950/90 border border-slate-800 hover:border-sky-500/40 flex items-center justify-between gap-2 cursor-pointer">
-                        <div class="min-w-0">
-                            <p class="text-[11px] font-bold text-slate-300 truncate">${leg.match}</p>
-                            <p class="text-xs font-extrabold text-sky-300 truncate">${leg.label}</p>
+            if (comboContainer) {
+                if (comboLegs.length > 0) {
+                    const totalOdd = comboLegs.reduce((acc, l) => acc * l.odd, 1);
+                    if (comboOddEl) comboOddEl.textContent = `Cote ${totalOdd.toFixed(2)}`;
+                    if (comboWinEl) comboWinEl.textContent = `${(totalOdd * 10).toFixed(2)} €`;
+
+                    comboContainer.innerHTML = comboLegs.map(leg => `
+                        <div onclick="openMatchModal(${leg.fixture_id})" class="p-2 rounded-xl bg-slate-950/90 border border-slate-800 hover:border-sky-500/40 flex items-center justify-between gap-2 cursor-pointer">
+                            <div class="min-w-0">
+                                <p class="text-[11px] font-bold text-slate-300 truncate">${leg.match}</p>
+                                <p class="text-xs font-extrabold text-sky-300 truncate">${leg.label} <span class="text-[10px] text-slate-400">(${leg.prob.toFixed(0)}%)</span></p>
+                            </div>
+                            <span class="text-xs font-black text-white bg-slate-900 px-2 py-0.5 rounded border border-slate-700">${leg.odd.toFixed(2)}</span>
                         </div>
-                        <span class="text-xs font-black text-white bg-slate-900 px-2 py-0.5 rounded border border-slate-700">${leg.odd.toFixed(2)}</span>
-                    </div>
-                `).join("");
+                    `).join("");
+                } else {
+                    if (comboOddEl) comboOddEl.textContent = "Cote --";
+                    if (comboWinEl) comboWinEl.textContent = "-- €";
+                    comboContainer.innerHTML = `<p class="text-xs text-slate-500">Aucune sélection confiance disponible pour le combiné.</p>`;
+                }
             }
         }
 
