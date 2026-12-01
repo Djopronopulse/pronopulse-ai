@@ -12,9 +12,17 @@ import re
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timedelta, timezone
-from typing import Dict, List, Optional, Tuple
+from typing import Dict, List, Optional, Set, Tuple
 
 import requests
+
+# Compteurs globaux de suivi des quotas API par exécution
+API_USAGE_STATS = {
+    "gemini_calls": 0,
+    "gemini_cache_hits": 0,
+    "odds_api_calls": 0,
+    "odds_requests_remaining": "N/A",
+}
 
 try:
     from google import genai
@@ -435,14 +443,27 @@ def _find_fr_odds_for_match(home: str, away: str, odds_cache: Dict[str, Dict]) -
     return None
 
 
-def fetch_french_bookmakers_odds_cache() -> Dict[str, Dict]:
-    """Récupère en parallèle les cotes officielles des bookmakers agréés ANJ en France via The Odds API."""
+def fetch_french_bookmakers_odds_cache(active_slugs: Optional[Set[str]] = None) -> Dict[str, Dict]:
+    """Récupère uniquement les cotes FR des ligues ayant un match aujourd'hui et surveille le quota restant."""
     odds_cache: Dict[str, Dict] = {}
     if not ODDS_API_KEY:
         return odds_cache
 
+    target_sports = {
+        ESPN_TO_ODDS_API_SPORT[s]
+        for s in (active_slugs or set(ESPN_TO_ODDS_API_SPORT.keys()))
+        if s in ESPN_TO_ODDS_API_SPORT
+    }
+    if not target_sports:
+        return odds_cache
+
+    quota_exhausted = False
+
     def _fetch_sport_odds(sport_key: str) -> Dict[str, Dict]:
+        nonlocal quota_exhausted
         local_map: Dict[str, Dict] = {}
+        if quota_exhausted:
+            return local_map
         try:
             url = f"https://api.the-odds-api.com/v4/sports/{sport_key}/odds"
             res = requests.get(
@@ -455,6 +476,13 @@ def fetch_french_bookmakers_odds_cache() -> Dict[str, Dict]:
                 },
                 timeout=6,
             )
+            API_USAGE_STATS["odds_api_calls"] += 1
+            rem = res.headers.get("x-requests-remaining")
+            if rem is not None:
+                API_USAGE_STATS["odds_requests_remaining"] = rem
+                if str(rem).isdigit() and int(rem) < 30:
+                    quota_exhausted = True
+                    print(f"[Alerte Quota Odds API] Seulement {rem} crédits restants -> pause automatique.", flush=True)
             if res.status_code != 200:
                 return local_map
 
@@ -506,8 +534,8 @@ def fetch_french_bookmakers_odds_cache() -> Dict[str, Dict]:
             pass
         return local_map
 
-    with ThreadPoolExecutor(max_workers=8) as pool:
-        for res_map in pool.map(_fetch_sport_odds, set(ESPN_TO_ODDS_API_SPORT.values())):
+    with ThreadPoolExecutor(max_workers=6) as pool:
+        for res_map in pool.map(_fetch_sport_odds, target_sports):
             odds_cache.update(res_map)
     return odds_cache
 
@@ -658,6 +686,7 @@ def analyze_match_with_gemini_search(match: Dict, fr_odds_entry: Optional[Dict] 
     client = genai.Client(api_key=GEMINI_API_KEY)
     for attempt in range(2):
         try:
+            API_USAGE_STATS["gemini_calls"] += 1
             response = client.models.generate_content(
                 model="gemini-3.8-flash",
                 contents=prompt,
@@ -797,32 +826,21 @@ def _injury_xg_impact(injuries: List[Dict], home_team: str, away_team: str) -> T
 
 def _standings_stakes_bonus(standing: Dict) -> float:
     """Mesure l'enjeu au classement ESPN (top 4 / titre ou zone de relégation)."""
-    if not standing:
-        return 0.0
-    rank = int(standing.get("rank") or 0)
-    total = int(standing.get("total_teams") or 18)
-    if rank <= 0 or total < 6:
-        return 0.0
-    if rank <= 4:
-        return 0.035  # Course au titre / Ligue des Champions
-    if rank >= total - 2:
-        return 0.030  # Opération maintien / survie
-    return 0.0
-
-
-def _fetch_calibration_history() -> Tuple[Dict[int, Dict[str, float]], float]:
-    """Récupère les cotes d'ouverture ET calcule le Brier Score historique pour auto-calibrer tau."""
+def _fetch_calibration_history() -> Tuple[Dict[int, Dict[str, float]], Dict[int, Dict], float]:
+    """Récupère les cotes d'ouverture, les analyses récentes (<3h) et calcule le Brier Score."""
     opening_map: Dict[int, Dict[str, float]] = {}
+    cached_ai_map: Dict[int, Dict] = {}
     tau_calibrated = 0.86
     if not SUPABASE_URL or not SUPABASE_SERVICE_KEY:
-        return opening_map, tau_calibrated
+        return opening_map, cached_ai_map, tau_calibrated
     try:
         res = requests.get(
-            f"{SUPABASE_URL}/rest/v1/predictions?select=fixture_id,payload&limit=180",
+            f"{SUPABASE_URL}/rest/v1/predictions?select=fixture_id,payload,updated_at&limit=180",
             headers={"apikey": SUPABASE_SERVICE_KEY, "Authorization": f"Bearer {SUPABASE_SERVICE_KEY}"},
             timeout=6,
         )
         if res.status_code == 200:
+            now_utc = datetime.now(timezone.utc)
             brier_errors: List[float] = []
             for row in res.json() or []:
                 fid = row.get("fixture_id")
@@ -830,6 +848,17 @@ def _fetch_calibration_history() -> Tuple[Dict[int, Dict[str, float]], float]:
                 op = p.get("opening_odds") or p.get("bookmaker_odds")
                 if fid and isinstance(op, dict):
                     opening_map[int(fid)] = op
+
+                # Cache intelligent de 3h pour les matchs non commencés (évite les appels Gemini redondants)
+                upd_raw = row.get("updated_at")
+                if fid and upd_raw and p.get("ai_reasoning") and p.get("status_short") == "NS":
+                    try:
+                        upd_dt = datetime.fromisoformat(str(upd_raw).replace("Z", "+00:00"))
+                        if (now_utc - upd_dt) < timedelta(hours=3):
+                            cached_ai_map[int(fid)] = p
+                    except Exception:
+                        pass
+
                 st = p.get("settlement_status")
                 if st in ("won", "lost"):
                     odd = max(1.05, float(p.get("bookmaker_odd") or 1.6))
@@ -842,7 +871,7 @@ def _fetch_calibration_history() -> Tuple[Dict[int, Dict[str, float]], float]:
                 tau_calibrated = round(max(0.82, min(0.96, 0.72 + avg_brier * 0.65)), 3)
     except Exception:
         pass
-    return opening_map, tau_calibrated
+    return opening_map, cached_ai_map, tau_calibrated
 
 
 def compute_final_prediction(
@@ -1174,12 +1203,64 @@ def _process_single_match(
     m: Dict,
     fr_odds_cache: Dict[str, Dict],
     opening_odds_cache: Dict[int, Dict[str, float]],
+    cached_ai_map: Dict[int, Dict],
     tau_calibrated: float,
 ) -> Tuple[str, int, bool]:
-    """Analyse un match via Gemini Search + Bookmakers FR + Dixon-Coles et le synchronise dans Supabase."""
+    """Analyse un match via Cache 3h ou Gemini Search + Bookmakers FR + Dixon-Coles et synchronise dans Supabase."""
     label = f"{m['home_team']} vs {m['away_team']}"
     fr_entry = _find_fr_odds_for_match(m["home_team"], m["away_team"], fr_odds_cache)
-    ctx = analyze_match_with_gemini_search(m, fr_entry)
+    cached_payload = cached_ai_map.get(m["fixture_id"])
+
+    if cached_payload and m.get("status_short") == "NS":
+        API_USAGE_STATS["gemini_cache_hits"] += 1
+        sec = cached_payload.get("secondary_markets") or {}
+        ctx = {
+            "home_shift": 0.0,
+            "away_shift": 0.0,
+            "morale_shift_home": 0.0,
+            "morale_shift_away": 0.0,
+            "rotation_penalty_home": 0.0,
+            "rotation_penalty_away": 0.0,
+            "press_alerts": cached_payload.get("press_alerts") or [],
+            "xg_home": 1.48,
+            "xg_away": 1.18,
+            "fatigue_home": 0.0,
+            "fatigue_away": 0.0,
+            "h2h_edge_home": 0.0,
+            "synthetic_turf": bool(cached_payload.get("synthetic_turf", False)),
+            "top_scorer_pick": cached_payload.get("top_scorer_pick") or {},
+            "odds": (fr_entry or {}).get("odds_1n2") or cached_payload.get("bookmaker_odds") or {"home": 2.15, "draw": 3.35, "away": 3.25},
+            "bookmakers_fr": (fr_entry or {}).get("bookmakers_fr") or cached_payload.get("bookmakers_fr") or [],
+            "over_25_prob": int(((sec.get("goals_25") or {}).get("over") or {}).get("prob", 54)),
+            "btts_yes_prob": int(((sec.get("btts") or {}).get("yes") or {}).get("prob", 55)),
+            "totals_25_odds": (fr_entry or {}).get("totals_25") or {
+                "over": ((sec.get("goals_25") or {}).get("over") or {}).get("odd", 1.85),
+                "under": ((sec.get("goals_25") or {}).get("under") or {}).get("odd", 1.92),
+            },
+            "btts_odds": {
+                "yes": ((sec.get("btts") or {}).get("yes") or {}).get("odd", 1.80),
+                "no": ((sec.get("btts") or {}).get("no") or {}).get("odd", 1.95),
+            },
+            "half_time_probs": {
+                "1": int(((sec.get("half_time") or {}).get("1") or {}).get("prob", 35)),
+                "N": int(((sec.get("half_time") or {}).get("N") or {}).get("prob", 41)),
+                "2": int(((sec.get("half_time") or {}).get("2") or {}).get("prob", 24)),
+            },
+            "half_time_odds": {
+                "1": ((sec.get("half_time") or {}).get("1") or {}).get("odd", 2.75),
+                "N": ((sec.get("half_time") or {}).get("N") or {}).get("odd", 2.15),
+                "2": ((sec.get("half_time") or {}).get("2") or {}).get("odd", 3.60),
+            },
+            "injuries": cached_payload.get("injuries_list") or [],
+            "lineups": cached_payload.get("lineups") or {},
+            "referee_name": cached_payload.get("referee_name") or "Arbitre officiel",
+            "referee_strictness": cached_payload.get("referee_strictness") or "Équilibré",
+            "referee_summary": cached_payload.get("referee_summary") or "",
+            "reasoning": cached_payload.get("ai_reasoning") or "",
+        }
+    else:
+        ctx = analyze_match_with_gemini_search(m, fr_entry)
+
     payload = compute_final_prediction(m, ctx, opening_odds_cache.get(m["fixture_id"]), tau_calibrated)
     payload["odds_source"] = "official_fr" if fr_entry else "ai_estimated"
     ok = upsert_prediction_to_supabase(m["fixture_id"], label, payload)
@@ -1194,18 +1275,20 @@ def main():
         print("[Info] Aucun nouveau match récupéré : conservation des matchs actuels.", flush=True)
         return
 
-    fr_odds_cache = fetch_french_bookmakers_odds_cache()
+    unique_matches = {m["fixture_id"]: m for m in matches}
+    items = list(unique_matches.values())[:35]
+    active_slugs = {m.get("espn_slug") for m in items if m.get("espn_slug")}
+
+    fr_odds_cache = fetch_french_bookmakers_odds_cache(active_slugs)
     if fr_odds_cache:
         print(f"[Cotes FR] {len(fr_odds_cache)} affiche(s) récupérées depuis les bookmakers agréés France.", flush=True)
 
-    opening_odds_cache, tau_calibrated = _fetch_calibration_history()
-    print(f"[Calibration] Paramètre température auto-calibré (Brier) : tau={tau_calibrated}", flush=True)
-    unique_matches = {m["fixture_id"]: m for m in matches}
-    items = list(unique_matches.values())[:45]
+    opening_odds_cache, cached_ai_map, tau_calibrated = _fetch_calibration_history()
+    print(f"[Calibration] Paramètre température auto-calibré (Brier) : tau={tau_calibrated} | Cache IA 3h : {len(cached_ai_map)} match(s)", flush=True)
 
     with ThreadPoolExecutor(max_workers=8) as pool:
         futures = [
-            pool.submit(_process_single_match, m, fr_odds_cache, opening_odds_cache, tau_calibrated)
+            pool.submit(_process_single_match, m, fr_odds_cache, opening_odds_cache, cached_ai_map, tau_calibrated)
             for m in items
         ]
         for idx, fut in enumerate(as_completed(futures), start=1):
@@ -1213,6 +1296,11 @@ def main():
             print(f" [{idx}/{len(items)}] {label} | Absents : {abs_count} | Sync Supabase : {ok}", flush=True)
 
     settled_count = settle_finished_predictions_in_supabase()
+    print(
+        f"[Quotas API] Appels Gemini : {API_USAGE_STATS['gemini_calls']} (Économisés via cache 3h : {API_USAGE_STATS['gemini_cache_hits']}) | "
+        f"Crédits Odds API restants : {API_USAGE_STATS['odds_requests_remaining']}",
+        flush=True,
+    )
     print(f"[Terminé] {len(items)} match(s) analysés et synchronisés ({settled_count} clôturé(s)) en {round(time.time() - t0, 1)}s.", flush=True)
 
 
