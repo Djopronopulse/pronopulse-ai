@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>PronoPulse AI — Analyses Football & Pronostics Haute Précision</title>
     <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@/-js@2"></script>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
@@ -33,7 +34,7 @@
 
     <!-- BANNIÈRE DÉMO / STATUT CONNEXION -->
     <div id="demo-banner" class="hidden bg-amber-500/15 border-b border-amber-500/30 text-amber-200 text-xs py-2 px-4 text-center">
-        Mode Aperçu actif — Configurez vos clés Supabase dans le code pour synchroniser vos matchs en temps réel.
+        Mode Aperçu actif — Configurez vos clés  dans le code pour synchroniser vos matchs en temps réel.
     </div>
 
     <!-- BARRE DE NAVIGATION -->
@@ -77,8 +78,10 @@
                     <span class="hidden sm:inline" id="live-alert-label">Alertes Favoris</span>
                 </button>
                 <div id="user-badge" class="hidden items-center gap-2 bg-slate-900 border border-slate-700/80 px-3 py-1.5 rounded-xl">
-                    <span id="user-name-label" class="text-xs font-bold text-white">Membre</span>
-                    <span id="user-plan-badge" class="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-slate-800 text-slate-300">Gratuit</span>
+                    <button type="button" onclick="openAccountModal()" class="flex items-center gap-2 cursor-pointer text-left" title="Gérer mon abonnement">
+                        <span id="user-name-label" class="text-xs font-bold text-white hover:text-emerald-300 transition">Membre</span>
+                        <span id="user-plan-badge" class="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-slate-800 text-slate-300">Gratuit</span>
+                    </button>
                     <button onclick="logoutUser()" class="text-[11px] text-slate-400 hover:text-rose-400 ml-1 cursor-pointer" title="Déconnexion">✕</button>
                 </div>
                 <button id="btn-open-auth" onclick="openAuthModal()" class="px-3.5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs shadow-lg shadow-emerald-500/20 transition cursor-pointer">
@@ -233,7 +236,7 @@
                             <option value="NS">🕒 À venir uniquement</option>
                         </select>
                     </div>
-                    <input id="search-team" type="text" oninput="renderMatches()" placeholder="🔍 Rechercher une équipe (ex: PSG, Arsenal, Betis...)" class="bg-slate-900 border border-slate-700 rounded-xl px-3.5 py-2 text-xs text-white placeholder-slate-400 focus:outline-none focus:border-emerald-500 sm:w-72">
+                    <input id="search-team" name="pp_team_filter" type="search" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" data-lpignore="true" data-form-type="other" oninput="renderMatches()" placeholder="🔍 Rechercher une équipe (ex: PSG, Arsenal, Betis...)" class="bg-slate-900 border border-slate-700 rounded-xl px-3.5 py-2 text-xs text-white placeholder-slate-400 focus:outline-none focus:border-emerald-500 sm:w-72">
                 </div>
             </div>
 
@@ -305,60 +308,80 @@
             <div class="text-center max-w-2xl mx-auto space-y-2">
                 <span class="px-3 py-1 rounded-full bg-amber-500/15 border border-amber-500/30 text-amber-300 text-xs font-bold">👑 Accès Intégral Illimité</span>
                 <h2 class="text-2xl sm:text-3xl font-black text-white">Débloquez 100 % des Analyses &amp; Combinés chaque jour</h2>
-                <p class="text-xs sm:text-sm text-slate-300">Accès immédiat à toutes les rencontres, alertes de variation de cotes, mises conseillées et tickets combinés.</p>
+                <p class="text-xs sm:text-sm text-slate-300">Activation instantanée dès validation du paiement. En cas d’annulation, vous conservez votre accès jusqu’au dernier jour de la période payée.</p>
             </div>
 
-            <div class="grid grid-cols-1 md:grid-cols-3 gap-5 max-w-5xl mx-auto">
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 max-w-6xl mx-auto">
                 <!-- Pass 7 Jours -->
-                <div class="glass-panel rounded-2xl p-6 flex flex-col justify-between space-y-5">
+                <div class="glass-panel rounded-2xl p-5 flex flex-col justify-between space-y-5">
                     <div class="space-y-2">
-                        <span class="text-xs font-bold uppercase text-slate-400">Découverte</span>
-                        <h3 class="text-xl font-black text-white">Pass 7 Jours</h3>
-                        <p class="text-3xl font-black text-white">4,99 € <span class="text-xs font-normal text-slate-400">/ semaine</span></p>
+                        <span class="text-[11px] font-bold uppercase text-slate-400">Découverte</span>
+                        <h3 class="text-lg font-black text-white">Pass 7 Jours</h3>
+                        <p class="text-3xl font-black text-white">4,99 € <span class="text-xs font-normal text-slate-400">/ sem.</span></p>
                         <ul class="text-xs text-slate-300 space-y-2 pt-3">
                             <li>✅ Tous les matchs en direct &amp; à venir</li>
-                            <li>✅ Comparateur de cotes &amp; mises conseillées</li>
-                            <li>✅ Sans engagement</li>
+                            <li>✅ Comparateur de cotes &amp; mises</li>
+                            <li>✅ Accès garanti 7 jours complets</li>
                         </ul>
                     </div>
-                    <button onclick="activateVipPlan('Pass 7 Jours', 'https://buy.stripe.com/test_pass7jours')" class="w-full py-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-bold text-xs transition cursor-pointer">
+                    <button onclick="openCheckoutModal('Pass 7 Jours', 7, '4,99 €', 'https://buy.stripe.com/test_pass7jours')" class="w-full py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-bold text-xs transition cursor-pointer">
                         Choisir le Pass 7 Jours
                     </button>
                 </div>
 
                 <!-- VIP Mensuel -->
-                <div class="glass-panel rounded-2xl p-6 flex flex-col justify-between space-y-5 border-2 border-amber-500/60 relative shadow-xl shadow-amber-500/10">
-                    <span class="absolute -top-3 right-4 px-3 py-0.5 rounded-full bg-amber-500 text-slate-950 font-black text-[10px] uppercase">Le plus choisi</span>
+                <div class="glass-panel rounded-2xl p-5 flex flex-col justify-between space-y-5 border-2 border-amber-500/60 relative shadow-xl shadow-amber-500/10">
+                    <span class="absolute -top-3 right-3 px-2.5 py-0.5 rounded-full bg-amber-500 text-slate-950 font-black text-[10px] uppercase">Populaire</span>
                     <div class="space-y-2">
-                        <span class="text-xs font-bold uppercase text-amber-400">Accès Complet</span>
-                        <h3 class="text-xl font-black text-white">VIP Mensuel</h3>
+                        <span class="text-[11px] font-bold uppercase text-amber-400">Flexibilité</span>
+                        <h3 class="text-lg font-black text-white">VIP Mensuel</h3>
                         <p class="text-3xl font-black text-white">14,99 € <span class="text-xs font-normal text-slate-400">/ mois</span></p>
                         <ul class="text-xs text-slate-200 space-y-2 pt-3">
                             <li>✅ Analyses illimitées 24h/24 &amp; 7j/7</li>
-                            <li>✅ Combinés Mixtes &amp; Value Bets exclusifs</li>
-                            <li>✅ Alertes live sur vos matchs favoris</li>
+                            <li>✅ Combinés Mixtes &amp; Value Bets</li>
+                            <li>✅ Alertes live sur vos favoris</li>
                             <li>✅ Annulable en 1 clic</li>
                         </ul>
                     </div>
-                    <button onclick="activateVipPlan('VIP Mensuel', 'https://buy.stripe.com/test_mensuel')" class="w-full py-3 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-slate-950 font-black text-xs shadow-lg transition cursor-pointer">
+                    <button onclick="openCheckoutModal('VIP Mensuel', 30, '14,99 €', 'https://buy.stripe.com/test_mensuel')" class="w-full py-2.5 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-slate-950 font-black text-xs shadow-lg transition cursor-pointer">
                         Débloquer le VIP Mensuel
                     </button>
                 </div>
 
-                <!-- Pack 3 Mois -->
-                <div class="glass-panel rounded-2xl p-6 flex flex-col justify-between space-y-5">
+                <!-- Pack Trimestriel -->
+                <div class="glass-panel rounded-2xl p-5 flex flex-col justify-between space-y-5 border border-sky-500/35">
                     <div class="space-y-2">
-                        <span class="text-xs font-bold uppercase text-emerald-400">Économisez 33%</span>
-                        <h3 class="text-xl font-black text-white">Pack Trimestriel</h3>
-                        <p class="text-3xl font-black text-white">29,99 € <span class="text-xs font-normal text-slate-400">/ 3 mois</span></p>
-                        <ul class="text-xs text-slate-300 space-y-2 pt-3">
+                        <span class="text-[11px] font-bold uppercase text-sky-400">Économisez 22%</span>
+                        <h3 class="text-lg font-black text-white">Trimestriel</h3>
+                        <p class="text-3xl font-black text-white">34,99 € <span class="text-xs font-normal text-slate-400">/ 3 mois</span></p>
+                        <p class="text-[11px] text-sky-300 font-semibold">Soit 11,66 € / mois</p>
+                        <ul class="text-xs text-slate-300 space-y-2 pt-2">
                             <li>✅ Tout le contenu VIP Mensuel</li>
-                            <li>✅ Soit 9,99 € / mois seulement</li>
-                            <li>✅ Support prioritaire</li>
+                            <li>✅ Idéal phase finale Coupes</li>
+                            <li>✅ Accès garanti 90 jours</li>
                         </ul>
                     </div>
-                    <button onclick="activateVipPlan('Pack Trimestriel', 'https://buy.stripe.com/test_trimestriel')" class="w-full py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs transition cursor-pointer">
-                        Choisir le Pack 3 Mois
+                    <button onclick="openCheckoutModal('Pack Trimestriel', 90, '34,99 €', 'https://buy.stripe.com/test_trimestriel')" class="w-full py-2.5 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-black text-xs transition cursor-pointer">
+                        Choisir le Trimestriel
+                    </button>
+                </div>
+
+                <!-- Pass Annuel -->
+                <div class="glass-panel rounded-2xl p-5 flex flex-col justify-between space-y-5 border border-emerald-500/45 relative">
+                    <span class="absolute -top-3 right-3 px-2.5 py-0.5 rounded-full bg-emerald-500 text-slate-950 font-black text-[10px] uppercase">-44% Offert</span>
+                    <div class="space-y-2">
+                        <span class="text-[11px] font-bold uppercase text-emerald-400">Meilleure Offre</span>
+                        <h3 class="text-lg font-black text-white">Pass Annuel</h3>
+                        <p class="text-3xl font-black text-white">99,99 € <span class="text-xs font-normal text-slate-400">/ an</span></p>
+                        <p class="text-[11px] text-emerald-300 font-semibold">Soit 8,33 € / mois (5 mois offerts)</p>
+                        <ul class="text-xs text-slate-300 space-y-2 pt-2">
+                            <li>✅ Toute la saison football incluse</li>
+                            <li>✅ Toutes les nouveautés IA incluses</li>
+                            <li>✅ Support prioritaire VIP</li>
+                        </ul>
+                    </div>
+                    <button onclick="openCheckoutModal('Pass Annuel', 365, '99,99 €', 'https://buy.stripe.com/test_annuel')" class="w-full py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs transition cursor-pointer">
+                        Choisir le Pass Annuel
                     </button>
                 </div>
             </div>
@@ -366,10 +389,44 @@
 
         <!-- ONGLET 4 : ADMINISTRATION -->
         <section id="tab-admin" class="hidden space-y-6">
-            <div class="glass-panel rounded-2xl p-6 space-y-4">
-                <h2 class="text-lg font-black text-white">🛡️ Espace Administration — Gestion des Membres VIP</h2>
-                <p class="text-xs text-slate-400">Activez ou révoquez manuellement l’accès VIP d’un utilisateur inscrit.</p>
-                <div id="admin-users-list" class="space-y-2 text-xs"></div>
+            <div class="grid grid-cols-1 lg:grid-cols-3 gap-5">
+                <!-- FORMULAIRE CRÉATION COMPTE AMI / VIP OFFERT -->
+                <div class="glass-panel rounded-2xl p-5 space-y-4 border-emerald-500/30">
+                    <div>
+                        <h3 class="text-base font-black text-white">🎁 Créer un Compte Ami / VIP</h3>
+                        <p class="text-[11px] text-slate-400">Créez immédiatement un accès prêt à l’emploi pour un proche ou partenaire.</p>
+                    </div>
+                    <div class="space-y-2.5 text-xs">
+                        <input id="admin-friend-username" type="text" placeholder="Pseudo (ex: MarcoVIP)" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-white focus:outline-none focus:border-emerald-500">
+                        <input id="admin-friend-email" type="email" placeholder="Email de l'ami" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-white focus:outline-none focus:border-emerald-500">
+                        <input id="admin-friend-password" type="text" placeholder="Mot de passe provisoire (ex: Prono2026)" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-white focus:outline-none focus:border-emerald-500">
+                        <select id="admin-friend-duration" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-white focus:outline-none focus:border-emerald-500">
+                            <option value="30">VIP Offert — 1 Mois (30 jours)</option>
+                            <option value="7">VIP Offert — 7 Jours</option>
+                            <option value="90">VIP Offert — 3 Mois (90 jours)</option>
+                            <option value="365">VIP Offert — 1 An (365 jours)</option>
+                            <option value="3650">VIP Offert — Illimité (10 ans)</option>
+                            <option value="0">Compte Gratuit Standard</option>
+                        </select>
+                        <button type="button" onclick="adminCreateFriendAccount()" class="w-full py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold transition cursor-pointer">
+                            ✅ Créer le compte &amp; Copier les accès
+                        </button>
+                    </div>
+                </div>
+
+                <!-- LISTE DES MEMBRES & GESTION VIP -->
+                <div class="lg:col-span-2 glass-panel rounded-2xl p-5 space-y-4">
+                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                        <div>
+                            <h2 class="text-base font-black text-white">🛡️ Gestion des Membres &amp; Abonnements VIP</h2>
+                            <p class="text-[11px] text-slate-400">Activez, prolongez ou révoquez l’accès VIP de n’importe quel membre.</p>
+                        </div>
+                        <button type="button" onclick="renderAdminTab()" class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-bold text-slate-200 cursor-pointer self-start">
+                            🔄 Actualiser
+                        </button>
+                    </div>
+                    <div id="admin-users-list" class="space-y-2 text-xs max-h-[420px] overflow-y-auto pr-1"></div>
+                </div>
             </div>
         </section>
     </main>
@@ -405,16 +462,39 @@
     <div id="auth-modal" onclick="if (event.target === this) closeAuthModal()" class="hidden fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-4">
         <div class="glass-panel rounded-2xl max-w-md w-full p-6 space-y-4 border-slate-700 relative">
             <button type="button" onclick="closeAuthModal()" aria-label="Fermer" class="absolute top-4 right-4 px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-rose-500/30 text-slate-200 font-bold text-xs cursor-pointer">✕</button>
-            <h3 id="auth-modal-title" class="text-lg font-extrabold text-white">Connexion à PronoPulse AI</h3>
-            <p class="text-xs text-slate-400">Connectez-vous pour synchroniser vos favoris, vos alertes live et votre accès VIP.</p>
+            <h3 id="auth-modal-title" class="text-lg font-extrabold text-white">Connexion / Création de Compte</h3>
+            <p class="text-xs text-slate-400">Créez votre compte gratuit sécurisé pour profiter de votre analyse offerte chaque jour et synchroniser vos favoris.</p>
+            <div class="flex gap-2 bg-slate-950 p-1 rounded-xl border border-slate-800 text-xs">
+                <button type="button" id="auth-mode-login" onclick="setAuthMode('login')" class="flex-1 py-1.5 rounded-lg font-bold bg-emerald-500 text-slate-950 transition cursor-pointer">Se connecter</button>
+                <button type="button" id="auth-mode-signup" onclick="setAuthMode('signup')" class="flex-1 py-1.5 rounded-lg font-bold text-slate-300 transition cursor-pointer">Créer un compte</button>
+            </div>
             <div class="space-y-3">
-                <input id="auth-username" type="text" placeholder="Pseudo (ex: Alex75)" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3.5 py-2.5 text-xs text-white focus:outline-none focus:border-emerald-500">
+                <input id="auth-username" type="text" placeholder="Pseudo (ex: Alex75)" class="hidden w-full bg-slate-900 border border-slate-700 rounded-xl px-3.5 py-2.5 text-xs text-white focus:outline-none focus:border-emerald-500">
                 <input id="auth-email" type="email" placeholder="Adresse email" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3.5 py-2.5 text-xs text-white focus:outline-none focus:border-emerald-500">
-                <input id="auth-password" type="password" placeholder="Mot de passe" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3.5 py-2.5 text-xs text-white focus:outline-none focus:border-emerald-500">
-                <button onclick="submitAuthForm()" class="w-full py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-xs transition cursor-pointer">
-                    Continuer
+                <input id="auth-password" type="password" placeholder="Mot de passe (6 caractères min.)" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3.5 py-2.5 text-xs text-white focus:outline-none focus:border-emerald-500">
+                <button id="auth-submit-btn" onclick="submitAuthForm()" class="w-full py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-xs transition cursor-pointer">
+                    Se connecter
                 </button>
             </div>
+        </div>
+    </div>
+
+    <!-- MODALE MON ABONNEMENT & ANNULATION AVEC MAINTIEN JUSQU'À ÉCHÉANCE -->
+    <div id="account-modal" onclick="if (event.target === this) closeAccountModal()" class="hidden fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="glass-panel rounded-2xl max-w-md w-full p-6 space-y-4 border-slate-700 relative text-xs">
+            <button type="button" onclick="closeAccountModal()" aria-label="Fermer" class="absolute top-4 right-4 px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-rose-500/30 text-slate-200 font-bold cursor-pointer">✕</button>
+            <h3 class="text-lg font-extrabold text-white">👤 Mon Compte &amp; Abonnement</h3>
+            <div id="account-modal-body" class="space-y-3"></div>
+        </div>
+    </div>
+
+    <!-- MODALE VALIDATION PAIEMENT VIP INSTANTANÉE -->
+    <div id="checkout-modal" onclick="if (event.target === this) closeCheckoutModal()" class="hidden fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="glass-panel rounded-2xl max-w-md w-full p-6 space-y-4 border-amber-500/40 relative text-xs">
+            <button type="button" onclick="closeCheckoutModal()" aria-label="Fermer" class="absolute top-4 right-4 px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-rose-500/30 text-slate-200 font-bold cursor-pointer">✕</button>
+            <span class="px-2.5 py-1 rounded-full bg-amber-500/20 text-amber-300 font-extrabold text-[10px] uppercase">Activation Immédiate</span>
+            <h3 id="checkout-plan-title" class="text-lg font-black text-white">Finaliser votre accès VIP</h3>
+            <div id="checkout-modal-body" class="space-y-3 text-slate-300"></div>
         </div>
     </div>
 
@@ -430,11 +510,16 @@
     <!-- LOGIQUE APPLICATIVE COMPLÈTE -->
     <script>
         // =====================================================================
-        // 1. CONFIGURATION SUPABASE (À RENSEIGNER AVEC TES CLÉS PUBLIQUES)
+        // 1. CONFIGURATION  & CLIENT AUTHENTIFIÉ SÉCURISÉ
         // =====================================================================
         const SUPABASE_URL = "https://ydjqybqpgwdahfymydzp.supabase.co";
         const SUPABASE_ANON_KEY = "sb_publishable_855V8grxOJ3fKO5VInSLfA_5ljUFaM3";
-        const ADMIN_EMAILS = ["admin@pronopulse.fr"];
+
+        function hasSupabaseConfigured() {
+            return Boolean(SUPABASE_URL && !SUPABASE_URL.includes("VOTRE_PROJET") && SUPABASE_ANON_KEY && !SUPABASE_ANON_KEY.includes("VOTRE_CLE"));
+        }
+
+        const sbClient = hasSupabaseConfigured() ? window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY) : null;
 
         const PREVIEW_SAMPLE_MATCHES = [
             {
@@ -442,42 +527,41 @@
                 league: "Ligue des Champions • UEFA",
                 home_team: "Paris Saint-Germain",
                 away_team: "Arsenal",
-                kickoff: new Date(Date.now() + 3600 * 1000 * 3).toISOString(),
+                kickoff: new Date(Date.now() + 2 * 3600 * 1000).toISOString(),
                 venue: "Parc des Princes",
                 status_short: "NS",
                 elapsed: 0,
                 goals_home: 0,
                 goals_away: 0,
-                final_probabilities: { "1": "44.5%", "N": "27.0%", "2": "28.5%" },
+                final_probabilities: { "1": "48.5%", "N": "27.1%", "2": "24.4%" },
                 exact_scores_top3: [
-                    { score: "2-1", prob: 12.4 },
-                    { score: "1-1", prob: 11.8 },
-                    { score: "1-0", prob: 9.6 }
+                    { score: "1-0", prob: 13.4 },
+                    { score: "1-1", prob: 12.8 },
+                    { score: "2-1", prob: 11.2 }
                 ],
-                clean_sheet_probs: { home: 28.0, away: 21.5 },
+                clean_sheet_probs: { home: 34.0, away: 21.5 },
                 confidence_grade: "A",
                 kelly_stake_pct: 2.0,
-                opening_odds: { home: 2.40, draw: 3.45, away: 2.95 },
-                bookmaker_odds: { home: 2.15, draw: 3.40, away: 3.25 },
+                opening_odds: { home: 2.30, draw: 3.45, away: 3.10 },
+                bookmaker_odds: { home: 2.02, draw: 3.55, away: 3.65 },
                 bookmakers_fr: [
-                    { bookmaker: "Betclic", home: 2.15, draw: 3.40, away: 3.25 },
-                    { bookmaker: "Winamax", home: 2.18, draw: 3.45, away: 3.28 },
-                    { bookmaker: "Unibet", home: 2.14, draw: 3.38, away: 3.22 },
-                    { bookmaker: "ParionsSport", home: 2.15, draw: 3.35, away: 3.20 }
+                    { bookmaker: "Winamax", home: 2.04, draw: 3.55, away: 3.65 },
+                    { bookmaker: "Betclic", home: 2.02, draw: 3.50, away: 3.60 },
+                    { bookmaker: "Unibet", home: 2.00, draw: 3.60, away: 3.65 }
                 ],
                 secondary_markets: {
                     double_chance: {
-                        "1X": { prob: 71.5, odd: 1.32 },
-                        "12": { prob: 73.0, odd: 1.29 },
-                        "X2": { prob: 55.5, odd: 1.62 }
+                        "1X": { prob: 75.6, odd: 1.32 },
+                        "12": { prob: 72.9, odd: 1.29 },
+                        "X2": { prob: 51.5, odd: 1.78 }
                     },
                     goals_25: {
-                        over: { prob: 58, odd: 1.78 },
-                        under: { prob: 42, odd: 2.02 }
+                        over: { prob: 56, odd: 1.82 },
+                        under: { prob: 44, odd: 1.95 }
                     },
                     btts: {
-                        yes: { prob: 61, odd: 1.72 },
-                        no: { prob: 39, odd: 2.08 }
+                        yes: { prob: 58, odd: 1.75 },
+                        no: { prob: 42, odd: 2.02 }
                     }
                 },
                 recommended_pick: "Double Chance 1X (Paris Saint-Germain ou Nul)",
@@ -548,14 +632,15 @@
         let ALL_MATCHES = [];
         let USER_SLIP = [];
         let USER_BANKROLL = Number(localStorage.getItem("pp_bankroll") || 200);
-        let CURRENT_USER = JSON.parse(localStorage.getItem("pp_user") || "null");
+        let CURRENT_USER = null;
+        let AUTH_MODE = "login";
         let QUICK_CHIP = "ALL";
         let LIVE_ALERTS_ENABLED = localStorage.getItem("pp_live_alerts") === "true";
         let PREVIOUS_SCORES = {};
         let LAST_MIXED_COMBO = [];
 
         // =====================================================================
-        // 2. UTILITAIRES GÉNÉRAUX, TOAST & COPIE PRESSE-PAPIERS
+        // 2. OUTILS DE NOTIFICATION, COPIE, BANKROLL & FAVORIS
         // =====================================================================
         function showToast(message) {
             const box = document.getElementById("toast-box");
@@ -563,32 +648,19 @@
             box.textContent = message;
             box.classList.remove("hidden");
             clearTimeout(window.__ppToastTimer);
-            window.__ppToastTimer = setTimeout(() => box.classList.add("hidden"), 4200);
+            window.__ppToastTimer = setTimeout(() => box.classList.add("hidden"), 4000);
         }
 
         function copyTextFallback(text) {
             if (navigator.clipboard && navigator.clipboard.writeText) {
-                navigator.clipboard.writeText(text).then(() => {
-                    showToast("📋 Copié dans le presse-papiers !");
-                }).catch(() => fallbackTextareaCopy(text));
-            } else {
-                fallbackTextareaCopy(text);
+                navigator.clipboard.writeText(text).then(() => showToast("📋 Copié dans le presse-papiers !")).catch(() => {});
+                return;
             }
-        }
-
-        function fallbackTextareaCopy(text) {
             const ta = document.createElement("textarea");
             ta.value = text;
-            ta.style.position = "fixed";
-            ta.style.opacity = "0";
             document.body.appendChild(ta);
             ta.select();
-            try {
-                document.execCommand("copy");
-                showToast("📋 Copié dans le presse-papiers !");
-            } catch (e) {
-                showToast("Impossible de copier automatiquement.");
-            }
+            try { document.execCommand("copy"); showToast("📋 Copié dans le presse-papiers !"); } catch (_) {}
             document.body.removeChild(ta);
         }
 
@@ -600,26 +672,24 @@
             renderMatches();
         }
 
-        // =====================================================================
-        // 3. FAVORIS PAR UTILISATEUR & ALERTES LIVE UNIQUEMENT SUR LES FAVORIS
-        // =====================================================================
-        function getUserFavoritesKey() {
-            const email = (CURRENT_USER && CURRENT_USER.email) ? CURRENT_USER.email.toLowerCase().trim() : "guest";
-            return `pp_favorites_${email}`;
+        function _favStorageKey() {
+            return CURRENT_USER && CURRENT_USER.id ? `pp_favs_${CURRENT_USER.id}` : "pp_favs_guest";
         }
 
         function getUserFavorites() {
             try {
-                return JSON.parse(localStorage.getItem(getUserFavoritesKey()) || "[]");
-            } catch (e) {
+                const raw = JSON.parse(localStorage.getItem(_favStorageKey()) || "[]");
+                return Array.isArray(raw) ? raw.map(Number) : [];
+            } catch (_) {
                 return [];
             }
         }
 
-        function saveUserFavorites(favList) {
-            localStorage.setItem(getUserFavoritesKey(), JSON.stringify(favList));
+        function saveUserFavorites(ids) {
+            const clean = [...new Set(ids.map(Number))];
+            localStorage.setItem(_favStorageKey(), JSON.stringify(clean));
             const badge = document.getElementById("fav-count-badge");
-            if (badge) badge.textContent = String(favList.length);
+            if (badge) badge.textContent = String(clean.length);
         }
 
         function toggleFavoriteMatch(fixtureId, ev) {
@@ -628,41 +698,45 @@
                 ev.preventDefault();
             }
             const idNum = Number(fixtureId);
-            let favs = getUserFavorites();
-            if (favs.includes(idNum)) {
-                favs = favs.filter(x => x !== idNum);
-                saveUserFavorites(favs);
-                showToast("☆ Retiré de vos matchs favoris.");
+            const list = getUserFavorites();
+            const idx = list.indexOf(idNum);
+            if (idx >= 0) {
+                list.splice(idx, 1);
+                showToast("☆ Retiré de vos favoris.");
             } else {
-                favs.push(idNum);
-                saveUserFavorites(favs);
-                showToast("★ Ajouté à vos favoris ! Alertes live actives sur ce match.");
+                list.push(idNum);
+                showToast("★ Ajouté à vos favoris !");
             }
+            saveUserFavorites(list);
             renderMatches();
         }
 
-        function playAlertBeep() {
+        // =====================================================================
+        // 3. ALERTES SONORES LIVE SUR FAVORIS UNIQUEMENT
+        // =====================================================================
+        function updateLiveAlertButtonUI() {
+            const btn = document.getElementById("btn-live-alerts");
+            const icon = document.getElementById("live-alert-icon");
+            if (!btn || !icon) return;
+            icon.textContent = LIVE_ALERTS_ENABLED ? "🔔" : "🔕";
+            btn.className = LIVE_ALERTS_ENABLED
+                ? "px-3 py-1.5 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-500/40 text-xs font-bold text-emerald-300 transition flex items-center gap-1.5 cursor-pointer"
+                : "px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold text-slate-200 transition flex items-center gap-1.5 cursor-pointer";
+        }
+
+        function playGoalChime() {
             try {
-                const AudioCtx = window.AudioContext || window.webkitAudioContext;
-                if (!AudioCtx) return;
-                const ctx = new AudioCtx();
+                const ctx = new (window.AudioContext || window.webkitAudioContext)();
                 const osc = ctx.createOscillator();
                 const gain = ctx.createGain();
                 osc.type = "sine";
                 osc.frequency.setValueAtTime(880, ctx.currentTime);
-                gain.gain.setValueAtTime(0.08, ctx.currentTime);
+                gain.gain.setValueAtTime(0.12, ctx.currentTime);
                 osc.connect(gain);
                 gain.connect(ctx.destination);
                 osc.start();
-                osc.stop(ctx.currentTime + 0.18);
-            } catch (e) {}
-        }
-
-        function updateLiveAlertButtonUI() {
-            const icon = document.getElementById("live-alert-icon");
-            const label = document.getElementById("live-alert-label");
-            if (icon) icon.textContent = LIVE_ALERTS_ENABLED ? "🔔" : "🔕";
-            if (label) label.textContent = LIVE_ALERTS_ENABLED ? "Alertes Favoris ON" : "Alertes Favoris";
+                osc.stop(ctx.currentTime + 0.22);
+            } catch (_) {}
         }
 
         function toggleLiveAlerts() {
@@ -670,63 +744,64 @@
             localStorage.setItem("pp_live_alerts", String(LIVE_ALERTS_ENABLED));
             updateLiveAlertButtonUI();
             if (LIVE_ALERTS_ENABLED) {
-                playAlertBeep();
-                showToast("🔔 Alertes sonores activées UNIQUEMENT pour vos matchs favoris (★) !");
+                playGoalChime();
+                showToast("🔔 Alertes sonores activées uniquement pour vos matchs favoris (★) !");
             } else {
-                showToast("🔕 Alertes live désactivées.");
+                showToast("🔕 Alertes sonores désactivées.");
             }
         }
 
-        function checkLiveGoalEvents(matchesList) {
-            const favIds = getUserFavorites();
-            for (const m of matchesList) {
+        function checkLiveGoalEvents(matches) {
+            const favs = getUserFavorites();
+            for (const m of matches) {
                 const fid = Number(m.fixture_id);
-                const key = `${m.goals_home ?? 0}-${m.goals_away ?? 0}`;
-                if (PREVIOUS_SCORES[fid] && PREVIOUS_SCORES[fid] !== key && isMatchLive(m)) {
-                    if (LIVE_ALERTS_ENABLED && favIds.includes(fid)) {
-                        playAlertBeep();
-                        showToast(`⚽ BUT EN DIRECT (Favori) ! ${m.home_team} ${m.goals_home} - ${m.goals_away} ${m.away_team}`);
+                const sig = `${m.goals_home ?? 0}-${m.goals_away ?? 0}`;
+                if (PREVIOUS_SCORES[fid] && PREVIOUS_SCORES[fid] !== sig && isMatchLive(m)) {
+                    if (LIVE_ALERTS_ENABLED && favs.includes(fid)) {
+                        playGoalChime();
+                        showToast(`⚽ BUT EN DIRECT (Favori) : ${m.home_team} ${sig} ${m.away_team}`);
                     }
                 }
-                PREVIOUS_SCORES[fid] = key;
+                PREVIOUS_SCORES[fid] = sig;
             }
         }
 
         // =====================================================================
-        // 4. SÉLECTION MULTI-COMPÉTITIONS PAR UTILISATEUR & FILTRES
+        // 4. FILTRES MULTI-COMPÉTITIONS & PUCES RAPIDES
         // =====================================================================
-        function getUserLeaguesKey() {
-            const email = (CURRENT_USER && CURRENT_USER.email) ? CURRENT_USER.email.toLowerCase().trim() : "guest";
-            return `pp_selected_leagues_${email}`;
+        function _leaguesStorageKey() {
+            return CURRENT_USER && CURRENT_USER.id ? `pp_leagues_${CURRENT_USER.id}` : "pp_leagues_guest";
         }
 
         function getSelectedLeagues() {
             try {
-                return JSON.parse(localStorage.getItem(getUserLeaguesKey()) || "[]");
-            } catch (e) {
+                const raw = JSON.parse(localStorage.getItem(_leaguesStorageKey()) || "[]");
+                return Array.isArray(raw) ? raw : [];
+            } catch (_) {
                 return [];
             }
         }
 
-        function saveSelectedLeagues(arr) {
-            localStorage.setItem(getUserLeaguesKey(), JSON.stringify(arr));
+        function saveSelectedLeagues(list) {
+            localStorage.setItem(_leaguesStorageKey(), JSON.stringify(list));
             const badge = document.getElementById("selected-leagues-count");
-            if (badge) badge.textContent = arr.length ? String(arr.length) : "Toutes";
+            if (badge) badge.textContent = list.length ? String(list.length) : "Toutes";
         }
 
         function toggleLeaguePickerPanel() {
             const panel = document.getElementById("multi-leagues-panel");
             if (panel) panel.classList.toggle("hidden");
+            renderMatches();
         }
 
-        function toggleSingleLeagueChoice(leagueName) {
-            let cur = getSelectedLeagues();
-            if (cur.includes(leagueName)) {
-                cur = cur.filter(x => x !== leagueName);
+        function toggleSingleLeagueCheckbox(leagueName, checked) {
+            let list = getSelectedLeagues();
+            if (checked) {
+                if (!list.includes(leagueName)) list.push(leagueName);
             } else {
-                cur.push(leagueName);
+                list = list.filter(x => x !== leagueName);
             }
-            saveSelectedLeagues(cur);
+            saveSelectedLeagues(list);
             renderMatches();
         }
 
@@ -738,69 +813,67 @@
 
         function populateLeagueFilter() {
             const sel = document.getElementById("filter-league");
-            const box = document.getElementById("multi-leagues-checkboxes");
+            const cbBox = document.getElementById("multi-leagues-checkboxes");
             const activeMatches = ALL_MATCHES.filter(m => !["FT", "POST", "AET", "PEN"].includes(String(m.status_short || "NS").toUpperCase()));
             const leagues = [...new Set(activeMatches.map(m => (m.league || "").trim()).filter(Boolean))].sort();
             const chosen = getSelectedLeagues();
 
-            const countBadge = document.getElementById("selected-leagues-count");
-            if (countBadge) countBadge.textContent = chosen.length ? String(chosen.length) : "Toutes";
-
             if (sel) {
-                const prevVal = sel.value || "ALL";
+                const prev = sel.value || "ALL";
                 sel.innerHTML = `<option value="ALL">🌍 Toutes les compétitions (${leagues.length})</option>` +
-                    leagues.map(lg => `<option value="${lg.replace(/"/g, "&quot;")}">${lg}</option>`).join("");
-                if (prevVal !== "ALL" && leagues.includes(prevVal)) sel.value = prevVal;
+                    leagues.map(lg => `<option value="${lg}">${lg}</option>`).join("");
+                if (leagues.includes(prev)) sel.value = prev;
             }
 
-            if (box) {
-                box.innerHTML = leagues.length ? leagues.map(lg => {
-                    const checked = chosen.includes(lg) ? "checked" : "";
-                    const safeLg = lg.replace(/'/g, "\\'");
-                    return `
-                    <label class="flex items-center gap-2 px-2 py-1 rounded-lg hover:bg-slate-800/80 cursor-pointer text-slate-200">
-                        <input type="checkbox" ${checked} onchange="toggleSingleLeagueChoice('${safeLg}')" class="rounded border-slate-600 text-emerald-500 focus:ring-emerald-500">
+            if (cbBox) {
+                cbBox.innerHTML = leagues.length ? leagues.map(lg => {
+                    const isChecked = chosen.includes(lg);
+                    const safeArg = lg.replace(/\\/g, "\\\\").replace(/'/g, "\\'");
+                    return `<label class="flex items-center gap-2 px-2 py-1 rounded-lg hover:bg-slate-900 cursor-pointer text-slate-200">
+                        <input type="checkbox" ${isChecked ? "checked" : ""} onchange="toggleSingleLeagueCheckbox('${safeArg}', this.checked)" class="rounded border-slate-600 text-emerald-500">
                         <span class="truncate">${lg}</span>
                     </label>`;
-                }).join("") : `<p class="text-slate-400 text-[11px]">Aucune compétition disponible.</p>`;
+                }).join("") : `<p class="text-slate-400 italic">Aucune compétition chargée.</p>`;
             }
+
+            const badge = document.getElementById("selected-leagues-count");
+            if (badge) badge.textContent = chosen.length ? String(chosen.length) : "Toutes";
         }
 
         function setQuickChip(chipName) {
             QUICK_CHIP = chipName;
-            ["ALL", "FAV", "SHARP", "GRADE_A"].forEach(id => {
-                const el = document.getElementById(`chip-${id}`);
+            ["ALL", "FAV", "SHARP", "GRADE_A"].forEach(c => {
+                const el = document.getElementById(`chip-${c}`);
                 if (!el) return;
-                if (id === chipName) {
-                    el.className = "px-3 py-1.5 rounded-xl text-xs font-bold bg-emerald-500 text-slate-950 transition cursor-pointer";
-                } else {
-                    el.className = "px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-900 text-slate-300 border border-slate-800 hover:border-emerald-500/40 transition cursor-pointer";
-                }
+                el.className = (c === chipName)
+                    ? "px-3 py-1.5 rounded-xl text-xs font-bold bg-emerald-500 text-slate-950 transition cursor-pointer"
+                    : "px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-900 text-slate-300 border border-slate-800 hover:border-emerald-500/40 transition cursor-pointer";
             });
             renderMatches();
         }
 
         function resetAllMatchFilters() {
             QUICK_CHIP = "ALL";
-            saveSelectedLeagues([]);
-            const selLg = document.getElementById("filter-league");
-            const selSt = document.getElementById("filter-status");
+            const selL = document.getElementById("filter-league");
+            const selS = document.getElementById("filter-status");
             const inp = document.getElementById("search-team");
-            if (selLg) selLg.value = "ALL";
-            if (selSt) selSt.value = "ALL";
+            if (selL) selL.value = "ALL";
+            if (selS) selS.value = "ALL";
             if (inp) inp.value = "";
+            saveSelectedLeagues([]);
             populateLeagueFilter();
             setQuickChip("ALL");
         }
 
         // =====================================================================
-        // 5. NAVIGATION ONGLETS, COMPTES UTILISATEURS & QUOTA GRATUIT (1/1)
+        // 5. NAVIGATION ONGLETS, AUTHENTIFICATION OFFICIELLE & SÉCURITÉ SERVEUR
         // =====================================================================
         function switchTab(tabName) {
             ["matches", "history", "vip", "admin"].forEach(name => {
                 const sec = document.getElementById(`tab-${name}`);
                 if (sec) sec.classList.toggle("hidden", name !== tabName);
 
+                const isAdm = CURRENT_USER && CURRENT_USER.role === "admin";
                 const navBtn = document.getElementById(`nav-${name}`);
                 if (navBtn) {
                     if (name === tabName) {
@@ -808,7 +881,6 @@
                     } else if (name === "vip") {
                         navBtn.className = "px-3.5 py-1.5 rounded-lg text-xs font-semibold text-amber-300 hover:bg-amber-500/10 transition";
                     } else if (name === "admin") {
-                        const isAdm = CURRENT_USER && ADMIN_EMAILS.includes((CURRENT_USER.email || "").toLowerCase());
                         navBtn.className = `${isAdm ? "" : "hidden "}px-3.5 py-1.5 rounded-lg text-xs font-semibold text-rose-300 hover:bg-rose-500/10 transition`;
                     } else {
                         navBtn.className = "px-3.5 py-1.5 rounded-lg text-xs font-semibold text-slate-300 hover:text-white transition";
@@ -820,7 +892,6 @@
                     if (name === tabName) {
                         mBtn.className = "px-3 py-1.5 rounded-lg font-bold bg-emerald-500 text-slate-950";
                     } else if (name === "admin") {
-                        const isAdm = CURRENT_USER && ADMIN_EMAILS.includes((CURRENT_USER.email || "").toLowerCase());
                         mBtn.className = `${isAdm ? "" : "hidden "}px-3 py-1.5 rounded-lg font-semibold text-rose-300`;
                     } else {
                         mBtn.className = "px-3 py-1.5 rounded-lg font-semibold text-slate-300";
@@ -829,10 +900,37 @@
             });
 
             if (tabName === "history") renderHistoryTab();
-            if (tabName === "admin") renderAdminTab();
+            if (tabName === "admin") {
+                if (!CURRENT_USER || CURRENT_USER.role !== "admin") {
+                    switchTab("matches");
+                    showToast("⛔ Accès refusé : espace réservé à l'administrateur.");
+                    return;
+                }
+                renderAdminTab();
+            }
         }
 
-        function openAuthModal() {
+        function setAuthMode(mode) {
+            AUTH_MODE = mode;
+            const uInp = document.getElementById("auth-username");
+            const btnLogin = document.getElementById("auth-mode-login");
+            const btnSignup = document.getElementById("auth-mode-signup");
+            const subBtn = document.getElementById("auth-submit-btn");
+            if (mode === "signup") {
+                if (uInp) uInp.classList.remove("hidden");
+                if (btnSignup) btnSignup.className = "flex-1 py-1.5 rounded-lg font-bold bg-emerald-500 text-slate-950 transition cursor-pointer";
+                if (btnLogin) btnLogin.className = "flex-1 py-1.5 rounded-lg font-bold text-slate-300 transition cursor-pointer";
+                if (subBtn) subBtn.textContent = "Créer mon compte sécurisé";
+            } else {
+                if (uInp) uInp.classList.add("hidden");
+                if (btnLogin) btnLogin.className = "flex-1 py-1.5 rounded-lg font-bold bg-emerald-500 text-slate-950 transition cursor-pointer";
+                if (btnSignup) btnSignup.className = "flex-1 py-1.5 rounded-lg font-bold text-slate-300 transition cursor-pointer";
+                if (subBtn) subBtn.textContent = "Se connecter";
+            }
+        }
+
+        function openAuthModal(defaultMode = "login") {
+            setAuthMode(defaultMode);
             const modal = document.getElementById("auth-modal");
             if (modal) modal.classList.remove("hidden");
         }
@@ -842,64 +940,107 @@
             if (modal) modal.classList.add("hidden");
         }
 
+        function closeAccountModal() {
+            const modal = document.getElementById("account-modal");
+            if (modal) modal.classList.add("hidden");
+        }
+
+        function closeCheckoutModal() {
+            const modal = document.getElementById("checkout-modal");
+            if (modal) modal.classList.add("hidden");
+        }
+
+        async function loadCurrentUserProfile() {
+            if (!sbClient) return;
+            const { data: { session } } = await sbClient.auth.getSession();
+            if (!session || !session.user) {
+                CURRENT_USER = null;
+                return;
+            }
+            const { data: prof } = await sbClient
+                .from("profiles")
+                .select("*")
+                .eq("id", session.user.id)
+                .single();
+
+            if (prof) {
+                CURRENT_USER = prof;
+            } else {
+                CURRENT_USER = {
+                    id: session.user.id,
+                    username: session.user.email.split("@")[0],
+                    email: session.user.email,
+                    role: "member",
+                    is_vip: false,
+                    vip_plan: "Gratuit"
+                };
+            }
+        }
+
         function isUserVip() {
             if (!CURRENT_USER) return false;
-            return Boolean(CURRENT_USER.is_vip) || ADMIN_EMAILS.includes((CURRENT_USER.email || "").toLowerCase());
+            if (CURRENT_USER.role === "admin") return true;
+            if (!CURRENT_USER.is_vip) return false;
+            if (CURRENT_USER.vip_expires_at) {
+                const expTime = new Date(CURRENT_USER.vip_expires_at).getTime();
+                if (!isNaN(expTime) && Date.now() > expTime) return false;
+            }
+            return true;
         }
 
         function getTodayUnlockedMatchId() {
             if (isUserVip()) return -1;
+            if (!CURRENT_USER) return 0;
             const today = new Date().toISOString().slice(0, 10);
-            const savedDate = localStorage.getItem("pp_free_date");
-            const savedId = Number(localStorage.getItem("pp_free_id") || 0);
-            return savedDate === today ? savedId : 0;
+            return (CURRENT_USER.free_match_date === today && CURRENT_USER.free_match_id)
+                ? Number(CURRENT_USER.free_match_id)
+                : 0;
         }
 
         function isMatchUnlocked(fixtureId) {
             if (isUserVip()) return true;
+            const m = ALL_MATCHES.find(x => Number(x.fixture_id) === Number(fixtureId));
+            if (m && m.locked === false) return true;
             return getTodayUnlockedMatchId() === Number(fixtureId);
         }
 
-        function unlockSingleFreeMatch(fixtureId, ev) {
+        async function unlockSingleFreeMatch(fixtureId, ev) {
             if (ev) {
                 ev.stopPropagation();
                 ev.preventDefault();
             }
+            // Oblige la création d'un compte gratuit pour empêcher la navigation privée de contourner le quota
+            if (!CURRENT_USER) {
+                openAuthModal("signup");
+                showToast("🎁 Créez un compte gratuit en 10s pour débloquer votre analyse offerte du jour !");
+                return;
+            }
+
             const idNum = Number(fixtureId);
             if (isMatchUnlocked(idNum)) {
                 openMatchModal(idNum);
                 return;
             }
-            const alreadyId = getTodayUnlockedMatchId();
-            if (alreadyId && alreadyId !== idNum) {
-                switchTab("vip");
-                showToast("🔒 Vous avez déjà déflouté votre match gratuit du jour. Passez VIP pour tout débloquer !");
-                return;
+
+            if (sbClient) {
+                const { data: allowed, error } = await sbClient.rpc("unlock_free_match", { target_fixture_id: idNum });
+                if (error || !allowed) {
+                    switchTab("vip");
+                    showToast("🔒 Quota gratuit du jour (1/1) déjà utilisé sur ce compte. Passez VIP pour tout débloquer !");
+                    return;
+                }
+                await loadCurrentUserProfile();
+                await loadPredictionsFromSupabase();
+                refreshUserUI();
+                showToast("🎁 Match débloqué par le serveur ! Votre quota gratuit du jour (1/1) est activé.");
+                openMatchModal(idNum);
             }
-            const today = new Date().toISOString().slice(0, 10);
-            localStorage.setItem("pp_free_date", today);
-            localStorage.setItem("pp_free_id", String(idNum));
-            refreshUserUI();
-            renderHighProbAndComboSections();
-            renderMatches();
-            showToast("🎁 Match déflouté ! Votre quota gratuit du jour (1/1) est activé sur cette affiche.");
-            openMatchModal(idNum);
         }
 
         function canAccessMatchDetail(fixtureId) {
             if (isUserVip()) return true;
-            const today = new Date().toISOString().slice(0, 10);
-            const savedDate = localStorage.getItem("pp_free_date");
-            const savedId = Number(localStorage.getItem("pp_free_id") || 0);
-            if (savedDate === today && savedId === Number(fixtureId)) return true;
-            if (savedDate !== today || !savedId) {
-                localStorage.setItem("pp_free_date", today);
-                localStorage.setItem("pp_free_id", String(fixtureId));
-                refreshUserUI();
-                renderHighProbAndComboSections();
-                renderMatches();
-                return true;
-            }
+            const m = ALL_MATCHES.find(x => Number(x.fixture_id) === Number(fixtureId));
+            if (m && !m.locked) return true;
             return false;
         }
 
@@ -919,16 +1060,17 @@
             const mnavAdmin = document.getElementById("mnav-admin");
 
             if (CURRENT_USER) {
+                const vipOk = isUserVip();
+                const isAdm = CURRENT_USER.role === "admin";
                 if (userBadge) userBadge.classList.replace("hidden", "flex");
                 if (authBtn) authBtn.classList.add("hidden");
                 if (nameLbl) nameLbl.textContent = CURRENT_USER.username || "Membre";
                 if (planBadge) {
-                    planBadge.textContent = isUserVip() ? (CURRENT_USER.vip_plan || "VIP 👑") : "Gratuit";
-                    planBadge.className = isUserVip()
+                    planBadge.textContent = isAdm ? "ADMIN 🛡️" : (vipOk ? (CURRENT_USER.vip_plan || "VIP 👑") : "Gratuit");
+                    planBadge.className = vipOk
                         ? "text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-amber-500 text-slate-950"
                         : "text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-slate-800 text-slate-300";
                 }
-                const isAdm = ADMIN_EMAILS.includes((CURRENT_USER.email || "").toLowerCase());
                 if (navAdmin) navAdmin.classList.toggle("hidden", !isAdm);
                 if (mnavAdmin) mnavAdmin.classList.toggle("hidden", !isAdm);
             } else {
@@ -940,8 +1082,14 @@
 
             if (quotaStatus) {
                 if (isUserVip()) {
-                    quotaStatus.textContent = "👑 Accès VIP Illimité actif";
+                    const expStr = CURRENT_USER && CURRENT_USER.vip_expires_at
+                        ? ` (jusqu'au ${new Date(CURRENT_USER.vip_expires_at).toLocaleDateString("fr-FR")})`
+                        : "";
+                    quotaStatus.textContent = `👑 VIP Illimité actif${expStr}`;
                     quotaStatus.className = "text-[11px] text-amber-300 font-bold";
+                } else if (!CURRENT_USER) {
+                    quotaStatus.textContent = "Connectez-vous pour débloquer 1 match";
+                    quotaStatus.className = "text-[11px] text-emerald-400 font-semibold";
                 } else if (getTodayUnlockedMatchId() > 0) {
                     quotaStatus.textContent = "1/1 match gratuit utilisé aujourd’hui";
                     quotaStatus.className = "text-[11px] text-rose-300 font-semibold";
@@ -952,98 +1100,241 @@
             }
         }
 
-        function submitAuthForm() {
-            const username = (document.getElementById("auth-username").value || "").trim() || "ParieurPro";
+        async function submitAuthForm() {
+            const usernameInput = (document.getElementById("auth-username").value || "").trim();
             const email = (document.getElementById("auth-email").value || "").trim().toLowerCase();
-            if (!email || !email.includes("@")) {
-                showToast("Veuillez saisir une adresse email valide.");
+            const password = (document.getElementById("auth-password").value || "").trim();
+            if (!email || !email.includes("@") || password.length < 6) {
+                showToast("Veuillez saisir un email valide et un mot de passe d'au moins 6 caractères.");
                 return;
             }
-            const usersDb = JSON.parse(localStorage.getItem("pp_users_db") || "{}");
-            const existing = usersDb[email] || {
-                username,
-                email,
-                is_vip: ADMIN_EMAILS.includes(email),
-                vip_plan: ADMIN_EMAILS.includes(email) ? "Admin VIP 👑" : "Gratuit"
-            };
-            existing.username = username;
-            usersDb[email] = existing;
-            localStorage.setItem("pp_users_db", JSON.stringify(usersDb));
+            if (!sbClient) {
+                showToast("Configuration Supabase requise.");
+                return;
+            }
 
-            CURRENT_USER = existing;
-            localStorage.setItem("pp_user", JSON.stringify(existing));
+            if (AUTH_MODE === "signup") {
+                const { error } = await sbClient.auth.signUp({
+                    email,
+                    password,
+                    options: { data: { username: usernameInput || email.split("@")[0] } }
+                });
+                if (error) {
+                    showToast(`❌ Inscription impossible : ${error.message}`);
+                    return;
+                }
+                showToast("✅ Compte créé et sécurisé !");
+            } else {
+                const { error } = await sbClient.auth.signInWithPassword({ email, password });
+                if (error) {
+                    showToast("❌ Identifiants incorrects.");
+                    return;
+                }
+                showToast("✅ Connexion sécurisée réussie !");
+            }
+
+            await loadCurrentUserProfile();
             closeAuthModal();
             refreshUserUI();
-            populateLeagueFilter();
-            renderHighProbAndComboSections();
-            renderMatches();
-            showToast(`Bienvenue ${existing.username} !`);
+            await loadPredictionsFromSupabase();
         }
 
-        function logoutUser() {
+        async function logoutUser() {
+            if (sbClient) await sbClient.auth.signOut();
             CURRENT_USER = null;
-            localStorage.removeItem("pp_user");
             refreshUserUI();
-            populateLeagueFilter();
-            renderHighProbAndComboSections();
-            renderMatches();
+            await loadPredictionsFromSupabase();
             showToast("Déconnexion effectuée.");
         }
 
-        function activateVipPlan(planName, stripeUrl) {
+        function openAccountModal() {
             if (!CURRENT_USER) {
                 openAuthModal();
-                showToast("Connectez-vous d'abord pour associer l'accès VIP à votre compte.");
                 return;
             }
-            const usersDb = JSON.parse(localStorage.getItem("pp_users_db") || "{}");
-            CURRENT_USER.is_vip = true;
-            CURRENT_USER.vip_plan = `${planName} 👑`;
-            usersDb[CURRENT_USER.email] = CURRENT_USER;
-            localStorage.setItem("pp_users_db", JSON.stringify(usersDb));
-            localStorage.setItem("pp_user", JSON.stringify(CURRENT_USER));
+            const modal = document.getElementById("account-modal");
+            const body = document.getElementById("account-modal-body");
+            if (!modal || !body) return;
 
-            refreshUserUI();
-            switchTab("matches");
-            renderHighProbAndComboSections();
-            renderMatches();
-            showToast(`👑 Félicitations ! Votre accès ${planName} est actif.`);
+            const vipActive = isUserVip();
+            const expDate = CURRENT_USER.vip_expires_at ? new Date(CURRENT_USER.vip_expires_at).toLocaleDateString("fr-FR") : "Illimitée";
+            const isCancelled = Boolean(CURRENT_USER.vip_cancelled);
+
+            body.innerHTML = `
+                <div class="bg-slate-950/90 border border-slate-800 rounded-xl p-3.5 space-y-1.5">
+                    <p class="text-slate-400">Membre : <strong class="text-white">${CURRENT_USER.username}</strong> (${CURRENT_USER.email})</p>
+                    <p class="text-slate-400">Formule actuelle : <strong class="${vipActive ? "text-amber-300" : "text-slate-200"}">${vipActive ? CURRENT_USER.vip_plan : "Compte Gratuit"}</strong></p>
+                    ${vipActive ? `<p class="text-slate-400">Accès garanti jusqu'au : <strong class="text-emerald-400">${expDate}</strong></p>` : ""}
+                    ${vipActive && isCancelled ? `<p class="text-amber-300 font-semibold pt-1">⚠️ Renouvellement annulé : vous conservez l'intégralité de vos avantages VIP jusqu'au ${expDate}.</p>` : ""}
+                </div>
+                ${vipActive && !isCancelled && CURRENT_USER.role !== "admin" ? `
+                    <button type="button" onclick="cancelSubscriptionKeepAccess()" class="w-full py-2.5 rounded-xl bg-rose-500/20 hover:bg-rose-500/30 border border-rose-500/40 text-rose-200 font-bold transition cursor-pointer">
+                        Annuler le renouvellement automatique
+                    </button>
+                ` : (!vipActive ? `
+                    <button type="button" onclick="closeAccountModal(); switchTab('vip');" class="w-full py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black transition cursor-pointer">
+                        👑 Passer en accès VIP Illimité
+                    </button>
+                ` : "")}
+            `;
+            modal.classList.remove("hidden");
         }
 
-        function renderAdminTab() {
+        async function cancelSubscriptionKeepAccess() {
+            if (!CURRENT_USER || !sbClient) return;
+            await sbClient.from("profiles").update({ vip_cancelled: true }).eq("id", CURRENT_USER.id);
+            await loadCurrentUserProfile();
+            openAccountModal();
+            refreshUserUI();
+            const expStr = CURRENT_USER.vip_expires_at ? new Date(CURRENT_USER.vip_expires_at).toLocaleDateString("fr-FR") : "la fin de période";
+            showToast(`✅ Renouvellement annulé. Vous gardez tout votre accès VIP jusqu'au ${expStr}.`);
+        }
+
+        function openCheckoutModal(planName, durationDays, priceLabel, stripeUrl) {
+            if (!CURRENT_USER) {
+                openAuthModal("signup");
+                showToast("Créez votre compte ou connectez-vous avant de choisir une offre VIP.");
+                return;
+            }
+            const modal = document.getElementById("checkout-modal");
+            const title = document.getElementById("checkout-plan-title");
+            const body = document.getElementById("checkout-modal-body");
+            if (!modal || !body) return;
+
+            if (title) title.textContent = `${planName} — ${priceLabel}`;
+            body.innerHTML = `
+                <p>Compte bénéficiaire : <strong class="text-white">${CURRENT_USER.email}</strong></p>
+                <p class="text-[11px] text-slate-400">Le module de paiement en ligne (Stripe / PayPal) sera activé prochainement. En attendant, seul l'administrateur peut activer les accès VIP.</p>
+                <button type="button" onclick="closeCheckoutModal()" class="w-full py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-bold transition cursor-pointer">
+                    Fermer
+                </button>
+            `;
+            modal.classList.remove("hidden");
+        }
+
+        async function adminCreateFriendAccount() {
+            if (!CURRENT_USER || CURRENT_USER.role !== "admin" || !sbClient) {
+                showToast("⛔ Action réservée à l'administrateur.");
+                return;
+            }
+            const username = (document.getElementById("admin-friend-username").value || "").trim();
+            const email = (document.getElementById("admin-friend-email").value || "").trim().toLowerCase();
+            const password = (document.getElementById("admin-friend-password").value || "").trim();
+            const days = Number((document.getElementById("admin-friend-duration") || {}).value || 30);
+
+            if (!username || !email || !email.includes("@") || password.length < 6) {
+                showToast("Veuillez saisir un pseudo, un email valide et un mot de passe d'au moins 6 caractères.");
+                return;
+            }
+
+            // Crée le compte via un client secondaire éphémère pour ne pas déconnecter l'admin
+            const tempClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
+                auth: { persistSession: false, autoRefreshToken: false }
+            });
+            const { error: signErr } = await tempClient.auth.signUp({
+                email,
+                password,
+                options: { data: { username } }
+            });
+            if (signErr) {
+                showToast(`❌ Erreur création compte : ${signErr.message}`);
+                return;
+            }
+
+            // Accorde le statut VIP côté serveur via la fonction RPC Admin
+            if (days > 0) {
+                const planTitle = days >= 3650 ? "VIP Ami Illimité 👑" : `VIP Offert (${days}j) 👑`;
+                await sbClient.rpc("admin_manage_vip", {
+                    target_email: email,
+                    days_to_add: days,
+                    new_plan: planTitle
+                });
+            }
+
+            document.getElementById("admin-friend-username").value = "";
+            document.getElementById("admin-friend-email").value = "";
+            document.getElementById("admin-friend-password").value = "";
+
+            const shareCreds = `🎁 Ton accès PronoPulse AI est prêt !\n🔗 Lien : ${window.location.origin}${window.location.pathname}\n👤 Email : ${email}\n🔑 Mot de passe : ${password}`;
+            copyTextFallback(shareCreds);
+            renderAdminTab();
+            showToast(`✅ Compte sécurisé créé pour ${username} et identifiants copiés !`);
+        }
+
+        async function renderAdminTab() {
             const box = document.getElementById("admin-users-list");
-            if (!box) return;
-            const usersDb = JSON.parse(localStorage.getItem("pp_users_db") || "{}");
-            const list = Object.values(usersDb);
-            box.innerHTML = list.length ? list.map(u => `
-                <div class="bg-slate-950/90 border border-slate-800 rounded-xl p-3 flex items-center justify-between">
+            if (!box || !sbClient || !CURRENT_USER || CURRENT_USER.role !== "admin") return;
+
+            const { data: list, error } = await sbClient
+                .from("profiles")
+                .select("*")
+                .order("created_at", { ascending: false })
+                .limit(100);
+
+            if (error) {
+                box.innerHTML = `<p class="text-rose-400">Erreur de chargement sécurisé : ${error.message}</p>`;
+                return;
+            }
+
+            box.innerHTML = (list && list.length) ? list.map(u => {
+                const expTxt = u.vip_expires_at ? ` • Expire le ${new Date(u.vip_expires_at).toLocaleDateString("fr-FR")}` : "";
+                return `
+                <div class="bg-slate-950/90 border border-slate-800 rounded-xl p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                     <div>
                         <p class="font-bold text-white">${u.username} <span class="text-slate-400">(${u.email})</span></p>
-                        <p class="text-[11px] text-amber-300">${u.is_vip ? (u.vip_plan || "VIP Actif") : "Compte Gratuit"}</p>
+                        <p class="text-[11px] ${u.is_vip ? "text-amber-300" : "text-slate-400"}">
+                            ${u.is_vip ? `${u.vip_plan || "VIP Actif"}${expTxt}` : "Compte Gratuit"}
+                        </p>
                     </div>
-                    <button onclick="toggleAdminUserVip('${u.email}')" class="px-3 py-1.5 rounded-lg ${u.is_vip ? "bg-rose-500/20 text-rose-300" : "bg-emerald-500 text-slate-950"} font-bold cursor-pointer">
-                        ${u.is_vip ? "Révoquer VIP" : "Activer VIP"}
-                    </button>
-                </div>
-            `).join("") : `<p class="text-slate-400">Aucun utilisateur inscrit localement pour le moment.</p>`;
+                    <div class="flex flex-wrap items-center gap-1.5">
+                        <button onclick="adminGrantVipDays('${u.email}', 30)" class="px-2.5 py-1.5 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 border border-emerald-500/40 font-bold cursor-pointer">
+                            +30j VIP
+                        </button>
+                        <button onclick="adminGrantVipDays('${u.email}', 365)" class="px-2.5 py-1.5 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/40 font-bold cursor-pointer">
+                            +1 An VIP
+                        </button>
+                        ${u.is_vip && u.role !== "admin" ? `
+                        <button onclick="adminRevokeVip('${u.email}')" class="px-2.5 py-1.5 rounded-lg bg-rose-500/20 hover:bg-rose-500/30 text-rose-300 border border-rose-500/40 font-bold cursor-pointer">
+                            Révoquer
+                        </button>` : ""}
+                    </div>
+                </div>`;
+            }).join("") : `<p class="text-slate-400">Aucun utilisateur inscrit pour le moment.</p>`;
         }
 
-        function toggleAdminUserVip(email) {
-            const usersDb = JSON.parse(localStorage.getItem("pp_users_db") || "{}");
-            if (!usersDb[email]) return;
-            usersDb[email].is_vip = !usersDb[email].is_vip;
-            usersDb[email].vip_plan = usersDb[email].is_vip ? "VIP Manuel 👑" : "Gratuit";
-            localStorage.setItem("pp_users_db", JSON.stringify(usersDb));
-            if (CURRENT_USER && CURRENT_USER.email === email) {
-                CURRENT_USER = usersDb[email];
-                localStorage.setItem("pp_user", JSON.stringify(CURRENT_USER));
-                refreshUserUI();
+        async function adminGrantVipDays(email, days) {
+            if (!sbClient) return;
+            const planLabel = days >= 365 ? "VIP Annuel Offert 👑" : "VIP Offert 👑";
+            const { error } = await sbClient.rpc("admin_manage_vip", {
+                target_email: email,
+                days_to_add: days,
+                new_plan: planLabel
+            });
+            if (error) {
+                showToast(`⛔ Erreur : ${error.message}`);
+                return;
             }
             renderAdminTab();
+            showToast(`👑 +${days} jours VIP accordés côté serveur à ${email} !`);
+        }
+
+        async function adminRevokeVip(email) {
+            if (!sbClient) return;
+            const { error } = await sbClient.rpc("admin_manage_vip", {
+                target_email: email,
+                days_to_add: 0,
+                new_plan: "Gratuit"
+            });
+            if (error) {
+                showToast(`⛔ Erreur : ${error.message}`);
+                return;
+            }
+            renderAdminTab();
+            showToast(`Accès VIP révoqué côté serveur pour ${email}.`);
         }
 
         // =====================================================================
-        // 6. ANALYSE DES COTES, GRADES & CHARGEMENT SUPABASE
+        // 6. ANALYSE DES COTES, GRADES & CHARGEMENT DEPUIS LA VUE SÉCURISÉE
         // =====================================================================
         function isMatchLive(m) {
             const st = String(m.status_short || "NS").toUpperCase().trim();
@@ -1097,7 +1388,7 @@
 
         async function loadPredictionsFromSupabase() {
             const demoBanner = document.getElementById("demo-banner");
-            if (!SUPABASE_URL || SUPABASE_URL.includes("VOTRE_PROJET") || !SUPABASE_ANON_KEY || SUPABASE_ANON_KEY.includes("VOTRE_CLE")) {
+            if (!sbClient) {
                 if (demoBanner) demoBanner.classList.remove("hidden");
                 ALL_MATCHES = PREVIEW_SAMPLE_MATCHES;
                 populateLeagueFilter();
@@ -1107,14 +1398,14 @@
             }
 
             try {
-                const res = await fetch(`${SUPABASE_URL}/rest/v1/predictions?select=fixture_id,match_label,payload,updated_at&order=updated_at.desc&limit=120`, {
-                    headers: {
-                        "apikey": SUPABASE_ANON_KEY,
-                        "Authorization": `Bearer ${SUPABASE_ANON_KEY}`
-                    }
-                });
-                if (!res.ok) throw new Error(`HTTP ${res.status}`);
-                const rows = await res.json();
+                // Lecture EXCLUSIVE sur la vue sécurisée `predictions_secure` !
+                const { data: rows, error } = await sbClient
+                    .from("predictions_secure")
+                    .select("fixture_id,match_label,payload,updated_at")
+                    .order("updated_at", { ascending: false })
+                    .limit(120);
+
+                if (error) throw error;
                 if (demoBanner) demoBanner.classList.add("hidden");
 
                 const parsed = (rows || []).map(r => {
@@ -1145,7 +1436,6 @@
             const active = ALL_MATCHES.filter(m => m.status_short !== "FT");
             const vipMode = isUserVip();
 
-            // 1. Paris Confiance (+80%)
             const highBox = document.getElementById("high-prob-list");
             const highList = active.filter(m => {
                 const probs = m.final_probabilities || {};
@@ -1169,7 +1459,6 @@
                 }).join("") : `<p class="text-slate-400">Aucune sélection &gt;80% détectée sur le créneau actuel.</p>`;
             }
 
-            // 2. Value Bets (1.80 - 4.20)
             const valBox = document.getElementById("value-bets-list");
             const valList = active.filter(m => {
                 const odd = Number(m.bookmaker_odd || 0);
@@ -1191,7 +1480,6 @@
                 }).join("") : `<p class="text-slate-400">Recherche continue des meilleures cotes sous-évaluées.</p>`;
             }
 
-            // 3. Combiné Mixte (Cote cible 15 - 20)
             const comboBox = document.getElementById("mixed-combo-list");
             const sortedForCombo = [...active].filter(m => Number(m.bookmaker_odd || 0) >= 1.28).sort((a, b) => Number(b.bookmaker_odd || 0) - Number(a.bookmaker_odd || 0));
             const picked = [];
@@ -1230,7 +1518,6 @@
                 `) : `<p class="text-slate-400">Pas assez de matchs éligibles pour atteindre la cote 15-20.</p>`;
             }
 
-            // 4. Buteurs en feu
             const scorersBox = document.getElementById("top-scorers-pills");
             if (scorersBox) {
                 const scorers = active.filter(m => m.top_scorer_pick && m.top_scorer_pick.player && m.top_scorer_pick.player !== "Attaquant titulaire").slice(0, 4);
@@ -1683,19 +1970,27 @@
         }
 
         // =====================================================================
+        // 11. INITIALISATION, RETOUR PAIEMENT & RACCOURCI CLAVIER ÉCHAP
+        // =====================================================================
         // 11. INITIALISATION & RACCOURCI CLAVIER ÉCHAP
         // =====================================================================
         document.addEventListener("keydown", (ev) => {
             if (ev.key === "Escape") {
                 closeMatchModal();
                 closeAuthModal();
+                closeAccountModal();
+                closeCheckoutModal();
             }
         });
 
-        document.addEventListener("DOMContentLoaded", () => {
+        document.addEventListener("DOMContentLoaded", async () => {
+            const searchInp = document.getElementById("search-team");
+            if (searchInp && searchInp.value.includes("@")) searchInp.value = "";
+
+            await loadCurrentUserProfile();
             refreshUserUI();
-            loadPredictionsFromSupabase();
-            setInterval(loadPredictionsFromSupabase, 60000);
+            await loadPredictionsFrom();
+            setInterval(loadPredictionsFrom, 60000);
         });
     </script>
 </body>
