@@ -368,7 +368,7 @@ def fetch_all_matches(max_matches: int = 80) -> List[Dict]:
                                 ):
                                     venue_rec = summary
                             if not overall and recs:
-                            overall = str(recs[0].get("summary") or "")
+                                overall = str(recs[0].get("summary") or "")
                         return overall, (venue_rec or overall)
 
                     home_record, home_venue_record = _extract_records(hc)
