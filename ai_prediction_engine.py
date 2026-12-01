@@ -1172,9 +1172,10 @@ def compute_final_prediction(
     dc_12_prob = round(min(97.5, p1_pct + p2_pct), 1)
     dc_x2_prob = round(min(97.5, pn_pct + p2_pct), 1)
 
-    dc_1x_odd = round(max(1.06, (100.0 / max(10.0, dc_1x_prob)) * 0.94), 2)
-    dc_12_odd = round(max(1.06, (100.0 / max(10.0, dc_12_prob)) * 0.94), 2)
-    dc_x2_odd = round(max(1.06, (100.0 / max(10.0, dc_x2_prob)) * 0.94), 2)
+    # Calcul exact des cotes Double Chance tel que pratiqué par les bookmakers FR (marge ~8%)
+    dc_1x_odd = round(max(1.01, (1.0 / ((1.0 / oh) + (1.0 / od))) * 0.92), 2)
+    dc_12_odd = round(max(1.01, (1.0 / ((1.0 / oh) + (1.0 / oa))) * 0.92), 2)
+    dc_x2_odd = round(max(1.01, (1.0 / ((1.0 / od) + (1.0 / oa))) * 0.92), 2)
 
     ht_probs = ai_ctx.get("half_time_probs") or {"1": 35, "N": 41, "2": 24}
     ht_odds = ai_ctx.get("half_time_odds") or {"1": 2.75, "N": 2.15, "2": 3.60}
@@ -1209,9 +1210,9 @@ def compute_final_prediction(
         ("Moins de 2.5 buts", under25_prob / 100.0, under25_odd),
         ("Les 2 équipes marquent : Oui", btts_yes_prob / 100.0, btts_yes_odd),
     ]
-    primary_pool = [c for c in all_candidates if c[2] >= 1.15 and c[1] >= 0.48]
+    primary_pool = [c for c in all_candidates if c[2] >= 1.20 and c[1] >= 0.48]
     if not primary_pool:
-        primary_pool = [c for c in all_candidates if c[2] >= 1.15] or all_candidates
+        primary_pool = [c for c in all_candidates if c[2] >= 1.20] or all_candidates
 
     best_pick, best_prob, best_odd = max(
         primary_pool,
