@@ -968,7 +968,7 @@ def _fetch_calibration_history() -> Tuple[Dict[int, Dict[str, float]], Dict[int,
                 is_valid_cached = (
                     fid
                     and upd_raw
-                    and p.get("engine_v3") is True
+                    and p.get("engine_v4") is True
                     and p.get("ai_reasoning")
                     and not p.get("is_fallback")
                     and p.get("status_short") == "NS"
@@ -1228,11 +1228,11 @@ def compute_final_prediction(
 
     # 5. Indice de Convergence & Grade de Fiabilité (A+, A, B, C)
     has_alerts = bool(ai_ctx.get("press_alerts")) or (rot_h <= -0.10) or (rot_a <= -0.10)
-    if best_prob >= 0.78 and value_edge >= 2.0 and not has_alerts:
+    if best_prob >= 0.76 and value_edge >= -1.0 and not has_alerts:
         confidence_grade = "A+"
-    elif best_prob >= 0.68 and value_edge >= 0.0:
+    elif best_prob >= 0.65 and value_edge >= -3.5:
         confidence_grade = "A"
-    elif best_prob >= 0.55:
+    elif best_prob >= 0.54:
         confidence_grade = "B"
     else:
         confidence_grade = "C"
@@ -1242,6 +1242,7 @@ def compute_final_prediction(
     return {
         "engine_v2": True,
         "engine_v3": True,
+        "engine_v4": True,
         "is_fallback": bool(ai_ctx.get("is_fallback", False)),
         "league": match["league"],
         "home_team": match["home_team"],
