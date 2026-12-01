@@ -784,13 +784,15 @@ def analyze_match_with_gemini_search(match: Dict, fr_odds_entry: Optional[Dict] 
     """
 
     client = genai.Client(api_key=GEMINI_API_KEY)
+    candidate_models = ["gemini-3.8-flash", "gemini-3.0-flash", "gemini-2.5-flash"]
     for attempt in range(2):
         if GEMINI_QUOTA_EXHAUSTED:
             break
+        model_name = candidate_models[min(attempt, len(candidate_models) - 1)]
         try:
             API_USAGE_STATS["gemini_calls"] += 1
             response = client.models.generate_content(
-                model="gemini-2.5-flash",
+                model=model_name,
                 contents=prompt,
                 config=types.GenerateContentConfig(
                     tools=[types.Tool(google_search=types.GoogleSearch())],
