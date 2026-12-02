@@ -12,6 +12,7 @@ import re
 import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
+from threading import Semaphore
 from typing import Dict, List, Optional, Tuple
 
 import requests
@@ -89,7 +90,7 @@ CUP_TO_DOMESTIC_SLUGS: Dict[str, List[str]] = {
 
 _GEO_CACHE: Dict[str, Optional[Tuple[float, float]]] = {}
 _ROSTER_CACHE: Dict[str, Dict] = {}
-
+_GEMINI_SEM = Semaphore(3)
 
 def _geocode_city(city_name: str) -> Optional[Tuple[float, float]]:
     """Résout les coordonnées géographiques (latitude, longitude) d'une ville via Open-Meteo."""
@@ -277,6 +278,13 @@ def fetch_event_injuries_and_lineups(slug: str, event_id: str, home_team: str, a
                 status_txt = (item.get("status") or ((item.get("type") or {}).get("description")) or "Absent").strip()
                 detail_txt = ((item.get("details") or {}).get("detail") or (item.get("details") or {}).get("type") or "").strip()
                 label = f"{p_name} ({detail_txt} - {status_txt})" if detail_txt else f"{p_name} ({status_txt})"
+                parsed_players.append(label)
+            if parsed_players:
+                if is_home_grp:
+                    result["home_absents"].extend(parsed_players)
+                elif is_away_grp:
+                    result["away_absents"].extend(parsed_players)
+
         # 2. Extraction des feuilles de match / titulaires + banc (rosters ou boxscore.players)
         rosters_list = data.get("rosters") or ((data.get("boxscore") or {}).get("players")) or []
         for idx_r, roster_grp in enumerate(rosters_list):
@@ -324,33 +332,44 @@ def fetch_event_injuries_and_lineups(slug: str, event_id: str, home_team: str, a
 
 
 def enrich_match_with_gemini_search(m: Dict) -> Dict:
-    """Interroge Gemini 2.5 Flash avec Google Search pour récupérer les absents réels et le contexte presse."""
+    """Interroge Gemini 2.5 Flash avec Google Search pour récupérer les absents réels (blessés, suspendus, malades)."""
     global GEMINI_QUOTA_EXHAUSTED
     if not GEMINI_API_KEY or not HAS_GENAI_SDK or GEMINI_QUOTA_EXHAUSTED:
         return {}
-    try:
-        client = genai.Client(api_key=GEMINI_API_KEY)
-        prompt = (
-            f"Match de football ({m.get('league')}) : {m.get('home_team')} vs {m.get('away_team')} "
-            f"(coup d'envoi : {m.get('kickoff')}). "
-            "Donne uniquement un JSON valide avec exactement ces 4 clés : "
-            '{"home_absents": ["Nom (raison)"], "away_absents": ["Nom (raison)"], '
-            '"tactical_note": "Analyse courte 2 phrases en francais sur la forme et les enjeux", '
-            '"lineup_note": "Infos compositions probables ou officielles en 1 phrase"}. '
-            "Liste uniquement les joueurs reellement blesses, suspendus ou forfait pour ce match."
-        )
-        response = client.models.generate_content(
-            model="gemini-2.5-flash",
-            contents=prompt,
-            config=types.GenerateContentConfig(
-                tools=[{"google_search": {}}],
-                temperature=0.1,
-            ),
-        )
-        API_USAGE_STATS["gemini_calls"] += 1
-        raw_txt = (response.text or "").strip()
-        json_match = re.search(r"\{.*\}", raw_txt, re.DOTALL)
-        if not json_match:
+    with _GEMINI_SEM:
+        if GEMINI_QUOTA_EXHAUSTED:
+            return {}
+        try:
+            client = genai.Client(api_key=GEMINI_API_KEY)
+            prompt = (
+                f"Match de football ({m.get('league')}) : {m.get('home_team')} vs {m.get('away_team')} "
+                f"(date : {m.get('kickoff')}). "
+                "Recherche les joueurs absents, blesses, malades ou suspendus (carton rouge) pour chaque equipe "
+                "comme affiche sur Flashscore / L'Equipe / Kicker. "
+                "Reponds uniquement par un JSON valide avec ces 4 cles : "
+                '{"home_absents": ["Nom (motif exact, ex: Blessure au mollet, Carton rouge, Malade)"], '
+                '"away_absents": ["Nom (motif exact)"], '
+                '"tactical_note": "Analyse courte 2 phrases en francais sur la forme et les enjeux", '
+                '"lineup_note": "Infos compositions probables ou officielles en 1 phrase"}.'
+            )
+            response = client.models.generate_content(
+                model="gemini-2.5-flash",
+                contents=prompt,
+                config=types.GenerateContentConfig(
+                    tools=[{"google_search": {}}],
+                    temperature=0.1,
+                ),
+            )
+            API_USAGE_STATS["gemini_calls"] += 1
+            raw_txt = (response.text or "").strip()
+            json_match = re.search(r"\{.*\}", raw_txt, re.DOTALL)
+            if not json_match:
+                return {}
+            parsed = json.loads(json_match.group(0))
+            return parsed if isinstance(parsed, dict) else {}
+        except Exception as exc:
+            if "429" in str(exc) or "quota" in str(exc).lower():
+                GEMINI_QUOTA_EXHAUSTED = True
             return {}
         parsed = json.loads(json_match.group(0))
         return parsed if isinstance(parsed, dict) else {}
@@ -551,21 +570,21 @@ def fetch_all_matches(max_matches: int = 250) -> List[Dict]:
             m.get("espn_slug") or "",
             m.get("espn_event_id") or "",
             m.get("home_team") or "",
-            m.get("away_team") or "",
-        )
+        # Enrichissement via Gemini + Google Search (prioritaire sur les matchs du jour / sous 24h)
+        is_within_24h = True
+        try:
+            ko_dt = datetime.fromisoformat(str(m.get("kickoff") or "").replace("Z", "+00:00"))
+            is_within_24h = ko_dt <= (datetime.now(timezone.utc) + timedelta(hours=24))
+        except Exception:
+            pass
 
-        # Fusion sans doublons des absents ESPN summary + ESPN roster
-        h_abs = list(dict.fromkeys(summary_info["home_absents"] + home_roster_info["absents"]))
-        a_abs = list(dict.fromkeys(summary_info["away_absents"] + away_roster_info["absents"]))
-
-        # Enrichissement via Gemini + Google Search pour récupérer les blessés/suspendus réels de la presse sportive
-        if (not h_abs or not a_abs) and GEMINI_API_KEY and HAS_GENAI_SDK:
+        if (not h_abs or not a_abs) and is_within_24h and GEMINI_API_KEY and HAS_GENAI_SDK:
             try:
                 g_data = enrich_match_with_gemini_search(m)
-                if not h_abs and isinstance(g_data.get("home_absents"), list):
-                    h_abs = [str(x).strip() for x in g_data["home_absents"] if str(x).strip()]
-                if not a_abs and isinstance(g_data.get("away_absents"), list):
-                    a_abs = [str(x).strip() for x in g_data["away_absents"] if str(x).strip()]
+                if isinstance(g_data.get("home_absents"), list) and g_data["home_absents"]:
+                    h_abs = list(dict.fromkeys(h_abs + [str(x).strip() for x in g_data["home_absents"] if str(x).strip()]))
+                if isinstance(g_data.get("away_absents"), list) and g_data["away_absents"]:
+                    a_abs = list(dict.fromkeys(a_abs + [str(x).strip() for x in g_data["away_absents"] if str(x).strip()]))
                 if g_data.get("tactical_note"):
                     m["gemini_tactical_note"] = str(g_data["tactical_note"]).strip()
                 if g_data.get("lineup_note"):
