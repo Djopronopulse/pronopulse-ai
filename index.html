@@ -297,67 +297,107 @@
                     <button type="button" onclick="clearTipsterPicks()" class="px-3 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-bold text-slate-300 cursor-pointer">Tout effacer</button>
                 </div>
                 <p class="text-xs text-slate-300">Sélectionnez un match et une option dans la fiche détaillée pour composer un ticket. Vous pouvez retirer une ligne à tout moment avec ✕ pour la modifier.</p>
-                <div id="tipster-selection-preview" class="text-xs text-slate-400">Aucune sélection ajoutée pour le moment.</div>
-            </div>
-        </section>
-
-        <!-- Onglet Bilan -->
-        <section id="tab-history" class="hidden space-y-4">
-            <div class="glass-panel rounded-2xl p-6 space-y-3">
-                <h2 class="text-lg font-black text-white">📈 Bilan &amp; Historique</h2>
-                <p class="text-xs text-slate-300">Suivi des rencontres clôturées et indicateurs de performance.</p>
-                <div id="history-summary" class="text-xs text-slate-400">Chargement des statistiques...</div>
-            </div>
-        </section>
-
-        <!-- Onglet VIP -->
-        <section id="tab-vip" class="hidden space-y-4">
-            <div class="glass-panel rounded-2xl p-6 space-y-3">
-                <h2 class="text-lg font-black text-white">👑 Accès VIP</h2>
-                <p class="text-xs text-slate-300">Accès complet aux fiches détaillées, sélections et combinés.</p>
-                <button onclick="openAuthModal()" class="px-4 py-2 rounded-xl bg-amber-500 text-slate-950 font-black text-xs cursor-pointer">
-                    Se connecter / Activer un accès
-                </button>
-            </div>
-        </section>
-
-        <!-- Onglet Admin -->
-        <section id="tab-admin" class="hidden space-y-4">
-            <div class="glass-panel rounded-2xl p-6 space-y-3">
-                <h2 class="text-lg font-black text-white">🛡️ Administration</h2>
-                <div id="admin-users-list" class="space-y-2 text-xs text-slate-300"></div>
-            </div>
-        </section>
-    </main>
-
-    <!-- Modale de détail d'un match avec marchés et buteurs -->
-    <div id="match-detail-modal" onclick="if (event.target === this) closeMatchModal()" class="hidden fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
-        <div class="glass-panel rounded-2xl max-w-2xl w-full max-h-[90vh] overflow-y-auto p-6 space-y-4 border-slate-700">
-            <div class="flex items-center justify-between border-b border-slate-800 pb-3">
-                <span class="text-xs font-extrabold uppercase text-emerald-400">📊 Fiche Match &amp; Marchés</span>
-                <button type="button" onclick="closeMatchModal()" class="px-3 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-bold text-white cursor-pointer">✕ Fermer</button>
-            </div>
-            <div id="match-modal-body" class="space-y-4 text-xs"></div>
-        </div>
-    </div>
-
-    <!-- Modale de connexion -->
-    <div id="auth-modal" onclick="if (event.target === this) closeAuthModal()" class="hidden fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-4">
-        <div class="glass-panel rounded-2xl max-w-md w-full p-6 space-y-4 border-slate-700">
-            <div class="flex items-center justify-between">
-                <h3 class="text-base font-black text-white">Connexion</h3>
-                <button type="button" onclick="closeAuthModal()" class="px-2.5 py-1 rounded-lg bg-slate-800 text-xs text-white cursor-pointer">✕</button>
-            </div>
-            <input id="auth-email" type="email" placeholder="Adresse email" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3.5 py-2 text-xs text-white">
-            <input id="auth-password" type="password" placeholder="Mot de passe" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3.5 py-2 text-xs text-white">
-            <button type="button" onclick="submitAuthForm()" class="w-full py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs cursor-pointer">
-                Valider
-            </button>
-        </div>
-    </div>
-
-    <!-- Toast de notification -->
+            <!-- Toast de notification -->
     <div id="toast-box" class="hidden fixed bottom-5 right-5 z-50 bg-slate-900 border border-emerald-500/50 text-white text-xs font-semibold px-4 py-3 rounded-xl shadow-2xl"></div>
+
+    <!-- Pied de page légal complet -->
+    <footer class="border-t border-slate-800/80 bg-slate-950/90 mt-10">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-4 text-xs text-slate-400">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div class="space-y-1">
+                    <p class="font-bold text-slate-200">PronoPulse AI — Plateforme d'analyses statistiques football (France)</p>
+                    <p class="text-[11px] text-slate-400">Les informations, cotes indicatives et probabilités sont fournies à titre purement informatif. Aucune garantie de résultat.</p>
+                </div>
+                <div class="flex flex-wrap items-center gap-2 sm:gap-3 font-semibold text-[11px]">
+                    <button type="button" onclick="openLegalModal('mentions')" class="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-200 cursor-pointer">
+                        ⚖️ Mentions Légales
+                    </button>
+                    <button type="button" onclick="openLegalModal('cgu')" class="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-200 cursor-pointer">
+                        📜 CGU
+                    </button>
+                    <button type="button" onclick="openLegalModal('privacy')" class="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-200 cursor-pointer">
+                        🔒 Confidentialité &amp; RGPD
+                    </button>
+                    <button type="button" onclick="openLegalModal('responsible')" class="px-3 py-1.5 rounded-lg bg-amber-500/10 hover:bg-amber-500/20 border border-amber-500/30 text-amber-300 cursor-pointer">
+                        🛑 18+ &amp; Jeu Responsable
+                    </button>
+                </div>
+            </div>
+            <div class="pt-3 border-t border-slate-900 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-[11px] text-slate-500">
+                <span>Interdit aux mineurs (-18 ans) • Jouer comporte des risques : endettement, isolement, dépendance. Appelez le 09 74 75 13 13 (appel non surtaxé) ou consultez joueurs-info-service.fr.</span>
+                <span>© <span id="legal-year">2026</span> PronoPulse AI — Tous droits réservés.</span>
+            </div>
+        </div>
+    </footer>
+
+    <!-- Modale Mentions Légales, CGU, RGPD & Jeu Responsable -->
+    <div id="legal-modal" onclick="if (event.target === this) closeLegalModal()" class="hidden fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
+        <div class="glass-panel rounded-2xl max-w-3xl w-full max-h-[90vh] overflow-y-auto p-6 space-y-5 border-slate-700 text-xs text-slate-300">
+            <div class="flex items-center justify-between border-b border-slate-800 pb-3">
+                <h3 id="legal-modal-title" class="text-base font-black text-white">⚖️ Mentions Légales &amp; Informations Réglementaires</h3>
+                <button type="button" onclick="closeLegalModal()" class="px-3 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-bold text-white cursor-pointer">✕ Fermer</button>
+            </div>
+
+            <div class="flex flex-wrap gap-2">
+                <button type="button" id="ltab-mentions" onclick="switchLegalSection('mentions')" class="px-3 py-1.5 rounded-lg font-bold bg-emerald-500 text-slate-950 cursor-pointer">Mentions Légales</button>
+                <button type="button" id="ltab-cgu" onclick="switchLegalSection('cgu')" class="px-3 py-1.5 rounded-lg font-bold bg-slate-900 text-slate-300 border border-slate-800 cursor-pointer">CGU</button>
+                <button type="button" id="ltab-privacy" onclick="switchLegalSection('privacy')" class="px-3 py-1.5 rounded-lg font-bold bg-slate-900 text-slate-300 border border-slate-800 cursor-pointer">Confidentialité &amp; RGPD</button>
+                <button type="button" id="ltab-responsible" onclick="switchLegalSection('responsible')" class="px-3 py-1.5 rounded-lg font-bold bg-slate-900 text-slate-300 border border-slate-800 cursor-pointer">Jeu Responsable</button>
+            </div>
+
+            <div id="legal-content-mentions" class="space-y-3 leading-relaxed">
+                <h4 class="font-extrabold text-white text-sm">1. Éditeur du site (LCEN — Loi n° 2004-575 du 21 juin 2004)</h4>
+                <p>Le site <strong>PronoPulse AI</strong> est édité à titre d'outil d'information et d'analyse statistique sportive en France. Avant mise en production publique définitive, renseignez vos informations d'identification complètes dans cette section :</p>
+                <ul class="list-disc pl-5 space-y-1 text-slate-300">
+                    <li><strong>Dénomination / Nom de l'éditeur :</strong> [À compléter : Nom complet ou Raison sociale + Forme juridique + Capital social]</li>
+                    <li><strong>Adresse du siège / domicile professionnel :</strong> [À compléter : Adresse postale en France]</li>
+                    <li><strong>Contact &amp; e-mail :</strong> [À compléter : contact@pronopulse.ai]</li>
+                    <li><strong>Immatriculation :</strong> [À compléter : Numéro RCS / SIREN le cas échéant]</li>
+                    <li><strong>Directeur de la publication :</strong> [À compléter : Prénom et Nom du responsable éditorial]</li>
+                </ul>
+
+                <h4 class="font-extrabold text-white text-sm pt-2">2. Hébergement et infrastructure technique</h4>
+                <p>L'interface web et les services applicatifs / bases de données sont hébergés via les infrastructures cloud configurées par l'éditeur (notamment hébergement web statique / applicatif et base de données Supabase). Les coordonnées de l'hébergeur principal du site doivent être précisées ici (nom, raison sociale, adresse et téléphone).</p>
+
+                <h4 class="font-extrabold text-white text-sm pt-2">3. Propriété intellectuelle</h4>
+                <p>L'ensemble des contenus présents sur le site (structure, charte graphique, textes, algorithmes d'affichage, mises en page, visuels et éléments logiciels) est protégé par le droit de la propriété intellectuelle. Toute reproduction, représentation, modification ou extraction non autorisée est interdite sans accord préalable écrit.</p>
+
+                <h4 class="font-extrabold text-white text-sm pt-2">4. Nature des informations et limitation de responsabilité</h4>
+                <p>PronoPulse AI n'est pas un opérateur de jeux d'argent et de hasard et ne prend aucun pari. Les statistiques, probabilités, cotes indicatives et analyses sont fournies à titre informatif et éducatif. Malgré le soin apporté à la collecte et au traitement des données, l'éditeur ne garantit ni l'exhaustivité ni l'exactitude absolue des informations diffusées et décline toute responsabilité en cas d'erreur, d'indisponibilité temporaire ou de perte financière liée à l'utilisation des informations du site.</p>
+            </div>
+
+            <div id="legal-content-cgu" class="hidden space-y-3 leading-relaxed">
+                <h4 class="font-extrabold text-white text-sm">Conditions Générales d'Utilisation (CGU)</h4>
+                <p>L'accès et l'utilisation de PronoPulse AI impliquent l'acceptation pleine et entière des présentes CGU.</p>
+                <ul class="list-disc pl-5 space-y-1">
+                    <li><strong>Accès au service :</strong> Le site propose des fiches de rencontres, des marchés statistiques indicatifs et des outils de composition de tickets/sélections.</li>
+                    <li><strong>Usage personnel et loyal :</strong> L'utilisateur s'engage à utiliser le service de manière loyale, à ne pas perturber le fonctionnement du site ni tenter d'accéder aux données restreintes ou aux comptes d'autres utilisateurs.</li>
+                    <li><strong>Contenus tipsters / utilisateurs :</strong> Les sélections ou commentaires publiés par des membres engagent la responsabilité de leur auteur et ne constituent pas un conseil d'investissement ou financier.</li>
+                    <li><strong>Évolution du service :</strong> L'éditeur se réserve le droit de faire évoluer, suspendre ou modifier tout ou partie des fonctionnalités et des accès.</li>
+                </ul>
+            </div>
+
+            <div id="legal-content-privacy" class="hidden space-y-3 leading-relaxed">
+                <h4 class="font-extrabold text-white text-sm">Protection des Données Personnelles (RGPD) &amp; Cookies</h4>
+                <p>Les données traitées dans le cadre de l'utilisation du site (identifiants de connexion si activés, préférences locales telles que la bankroll indicative, les favoris ou les filtres) sont utilisées uniquement pour faire fonctionner le service et améliorer l'expérience utilisateur.</p>
+                <ul class="list-disc pl-5 space-y-1">
+                    <li><strong>Base légale et finalité :</strong> Exécution du service demandé, intérêt légitime de sécurité et fonctionnement technique.</li>
+                    <li><strong>Conservation :</strong> Les préférences locales restent sur l'appareil de l'utilisateur jusqu'à effacement ou modification ; les données de compte sont conservées pendant la durée d'utilisation du compte sauf obligation légale contraire.</li>
+                    <li><strong>Vos droits RGPD :</strong> Conformément au Règlement Général sur la Protection des Données (RGPD) et à la loi Informatique et Libertés, vous disposez d'un droit d'accès, de rectification, d'effacement, de limitation et d'opposition, ainsi que du droit d'introduire une réclamation auprès de la <strong>CNIL</strong> (www.cnil.fr).</li>
+                </ul>
+            </div>
+
+            <div id="legal-content-responsible" class="hidden space-y-3 leading-relaxed">
+                <h4 class="font-extrabold text-white text-sm text-amber-300">Prévention du Jeu Excessif &amp; Protection des Mineurs (18+)</h4>
+                <p>Les jeux d'argent et de hasard sont strictement interdits aux mineurs de moins de 18 ans. Même lorsque vous utilisez un outil d'analyse statistique, gardez toujours le contrôle de votre budget et de votre temps.</p>
+                <div class="bg-slate-950/90 border border-amber-500/30 rounded-xl p-3.5 space-y-1.5 text-slate-200">
+                    <p class="font-bold text-amber-300">Besoin d'aide ou d'un conseil confidentiel en France ?</p>
+                    <p><strong>Joueurs Info Service :</strong> 09 74 75 13 13 (appel non surtaxé, 7j/7 de 8h à 23h) — <span class="underline">www.joueurs-info-service.fr</span></p>
+                    <p>Fixez-vous des limites strictes, ne cherchez jamais à « vous refaire » et ne misez que l'argent que vous pouvez vous permettre de perdre.</p>
+                </div>
+            </div>
+        </div>
+    </div>
 
     <script>
         const MEMORY_STORAGE = {};
@@ -572,6 +612,35 @@
             TOAST_TIMER = setTimeout(() => box.classList.add("hidden"), 3500);
         }
 
+        function switchLegalSection(section) {
+            const titles = {
+                mentions: "⚖️ Mentions Légales (LCEN)",
+                cgu: "📜 Conditions Générales d'Utilisation (CGU)",
+                privacy: "🔒 Confidentialité & Protection des Données (RGPD)",
+                responsible: "🛑 Jeu Responsable & Protection des Mineurs (18+)"
+            };
+            ["mentions", "cgu", "privacy", "responsible"].forEach(sec => {
+                document.getElementById("legal-content-" + sec)?.classList.toggle("hidden", sec !== section);
+                const btn = document.getElementById("ltab-" + sec);
+                if (btn) {
+                    btn.className = sec === section
+                        ? "px-3 py-1.5 rounded-lg font-bold bg-emerald-500 text-slate-950 cursor-pointer"
+                        : "px-3 py-1.5 rounded-lg font-bold bg-slate-900 text-slate-300 border border-slate-800 cursor-pointer";
+                }
+            });
+            const heading = document.getElementById("legal-modal-title");
+            if (heading && titles[section]) heading.textContent = titles[section];
+        }
+
+        function openLegalModal(section = "mentions") {
+            switchLegalSection(section);
+            document.getElementById("legal-modal")?.classList.remove("hidden");
+        }
+
+        function closeLegalModal() {
+            document.getElementById("legal-modal")?.classList.add("hidden");
+        }
+
         function switchTab(tabName) {
             const resolvedTab = tabName === "live" ? "matches" : tabName;
             ["home", "selections", "matches", "tipsters", "history", "vip", "admin"].forEach(t => {
@@ -604,6 +673,14 @@
 
         function closeAuthModal() {
             document.getElementById("auth-modal")?.classList.add("hidden");
+        }
+
+        function openCguModal() {
+            document.getElementById("cgu-modal")?.classList.remove("hidden");
+        }
+
+        function closeCguModal() {
+            document.getElementById("cgu-modal")?.classList.add("hidden");
         }
 
         function submitAuthForm() {
@@ -1054,10 +1131,12 @@
         }
 
         window.addEventListener("DOMContentLoaded", () => {
+            const yearEl = document.getElementById("legal-year");
+            if (yearEl) yearEl.textContent = String(new Date().getFullYear());
             const favBadge = document.getElementById("fav-count-badge");
             if (favBadge) favBadge.textContent = String(getFavorites().length);
             loadMatchesData();
         });
     </script>
 </body>
-</html>
+</html></selection-tag>
