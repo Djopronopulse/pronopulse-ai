@@ -71,7 +71,6 @@ ESPN_LEAGUES: List[Tuple[str, str]] = [
     ("bel.1", "Jupiler Pro League • Belgique"),
     ("tur.1", "Süper Lig • Turquie"),
     ("gre.1", "Super League • Grèce"),
-    ("gre.greek_cup", "Coupe de Grèce • Grèce"),
     ("bra.1", "Brasileirão Série A • Brésil"),
     ("usa.1", "MLS • États-Unis & Canada"),
     ("mex.1", "Liga MX • Mexique"),
@@ -442,6 +441,72 @@ def fetch_all_matches(max_matches: int = 250) -> List[Dict]:
         for batch in pool.map(_fetch_league, ESPN_LEAGUES):
             all_raw.extend(batch)
 
+    # Complément via The Odds API pour les coupes non couvertes par ESPN (ex: Coupe de Grèce)
+    if ODDS_API_KEY:
+        try:
+            sp_res = requests.get("https://api.the-odds-api.com/v4/sports", params={"apiKey": ODDS_API_KEY}, timeout=5)
+            if sp_res.status_code == 200:
+                greek_cup_keys = [
+                    sp.get("key") for sp in (sp_res.json() or [])
+                    if sp.get("active") and "soccer" in str(sp.get("key") or "")
+                    and ("greece" in str(sp.get("key") or "").lower() or "greek" in str(sp.get("title") or "").lower())
+                    and "super_league" not in str(sp.get("key") or "").lower()
+                ]
+                for gc_key in greek_cup_keys:
+                    ev_res = requests.get(
+                        f"https://api.the-odds-api.com/v4/sports/{gc_key}/events",
+                        params={"apiKey": ODDS_API_KEY},
+                        timeout=5,
+                    )
+                    if ev_res.status_code != 200:
+                        continue
+                    for ev in ev_res.json() or []:
+                        kickoff_raw = ev.get("commence_time") or ""
+                        try:
+                            ko_dt = datetime.fromisoformat(kickoff_raw.replace("Z", "+00:00"))
+                            if ko_dt < (now_utc - timedelta(hours=2)) or ko_dt > horizon_utc:
+                                continue
+                            is_live = ko_dt <= now_utc
+                        except Exception:
+                            is_live = False
+                        home_name = (ev.get("home_team") or "").strip()
+                        away_name = (ev.get("away_team") or "").strip()
+                        if not home_name or not away_name:
+                            continue
+                        h_st = _lookup_team_standing("gre.greek_cup", home_name)
+                        a_st = _lookup_team_standing("gre.greek_cup", away_name)
+                        if not (bool(h_st) or bool(a_st)):
+                            continue
+                        raw_id = str(ev.get("id") or f"{home_name}_{away_name}_{kickoff_raw[:10]}")
+                        fid = (abs(hash(raw_id)) % 1500000000) + 400000000
+                        all_raw.append({
+                            "fixture_id": fid,
+                            "espn_event_id": raw_id,
+                            "espn_slug": "gre.greek_cup",
+                            "league": "Coupe de Grèce • Grèce",
+                            "home_team": home_name,
+                            "away_team": away_name,
+                            "kickoff": kickoff_raw,
+                            "venue": "Stade officiel • Grèce",
+                            "city": home_name,
+                            "status_short": "LIVE" if is_live else "NS",
+                            "elapsed": max(1, int((now_utc - ko_dt).total_seconds() // 60)) if is_live else 0,
+                            "goals_home": 0,
+                            "goals_away": 0,
+                            "home_record": h_st.get("record") or "",
+                            "home_venue_record": h_st.get("record") or "",
+                            "away_record": a_st.get("record") or "",
+                            "away_venue_record": a_st.get("record") or "",
+                            "home_standing": h_st,
+                            "away_standing": a_st,
+                            "live_telemetry": {},
+                            "referee_name": "",
+                            "injuries_raw": [],
+                            "lineups": {},
+                        })
+        except Exception:
+            pass
+
     dedup: Dict[int, Dict] = {}
     for m in all_raw:
         dedup[m["fixture_id"]] = m
@@ -488,6 +553,7 @@ ESPN_TO_ODDS_API_SPORT = {
     "bel.1": "soccer_belgium_first_div",
     "tur.1": "soccer_turkey_super_league",
     "gre.1": "soccer_greece_super_league",
+    "gre.greek_cup": "soccer_greece_cup",
     "bra.1": "soccer_brazil_campeonato",
     "usa.1": "soccer_usa_mls",
     "mex.1": "soccer_mexico_ligamx",
