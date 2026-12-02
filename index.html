@@ -1,3 +1,4 @@
+<!-- ==================== [DEBUT BLOC 1 : EN-TETE, STYLES & NAVIGATION] ==================== -->
 <!DOCTYPE html>
 <html lang="fr" class="dark">
 <head>
@@ -10,7 +11,6 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
     <style>
-        /* Typographie et thème sombre glassmorphique */
         body {
             font-family: 'Inter', sans-serif;
             background-color: #020617;
@@ -113,8 +113,10 @@
 
     <!-- Contenu principal -->
     <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-8">
+<!-- ==================== [FIN BLOC 1 : EN-TETE, STYLES & NAVIGATION] ==================== -->
 
-        <!-- ==================== PAGE D'ACCUEIL ==================== -->
+
+<!-- ==================== [DEBUT BLOC 2 : PAGE D'ACCUEIL (#tab-home)] ==================== -->
         <section id="tab-home" class="space-y-8">
             <div class="glass-panel rounded-3xl p-6 sm:p-10 border-emerald-500/30 space-y-5">
                 <div class="max-w-3xl space-y-4">
@@ -144,7 +146,7 @@
                 </div>
             </div>
 
-            <!-- Encart Marketing : 1 Pronostic Gratuit par Jour -->
+            <!-- Encart Marketing : 1 Pronostic Gratuit par Jour sur le Match au Choix -->
             <div class="relative overflow-hidden rounded-3xl p-6 sm:p-8 border border-amber-500/40 bg-gradient-to-r from-slate-950 via-amber-950/20 to-emerald-950/25 shadow-2xl">
                 <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
                     <div class="lg:col-span-8 space-y-3">
@@ -245,8 +247,10 @@
                 </div>
             </div>
         </section>
+<!-- ==================== [FIN BLOC 2 : PAGE D'ACCUEIL (#tab-home)] ==================== -->
 
-        <!-- ==================== PAGE SELECTIONS & COMBINES ==================== -->
+
+<!-- ==================== [DEBUT BLOC 3 : PAGE SELECTIONS & COMBINES (#tab-selections)] ==================== -->
         <section id="tab-selections" class="hidden space-y-6">
             <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
                 <div class="space-y-1">
@@ -325,8 +329,10 @@
                 <div id="selections-list" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
             </div>
         </section>
+<!-- ==================== [FIN BLOC 3 : PAGE SELECTIONS & COMBINES (#tab-selections)] ==================== -->
 
-        <!-- ==================== MATCHS DU JOUR & LIVE ==================== -->
+
+<!-- ==================== [DEBUT BLOC 4 : MATCHS DU JOUR (#tab-matches)] ==================== -->
         <section id="tab-matches" class="hidden space-y-6">
             <div class="flex flex-wrap items-center justify-between gap-2 bg-slate-950/70 border border-slate-800/90 rounded-2xl p-3">
                 <div class="flex flex-wrap items-center gap-2">
@@ -362,8 +368,10 @@
 
             <div id="matches-grid" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4"></div>
         </section>
+<!-- ==================== [FIN BLOC 4 : MATCHS DU JOUR (#tab-matches)] ==================== -->
 
-        <!-- ==================== BILAN & PERFORMANCES ==================== -->
+
+<!-- ==================== [DEBUT BLOC 6 : BILAN & PERFORMANCES (#tab-history)] ==================== -->
         <section id="tab-history" class="hidden space-y-6">
             <div class="glass-panel rounded-3xl p-6 sm:p-8 space-y-6 border-emerald-500/25">
                 <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -389,7 +397,7 @@
                 <!-- 4 Cartes KPI Globales -->
                 <div id="history-kpi-grid" class="grid grid-cols-2 lg:grid-cols-4 gap-3 text-xs"></div>
 
-                <!-- Graphique en Bâtons (Évolution sur 7 jours) -->
+                <!-- Graphique en Bâtons (Évolution des Performances sur les 7 derniers jours) -->
                 <div id="history-bar-chart" class="bg-slate-950/90 border border-slate-800 rounded-2xl p-5 space-y-4 text-xs"></div>
 
                 <!-- Sélecteur de vue Bilan : Combinés vs Simples IA -->
@@ -405,15 +413,17 @@
                     <span id="bilan-active-count-badge" class="text-xs font-bold text-slate-400">--</span>
                 </div>
 
-                <!-- Panneau 1 : Cartes Combinés Quotidiens -->
+                <!-- Panneau 1 : Cartes Combinés Quotidiens (09h00) -->
                 <div id="bilan-panel-combos" class="grid grid-cols-1 lg:grid-cols-2 gap-4 text-xs"></div>
 
-                <!-- Panneau 2 : Cartes Pronostics Simples IA -->
+                <!-- Panneau 2 : Cartes Pronostics Simples IA (Terminés FT sur ligues officielles) -->
                 <div id="bilan-panel-singles" class="hidden grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3 text-xs"></div>
             </div>
         </section>
+<!-- ==================== [FIN BLOC 6 : BILAN & PERFORMANCES (#tab-history)] ==================== -->
 
-        <!-- ==================== ESPACE VIP ==================== -->
+
+<!-- ==================== [DEBUT BLOC 7 : ESPACE VIP (#tab-vip)] ==================== -->
         <section id="tab-vip" class="hidden space-y-6">
             <div class="glass-panel rounded-3xl p-6 sm:p-8 space-y-6 border-amber-500/30">
                 <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -458,8 +468,10 @@
                 </div>
             </div>
         </section>
+<!-- ==================== [FIN BLOC 7 : ESPACE VIP (#tab-vip)] ==================== -->
 
-        <!-- ==================== TABLEAU DE BORD ADMIN ==================== -->
+
+<!-- ==================== [DEBUT BLOC 8 : TABLEAU DE BORD ADMIN (#tab-admin)] ==================== -->
         <section id="tab-admin" class="hidden space-y-6">
             <div class="glass-panel rounded-2xl p-6 space-y-5 border-rose-500/30">
                 <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -473,12 +485,18 @@
                     </div>
                 </div>
 
+                <!-- Compteurs KPI Admin -->
                 <div id="admin-kpi-cards" class="grid grid-cols-2 lg:grid-cols-4 gap-3 text-xs"></div>
+
+                <!-- Liste interactive des utilisateurs -->
                 <div id="admin-users-list" class="space-y-2.5 text-xs"></div>
             </div>
         </section>
     </main>
+<!-- ==================== [FIN BLOC 8 : TABLEAU DE BORD ADMIN (#tab-admin)] ==================== -->
 
+
+<!-- ==================== [DEBUT BLOC 9 : MODALES & PIED DE PAGE LEGAL] ==================== -->
     <!-- Modale Connexion / Inscription -->
     <div id="auth-modal" onclick="if (event.target === this) closeAuthModal()" class="hidden fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-4">
         <div class="glass-panel rounded-2xl max-w-md w-full p-6 space-y-4 border-slate-700 text-xs">
@@ -508,11 +526,11 @@
         </div>
     </div>
 
-    <!-- Modale Détail Match -->
+    <!-- Modale Détail Match (Analyse détaillée, Top 3 Safe, Absents, Météo, Marchés & Buteurs) -->
     <div id="match-detail-modal" onclick="if (event.target === this) closeMatchModal()" class="hidden fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
         <div class="glass-panel rounded-2xl max-w-3xl w-full max-h-[90vh] overflow-y-auto p-6 space-y-4 border-slate-700 text-xs">
             <div class="flex items-center justify-between border-b border-slate-800 pb-2">
-                <span class="font-extrabold text-emerald-300">📋 Fiche Technique Complète, Absents &amp; Marchés</span>
+                <span class="font-extrabold text-emerald-300">📋 Fiche Technique Complète, Top 3 Safe, Absents &amp; Marchés</span>
                 <button type="button" onclick="closeMatchModal()" class="px-3 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-white font-bold cursor-pointer">✕ Fermer</button>
             </div>
             <div id="match-modal-body" class="space-y-4"></div>
@@ -619,9 +637,12 @@
             </div>
         </div>
     </div>
+<!-- ==================== [FIN BLOC 9 : MODALES & PIED DE PAGE LEGAL] ==================== -->
 
+
+<!-- ==================== [DEBUT BLOC 10 : LOGIQUE JAVASCRIPT & SUPABASE] ==================== -->
     <script>
-        // Stockage mémoire de secours lorsque localStorage est bloqué dans un iframe
+        // ==================== [DEBUT SOUS-BLOC 10A : CONFIG, ETAT GLOBAL & AUTHENTIFICATION] ====================
         const MEMORY_STORAGE = {};
         function safeGetStorage(key) {
             try {
@@ -647,7 +668,6 @@
                 .replace(/'/g, "&#39;");
         }
 
-        // Configuration Supabase (utilisée uniquement hors environnement sandboxé isolé)
         const SUPABASE_URL = "https://ydjqybqpgwdahfymydzp.supabase.co";
         const SUPABASE_ANON_KEY = "sb_publishable_855V8grxOJ3fKO5VInSLfA_5ljUFaM3";
 
@@ -660,12 +680,12 @@
         }
 
         function createSafeSupabaseClient() {
-            if (!SUPABASE_URL || !SUPABASE_ANON_KEY || !window.supabase || isSandboxedPreview()) return null;
+            if (!SUPABASE_URL || !SUPABASE_ANON_KEY || !window.supabase) return null;
             try {
                 return window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
                     auth: {
-                        persistSession: true,
-                        autoRefreshToken: true
+                        persistSession: !isSandboxedPreview(),
+                        autoRefreshToken: !isSandboxedPreview()
                     },
                     realtime: {
                         params: { eventsPerSecond: 2 }
@@ -680,20 +700,18 @@
 
         let CURRENT_USER = null;
         let AUTH_MODE = "login";
-        let ONLINE_USER_EMAILS = new Set(["admin@pronopulse.ai"]);
+        let ONLINE_USER_EMAILS = new Set();
         let PRESENCE_CHANNEL = null;
         let ALL_MATCHES = [];
         let GENERATED_COMBOS = { conf: [], safe: [], goals: [], mix: [] };
         let ADMIN_USERS = [
             { id: "demo-admin", email: "admin@pronopulse.ai", username: "admin", role: "admin", is_vip: true, vip_plan: "Admin VIP", vip_expires_at: null },
-            { id: "demo-member", email: "membre.demo@pronopulse.ai", username: "membre_demo", role: "member", is_vip: false, vip_plan: "Gratuit", vip_expires_at: null },
-            { id: "demo-vip7", email: "lucas.martin@pronopulse.ai", username: "lucas_m", role: "member", is_vip: true, vip_plan: "VIP 7 Jours", vip_expires_at: new Date(Date.now() + 5 * 86400 * 1000).toISOString() }
+            { id: "demo-member", email: "membre.demo@pronopulse.ai", username: "membre_demo", role: "member", is_vip: false, vip_plan: "Gratuit", vip_expires_at: null }
         ];
         let USER_BANKROLL = parseFloat(safeGetStorage("pp_bankroll") || "200") || 200;
         let ACTIVE_QUICK_CHIP = "ALL";
         let LIVE_ALERTS_ENABLED = false;
         let TOAST_TIMER = null;
-        let ACTIVE_BILAN_SECTION = "combos";
 
         function getFavorites() {
             try {
@@ -726,7 +744,6 @@
             renderMatches();
         }
 
-        // Jeu de données réaliste incluant matchs à venir, match en direct (LIVE) et matchs terminés (FT)
         const DEMO_MATCHES = [
             {
                 fixture_id: 1001,
@@ -741,10 +758,17 @@
                 goals_home: 0,
                 goals_away: 0,
                 confidence_grade: "A+",
+                confidence_score: 76,
+                stars: 4,
                 recommended_pick: "Victoire Paris Saint-Germain",
                 bookmaker_odd: 1.55,
                 final_probabilities: { "1": "62%", "N": "21%", "2": "17%" },
                 bookmaker_odds: { home: 1.55, draw: 3.90, away: 5.20 },
+                top_3_safe_bets: [
+                    { market: "Double Chance", selection: "Double Chance Paris Saint-Germain ou Nul (1X)", probability_pct: 83.0, odd: 1.18, stars: 5 },
+                    { market: "Issue du match (1N2)", selection: "Victoire Paris Saint-Germain", probability_pct: 62.0, odd: 1.55, stars: 4 },
+                    { market: "Nombre de buts (FT)", selection: "Plus de 2.5 buts", probability_pct: 61.0, odd: 1.72, stars: 3 }
+                ],
                 weather_summary: "Ciel dégagé à Paris (13°C, vent 11 km/h, pelouse rapide).",
                 home_absents: ["Presnel Kimpembe (reprise)", "Lucas Hernandez (ménagé)"],
                 away_absents: ["Valentin Rongier (genou)", "Amine Harit (incertain)"],
@@ -777,21 +801,28 @@
                 league: "Premier League • Angleterre",
                 home_team: "Arsenal",
                 away_team: "Liverpool",
-                kickoff: new Date(Date.now() - 42 * 60 * 1000).toISOString(),
+                kickoff: new Date(Date.now() + 5 * 3600 * 1000).toISOString(),
                 venue: "Emirates Stadium",
-                status_short: "LIVE",
-                elapsed: 42,
-                goals_home: 1,
-                goals_away: 1,
+                status_short: "NS",
+                elapsed: 0,
+                goals_home: 0,
+                goals_away: 0,
                 confidence_grade: "A",
+                confidence_score: 68,
+                stars: 4,
                 recommended_pick: "Plus de 2.5 buts",
                 bookmaker_odd: 1.76,
                 final_probabilities: { "1": "43%", "N": "27%", "2": "30%" },
                 bookmaker_odds: { home: 2.25, draw: 3.45, away: 3.10 },
+                top_3_safe_bets: [
+                    { market: "Double Chance", selection: "Double Chance Arsenal ou Nul (1X)", probability_pct: 70.0, odd: 1.36, stars: 4 },
+                    { market: "BTTS", selection: "Les 2 équipes marquent : Oui", probability_pct: 66.0, odd: 1.65, stars: 3 },
+                    { market: "Nombre de buts (FT)", selection: "Plus de 2.5 buts", probability_pct: 63.0, odd: 1.76, stars: 3 }
+                ],
                 weather_summary: "Temps frais à Londres (11°C, vent 14 km/h, humidité 68%).",
                 home_absents: ["Takehiro Tomiyasu (mollet)", "Riccardo Calafiori (incertain)"],
                 away_absents: ["Alisson Becker (ischios)", "Diogo Jota (côtes)"],
-                tactical_context: "Rythme élevé à l'Emirates avec déjà deux buts inscrits en première période et des transitions rapides de part et d'autre.",
+                tactical_context: "Deux attaques parmi les plus efficaces d'Europe avec des latéraux très hauts et des transitions rapides des deux côtés.",
                 secondary_markets: {
                     double_chance: {
                         "1X": { prob: 70, odd: 1.36 },
@@ -826,10 +857,17 @@
                 goals_home: 0,
                 goals_away: 0,
                 confidence_grade: "A",
+                confidence_score: 69,
+                stars: 4,
                 recommended_pick: "Les 2 équipes marquent : Oui",
                 bookmaker_odd: 1.65,
                 final_probabilities: { "1": "45%", "N": "26%", "2": "29%" },
                 bookmaker_odds: { home: 2.15, draw: 3.55, away: 3.20 },
+                top_3_safe_bets: [
+                    { market: "Double Chance", selection: "Double Chance Real Madrid ou Nul (1X)", probability_pct: 71.0, odd: 1.34, stars: 4 },
+                    { market: "BTTS", selection: "Les 2 équipes marquent : Oui", probability_pct: 68.0, odd: 1.65, stars: 4 },
+                    { market: "Nombre de buts (FT)", selection: "Plus de 2.5 buts", probability_pct: 65.0, odd: 1.70, stars: 3 }
+                ],
                 weather_summary: "Soirée douce à Madrid (16°C, vent faible 7 km/h).",
                 home_absents: ["Dani Carvajal (genou)", "David Alaba (reprise)"],
                 away_absents: ["Marc-André ter Stegen (genou)", "Ronald Araújo (ischios)"],
@@ -868,10 +906,17 @@
                 goals_home: 0,
                 goals_away: 0,
                 confidence_grade: "A+",
+                confidence_score: 79,
+                stars: 4,
                 recommended_pick: "Victoire Bayern Munich",
                 bookmaker_odd: 1.48,
                 final_probabilities: { "1": "65%", "N": "19%", "2": "16%" },
                 bookmaker_odds: { home: 1.48, draw: 4.30, away: 5.80 },
+                top_3_safe_bets: [
+                    { market: "Double Chance", selection: "Double Chance Bayern Munich ou Nul (1X)", probability_pct: 84.0, odd: 1.15, stars: 5 },
+                    { market: "Nombre de buts (FT)", selection: "Plus de 2.5 buts", probability_pct: 69.0, odd: 1.55, stars: 4 },
+                    { market: "Issue du match (1N2)", selection: "Victoire Bayern Munich", probability_pct: 65.0, odd: 1.48, stars: 3 }
+                ],
                 weather_summary: "Frais à Munich (9°C, pelouse hybride parfaite).",
                 home_absents: ["Hiroki Ito (pied)"],
                 away_absents: ["Niklas Süle (cheville)", "Karim Adeyemi (cuisse)"],
@@ -910,6 +955,8 @@
                 goals_home: 2,
                 goals_away: 0,
                 confidence_grade: "A+",
+                confidence_score: 78,
+                stars: 4,
                 recommended_pick: "Victoire Inter Milan",
                 bookmaker_odd: 1.45,
                 pick_result: "WON",
@@ -930,6 +977,8 @@
                 goals_home: 2,
                 goals_away: 2,
                 confidence_grade: "A",
+                confidence_score: 66,
+                stars: 3,
                 recommended_pick: "Les 2 équipes marquent : Oui",
                 bookmaker_odd: 1.62,
                 pick_result: "WON",
@@ -977,48 +1026,11 @@
             document.getElementById("legal-modal")?.classList.add("hidden");
         }
 
-        function syncNavActiveState(tabName) {
-            const desktopTabs = ["home", "selections", "matches", "live", "history", "vip", "admin"];
-            desktopTabs.forEach(t => {
-                const btn = document.getElementById("nav-" + t);
-                if (!btn) return;
-                const isActive = t === tabName;
-                if (t === "home") {
-                    btn.className = isActive
-                        ? "px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-500 text-slate-950 transition cursor-pointer"
-                        : "px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-300 hover:text-white transition cursor-pointer";
-                } else if (t === "live") {
-                    btn.className = isActive
-                        ? "px-3 py-1.5 rounded-lg text-xs font-semibold bg-rose-500 text-white transition cursor-pointer flex items-center gap-1.5"
-                        : "px-3 py-1.5 rounded-lg text-xs font-semibold text-rose-300 hover:bg-rose-500/10 transition cursor-pointer flex items-center gap-1.5";
-                } else if (t === "vip") {
-                    btn.className = isActive
-                        ? "px-3 py-1.5 rounded-lg text-xs font-semibold bg-amber-500 text-slate-950 transition cursor-pointer"
-                        : "px-3 py-1.5 rounded-lg text-xs font-semibold text-amber-300 hover:bg-amber-500/10 transition cursor-pointer";
-                } else {
-                    btn.className = isActive
-                        ? "px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-500 text-slate-950 transition cursor-pointer"
-                        : "px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-300 hover:text-white transition cursor-pointer";
-                }
-            });
-
-            desktopTabs.forEach(t => {
-                const mbtn = document.getElementById("mnav-" + t);
-                if (!mbtn) return;
-                const isActive = t === tabName;
-                mbtn.className = isActive
-                    ? "px-2 py-1.5 rounded-lg font-bold bg-emerald-500 text-slate-950 shrink-0"
-                    : "px-2 py-1.5 rounded-lg font-semibold text-slate-300 shrink-0";
-            });
-        }
-
         function switchTab(tabName) {
             const resolvedTab = tabName === "live" ? "matches" : tabName;
             ["home", "selections", "matches", "history", "vip", "admin"].forEach(t => {
                 document.getElementById("tab-" + t)?.classList.toggle("hidden", t !== resolvedTab);
             });
-            syncNavActiveState(tabName);
-
             if (tabName === "live") {
                 const st = document.getElementById("filter-status");
                 if (st) st.value = "LIVE";
@@ -1064,7 +1076,7 @@
         }
 
         function startPresenceTracking() {
-            if (!sbClient) return;
+            if (!sbClient || isSandboxedPreview()) return;
             try {
                 if (PRESENCE_CHANNEL) {
                     sbClient.removeChannel(PRESENCE_CHANNEL);
@@ -1121,6 +1133,7 @@
                 if (notify) showToast("Connexion réussie.");
             } else {
                 safeSetStorage("pp_session_user", "");
+                ONLINE_USER_EMAILS.clear();
                 document.getElementById("btn-open-auth")?.classList.remove("hidden");
                 const badge = document.getElementById("user-badge");
                 badge?.classList.add("hidden");
@@ -1132,7 +1145,7 @@
         }
 
         async function restoreSavedSession() {
-            if (sbClient) {
+            if (sbClient && !isSandboxedPreview()) {
                 try {
                     const { data } = await sbClient.auth.getSession();
                     const sUser = data && data.session && data.session.user;
@@ -1185,7 +1198,7 @@
                 return;
             }
 
-            if (sbClient) {
+            if (sbClient && !isSandboxedPreview()) {
                 try {
                     if (AUTH_MODE === "signup") {
                         const { data, error } = await sbClient.auth.signUp({
@@ -1246,23 +1259,18 @@
             }
 
             const isAdmin = email.toLowerCase() === "admin@pronopulse.ai";
-            const newUser = {
-                id: "local-" + Date.now(),
+            applyUserSession({
                 email,
                 username: usernameInput || email.split("@")[0],
                 role: isAdmin ? "admin" : "member",
                 is_vip: isAdmin,
                 vip_plan: isAdmin ? "Admin VIP" : "Membre"
-            };
-            if (!ADMIN_USERS.some(u => u.email.toLowerCase() === email.toLowerCase())) {
-                ADMIN_USERS.unshift(newUser);
-            }
-            applyUserSession(newUser, true);
+            }, true);
             closeAuthModal();
         }
 
         async function logoutUser() {
-            if (sbClient) {
+            if (sbClient && !isSandboxedPreview()) {
                 try {
                     if (PRESENCE_CHANNEL) {
                         await PRESENCE_CHANNEL.untrack();
@@ -1288,7 +1296,10 @@
             renderSelectionsTab(false);
             renderMatches();
         }
+        // ==================== [FIN SOUS-BLOC 10A : CONFIG, ETAT GLOBAL & AUTHENTIFICATION] ====================
 
+
+        // ==================== [DEBUT SOUS-BLOC 10B : MATCHS DU JOUR, ABSENTS, ANALYSE DETAILLEE & BUTEURS] ====================
         function isWithinHorizon(m, horizon) {
             if (!m || !m.kickoff) return true;
             if (m.status_short === "LIVE") return true;
@@ -1333,6 +1344,88 @@
             };
         }
 
+        function fallbackStarsFromScore(val) {
+            const num = parseFloat(String(val || "0").replace("%", "")) || 0;
+            if (num >= 80) return 5;
+            if (num >= 68) return 4;
+            if (num >= 56) return 3;
+            if (num >= 45) return 2;
+            return 1;
+        }
+
+        function renderStarsHtml(starsCount) {
+            const safeCount = Math.max(1, Math.min(5, parseInt(starsCount, 10) || 1));
+            return `<span class="text-amber-400 tracking-tight" aria-label="${safeCount} étoiles sur 5">${"★".repeat(safeCount)}<span class="text-slate-600">${"★".repeat(5 - safeCount)}</span></span>`;
+        }
+
+        function getTop3SafeBetsForMatch(m) {
+            if (Array.isArray(m.top_3_safe_bets) && m.top_3_safe_bets.length > 0) {
+                return m.top_3_safe_bets.slice(0, 3).map(b => {
+                    const probNum = parseFloat(String(b.probability_pct ?? b.prob ?? "0").replace("%", "")) || 0;
+                    const stars = parseInt(b.stars, 10) || fallbackStarsFromScore(b.confidence_score || probNum);
+                    return {
+                        market: b.market || "Sélection IA",
+                        selection: b.selection || b.pick || "Option sûre",
+                        probability_pct: probNum > 0 ? probNum.toFixed(1) : "--",
+                        odd: Number(b.odd || 1.30).toFixed(2),
+                        stars
+                    };
+                });
+            }
+
+            const fp = m.final_probabilities || {};
+            const p1 = parseFloat(String(fp["1"] || "0").replace("%", "")) || 0;
+            const pn = parseFloat(String(fp["N"] || "0").replace("%", "")) || 0;
+            const p2 = parseFloat(String(fp["2"] || "0").replace("%", "")) || 0;
+            const dc = (m.secondary_markets && m.secondary_markets.double_chance) || {};
+            const g25 = ((m.secondary_markets && m.secondary_markets.goals_25) || {}).over || {};
+            const btts = ((m.secondary_markets && m.secondary_markets.btts) || {}).yes || {};
+
+            const candidates = [
+                {
+                    market: "Double Chance",
+                    selection: `Double Chance ${m.home_team} ou Nul (1X)`,
+                    probNum: Number((dc["1X"] && dc["1X"].prob) || Math.min(95, p1 + pn) || 65),
+                    odd: Number((dc["1X"] && dc["1X"].odd) || 1.28)
+                },
+                {
+                    market: "Double Chance",
+                    selection: `Double Chance Nul ou ${m.away_team} (X2)`,
+                    probNum: Number((dc["X2"] && dc["X2"].prob) || Math.min(95, pn + p2) || 55),
+                    odd: Number((dc["X2"] && dc["X2"].odd) || 1.55)
+                },
+                {
+                    market: "Buts (FT)",
+                    selection: "Plus de 2.5 buts",
+                    probNum: Number(g25.prob || 55),
+                    odd: Number(g25.odd || 1.80)
+                },
+                {
+                    market: "BTTS",
+                    selection: "Les 2 équipes marquent : Oui",
+                    probNum: Number(btts.prob || 56),
+                    odd: Number(btts.odd || 1.78)
+                },
+                {
+                    market: "Issue du match (1N2)",
+                    selection: m.recommended_pick || `Victoire ${m.home_team}`,
+                    probNum: Math.max(p1, pn, p2, 50),
+                    odd: Number(m.bookmaker_odd || 1.65)
+                }
+            ];
+
+            return candidates
+                .sort((a, b) => b.probNum - a.probNum)
+                .slice(0, 3)
+                .map(c => ({
+                    market: c.market,
+                    selection: c.selection,
+                    probability_pct: c.probNum.toFixed(1),
+                    odd: c.odd.toFixed(2),
+                    stars: fallbackStarsFromScore(c.probNum)
+                }));
+        }
+
         function buildDetailedAnalysisFallback(m) {
             const fp = m.final_probabilities || {};
             const p1 = fp["1"] || "--";
@@ -1361,13 +1454,29 @@
                 showToast("Connectez-vous pour débloquer votre analyse gratuite du jour.");
                 return;
             }
+            if (sbClient && !isSandboxedPreview()) {
+                try {
+                    const { data, error } = await sbClient.rpc("unlock_free_match", { target_fixture_id: fixtureId });
+                    if (error) {
+                        showToast("Erreur : " + error.message);
+                        return;
+                    }
+                    if (data === false) {
+                        showToast("Vous avez déjà utilisé votre analyse gratuite aujourd'hui.");
+                        return;
+                    }
+                    showToast("Match débloqué !");
+                    await loadMatchesData();
+                    openMatchDetailModal(fixtureId);
+                    return;
+                } catch (e) {}
+            }
             const m = ALL_MATCHES.find(x => x.fixture_id === fixtureId);
             if (m) m.locked = false;
             renderMatches();
             openMatchDetailModal(fixtureId);
         }
 
-        // Rendu des cartes de matchs sans doublon de noms d'équipes ni de scores
         function renderMatches() {
             const grid = document.getElementById("matches-grid");
             if (!grid) return;
@@ -1421,10 +1530,10 @@
                 const isFav = favs.includes(m.fixture_id);
                 const gradeBadge = m.confidence_grade ? `<span class="px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 font-extrabold">${escapeHtml(m.confidence_grade)}</span>` : "";
                 const timeOrLiveBadge = isLive
-                    ? `<span class="px-2 py-0.5 rounded-full bg-rose-500/20 border border-rose-500/50 text-rose-300 font-black live-pulse">🔴 ${m.elapsed ? m.elapsed + "'" : "LIVE"}</span>`
+                    ? `<span class="px-2 py-0.5 rounded-full bg-rose-500/20 border border-rose-500/50 text-rose-300 font-black live-pulse">🔴 LIVE</span>`
                     : `<span class="px-2 py-0.5 rounded-full bg-slate-800 text-slate-300 font-bold">🕒 ${ko}</span>`;
                 const absInfo = getMatchAbsentsInfo(m);
-                const totalAbsCount = absInfo.hasRealAbsents ? (absInfo.home.length + absInfo.away.length) : 0;
+                const totalAbsCount = (absInfo.hasRealAbsents ? (absInfo.home.length + absInfo.away.length) : 0);
 
                 return `
                 <article class="glass-panel rounded-2xl p-4 flex flex-col justify-between space-y-3.5 ${isLive ? 'border-rose-500/50' : 'border-slate-800'} hover:border-emerald-500/40 transition">
@@ -1437,18 +1546,17 @@
                                 <button type="button" onclick="toggleFavorite(${m.fixture_id}, event)" class="text-sm cursor-pointer ${isFav ? 'text-amber-400' : 'text-slate-500 hover:text-amber-300'}" title="Favori">★</button>
                             </div>
                         </div>
-
-                        <div class="bg-slate-950/60 border border-slate-800/80 rounded-xl p-3 space-y-2">
-                            <div class="flex items-center justify-between gap-2">
-                                <span class="font-extrabold text-sm text-white truncate">${escapeHtml(m.home_team)}</span>
-                                ${isLive ? `<span class="font-black text-sm text-rose-300 bg-rose-500/15 border border-rose-500/30 px-2.5 py-0.5 rounded-lg shrink-0">${m.goals_home ?? 0}</span>` : ""}
+                        <div class="flex items-center justify-between gap-2">
+                            <div class="min-w-0">
+                                <p class="font-extrabold text-sm text-white truncate">${escapeHtml(m.home_team)}</p>
+                                <p class="font-extrabold text-sm text-white mt-1 truncate">${escapeHtml(m.away_team)}</p>
                             </div>
-                            <div class="flex items-center justify-between gap-2">
-                                <span class="font-extrabold text-sm text-white truncate">${escapeHtml(m.away_team)}</span>
-                                ${isLive ? `<span class="font-black text-sm text-rose-300 bg-rose-500/15 border border-rose-500/30 px-2.5 py-0.5 rounded-lg shrink-0">${m.goals_away ?? 0}</span>` : ""}
-                            </div>
+                            ${isLive ? `
+                            <div class="text-right font-black text-base text-rose-300 shrink-0 bg-slate-950/90 border border-rose-500/30 rounded-xl px-3 py-1">
+                                <p>${m.goals_home ?? 0}</p>
+                                <p>${m.goals_away ?? 0}</p>
+                            </div>` : ""}
                         </div>
-
                         ${isLocked ? `
                         <div class="bg-slate-950/90 border border-amber-500/30 rounded-xl p-3 space-y-2">
                             <p class="text-xs font-bold text-amber-300">🔒 Analyse réservée VIP ou 1 match gratuit / jour</p>
@@ -1549,6 +1657,11 @@
             const absInfo = getMatchAbsentsInfo(m);
             const analysisBlocks = buildDetailedAnalysisFallback(m);
 
+            const matchStars = parseInt(m.stars, 10) || fallbackStarsFromScore(
+                m.confidence_score || parseFloat(String(fp["1"] || "60").replace("%", ""))
+            );
+            const top3Safe = getTop3SafeBetsForMatch(m);
+
             const goalLines = [
                 { line: "0.5", over: (gAll["0.5"] && gAll["0.5"].over) || 1.08, under: (gAll["0.5"] && gAll["0.5"].under) || 7.50 },
                 { line: "1.5", over: (gAll["1.5"] && gAll["1.5"].over) || 1.32, under: (gAll["1.5"] && gAll["1.5"].under) || 3.25 },
@@ -1566,13 +1679,42 @@
                     <h3 class="text-xl font-black text-white">${escapeHtml(label)}</h3>
                     <div class="bg-emerald-500/10 border border-emerald-500/30 rounded-xl p-3 flex flex-wrap items-center justify-between gap-2">
                         <div>
-                            <span class="text-[10px] uppercase tracking-wide text-emerald-300 font-extrabold">Pronostic Principal IA (${escapeHtml(m.confidence_grade || "A")})</span>
-                            <p class="text-sm font-black text-white">${escapeHtml(m.recommended_pick || "Sélection IA")}</p>
+                            <div class="flex flex-wrap items-center gap-2">
+                                <span class="text-[10px] uppercase tracking-wide text-emerald-300 font-extrabold">Pronostic Principal IA (${escapeHtml(m.confidence_grade || "A")})</span>
+                                <span class="text-xs font-bold">${renderStarsHtml(matchStars)} <span class="text-slate-300">(${matchStars}/5)</span></span>
+                            </div>
+                            <p class="text-sm font-black text-white mt-0.5">${escapeHtml(m.recommended_pick || "Sélection IA")}</p>
                         </div>
                         <span class="px-3 py-1 rounded-xl bg-emerald-500 text-slate-950 font-black text-sm">@${Number(m.bookmaker_odd || odds1n2.home || 1.65).toFixed(2)}</span>
                     </div>
                 </div>
 
+                <!-- Top 3 Paris les Plus Safe du Match -->
+                <div class="bg-slate-950/90 border border-emerald-500/25 rounded-2xl p-4 space-y-2.5">
+                    <div class="flex items-center justify-between gap-2">
+                        <h4 class="font-extrabold text-emerald-300 text-sm">🛡️ Top 3 Paris les Plus Safe du Match</h4>
+                        <span class="text-[11px] text-slate-400">Probabilités &amp; confiance (1 à 5 ★)</span>
+                    </div>
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                        ${top3Safe.map((bet, idx) => `
+                            <div class="bg-slate-900/90 border border-slate-800 rounded-xl p-3 flex flex-col justify-between gap-2">
+                                <div class="space-y-1">
+                                    <div class="flex items-center justify-between gap-1 text-[10px]">
+                                        <span class="font-black text-emerald-400">#${idx + 1} • ${escapeHtml(bet.market)}</span>
+                                        <span>${renderStarsHtml(bet.stars)}</span>
+                                    </div>
+                                    <p class="font-bold text-white text-xs leading-snug">${escapeHtml(bet.selection)}</p>
+                                </div>
+                                <div class="pt-1.5 border-t border-slate-800 flex items-center justify-between text-[11px]">
+                                    <span class="text-sky-300 font-extrabold">Proba : ${escapeHtml(String(bet.probability_pct))}%</span>
+                                    <span class="px-2 py-0.5 rounded bg-slate-950 border border-slate-700 font-black text-amber-300">@${escapeHtml(String(bet.odd))}</span>
+                                </div>
+                            </div>
+                        `).join("")}
+                    </div>
+                </div>
+
+                <!-- Analyse Détaillée & Contexte Tactique -->
                 <div class="bg-slate-950/90 border border-slate-800 rounded-2xl p-4 space-y-2.5">
                     <h4 class="font-extrabold text-white text-sm">🧠 Analyse Détaillée &amp; Contexte du Match</h4>
                     <p class="text-slate-200 leading-relaxed">${escapeHtml(analysisBlocks.mainSummary)}</p>
@@ -1587,6 +1729,7 @@
                     </div>
                 </div>
 
+                <!-- Absents & Infirmerie -->
                 <div class="bg-slate-950/90 border border-rose-500/25 rounded-2xl p-4 space-y-2.5">
                     <h4 class="font-extrabold text-rose-300 text-sm">🏥 Joueurs Absents, Blessés &amp; Incertains</h4>
                     <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-[11px]">
@@ -1604,6 +1747,22 @@
                         </div>
                     </div>
                 </div>
+
+                ${(Array.isArray(m.home_lineup) && m.home_lineup.length) || (Array.isArray(m.away_lineup) && m.away_lineup.length) ? `
+                <!-- Feuilles de Match / Compositions Officielles -->
+                <div class="bg-slate-950/90 border border-sky-500/25 rounded-2xl p-4 space-y-2.5">
+                    <h4 class="font-extrabold text-sky-300 text-sm">📋 Feuilles de Match &amp; XI Titulaires</h4>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-[11px]">
+                        <div class="bg-slate-900/80 border border-slate-800 rounded-xl p-3 space-y-1">
+                            <p class="font-extrabold text-white">${escapeHtml(m.home_team)}</p>
+                            <p class="text-slate-300 leading-relaxed">${escapeHtml((m.home_lineup || []).join(" • ") || "En attente")}</p>
+                        </div>
+                        <div class="bg-slate-900/80 border border-slate-800 rounded-xl p-3 space-y-1">
+                            <p class="font-extrabold text-white">${escapeHtml(m.away_team)}</p>
+                            <p class="text-slate-300 leading-relaxed">${escapeHtml((m.away_lineup || []).join(" • ") || "En attente")}</p>
+                        </div>
+                    </div>
+                </div>` : ""}
 
                 <div class="space-y-2">
                     <p class="font-extrabold text-white">⚽ Nombre de buts (+0.5 à +4.5 / -0.5 à -4.5)</p>
@@ -1649,7 +1808,10 @@
         function closeMatchModal() {
             document.getElementById("match-detail-modal")?.classList.add("hidden");
         }
+        // ==================== [FIN SOUS-BLOC 10B : MATCHS DU JOUR, ABSENTS, ANALYSE DETAILLEE & BUTEURS] ====================
 
+
+        // ==================== [DEBUT SOUS-BLOC 10C : PUBLICATION QUOTIDIENNE A 09H00 & CALCUL DES 4 COMBINES] ====================
         function getDaily9amCycleKey() {
             const now = new Date();
             const cycleDate = new Date(now);
@@ -1685,7 +1847,7 @@
 
             if (!legs || !legs.length) {
                 if (badge) badge.textContent = "Cote --";
-                container.innerHTML = `<p class="text-slate-400">Aucune sélection éligible actuellement.</p>`;
+                container.innerHTML = `<p class="text-slate-400">Aucune sélection éligible actuellement (connectez-vous ou activez votre accès pour débloquer les pronostics).</p>`;
                 return;
             }
 
@@ -1734,7 +1896,8 @@
                         const parsed = JSON.parse(cachedRaw);
                         if (parsed && Array.isArray(parsed.conf) && parsed.conf.length > 0) {
                             const validIds = new Set(activePool.map(m => Number(m.fixture_id)));
-                            if (parsed.conf.every(leg => validIds.has(Number(leg.fixture_id)))) {
+                            const stillValid = parsed.conf.every(leg => validIds.has(Number(leg.fixture_id)));
+                            if (stillValid) {
                                 combosToDisplay = parsed;
                             }
                         }
@@ -1858,7 +2021,10 @@
                 }
             }
         }
+        // ==================== [FIN SOUS-BLOC 10C : PUBLICATION QUOTIDIENNE A 09H00 & CALCUL DES 4 COMBINES] ====================
 
+
+        // ==================== [DEBUT SOUS-BLOC 10D : BILAN & VIP] ====================
         function evaluateSinglePickResult(m) {
             if (m.pick_result === "WON" || m.pick_result === "LOST") return m.pick_result;
             const gh = Number(m.goals_home ?? 0);
@@ -1875,30 +2041,20 @@
 
         const OFFICIAL_LEAGUE_WHITELIST = new Set([
             "ligue 1 • france",
-            "ligue 2 • france",
             "coupe de france • france",
             "premier league • angleterre",
-            "championship • angleterre",
             "fa cup • angleterre",
             "efl cup • angleterre",
             "laliga • espagne",
-            "laliga 2 • espagne",
             "copa del rey • espagne",
             "serie a • italie",
-            "serie b • italie",
             "coppa italia • italie",
             "bundesliga • allemagne",
-            "2. bundesliga • allemagne",
             "dfb-pokal • allemagne",
             "liga portugal • portugal",
             "eredivisie • pays-bas",
             "jupiler pro league • belgique",
             "süper lig • turquie",
-            "super league • grèce",
-            "brasileirão série a • brésil",
-            "mls • états-unis & canada",
-            "liga mx • mexique",
-            "saudi pro league • arabie saoudite",
             "ligue des champions • uefa",
             "europa league • uefa",
             "conference league • uefa"
@@ -1907,9 +2063,10 @@
         function isOfficialSupportedLeague(leagueName) {
             const norm = String(leagueName || "").trim().toLowerCase();
             if (!norm) return false;
-            if (norm.includes("league one") || norm.includes("league two")) return false;
             return OFFICIAL_LEAGUE_WHITELIST.has(norm);
         }
+
+        let ACTIVE_BILAN_SECTION = "combos";
 
         function setBilanSection(sec) {
             ACTIVE_BILAN_SECTION = sec === "singles" ? "singles" : "combos";
@@ -1944,7 +2101,37 @@
             const nowMs = Date.now();
             const maxAgeMs = periodFilter === "7D" ? 7 * 86400000 : (periodFilter === "30D" ? 30 * 86400000 : Infinity);
 
-            const displayCombos = [
+            const archivedCombos = [];
+            try {
+                for (let i = 0; i < window.localStorage.length; i++) {
+                    const k = window.localStorage.key(i) || "";
+                    if (k.startsWith("pp_daily_combos_")) {
+                        const raw = JSON.parse(window.localStorage.getItem(k) || "{}");
+                        const dateLabel = k.replace("pp_daily_combos_", "").split("_")[0];
+                        [
+                            { key: "conf", title: "🛡️ Combiné Confiance IA", stake: 5 },
+                            { key: "safe", title: "🔒 Combiné Double Chance Safe", stake: 5 },
+                            { key: "goals", title: "⚽ Combiné Buts & Spectacle", stake: 3 },
+                            { key: "mix", title: "🔥 Combiné Mixte / Value", stake: 2.5 }
+                        ].forEach(meta => {
+                            const legs = raw[meta.key];
+                            if (Array.isArray(legs) && legs.length > 0) {
+                                const totalOdd = legs.reduce((acc, l) => acc * Number(l.odd || 1), 1);
+                                archivedCombos.push({
+                                    date: dateLabel,
+                                    title: meta.title,
+                                    legs,
+                                    totalOdd,
+                                    stakeUnits: meta.stake,
+                                    status: "PENDING"
+                                });
+                            }
+                        });
+                    }
+                }
+            } catch (e) {}
+
+            const displayCombos = archivedCombos.length > 0 ? archivedCombos : [
                 {
                     date: new Date().toISOString().slice(0, 10),
                     title: "🛡️ Combiné Confiance IA (09h00)",
@@ -2094,16 +2281,16 @@
                                 ? `+${d.units.toFixed(1)}U`
                                 : (d.units < 0 ? `${d.units.toFixed(1)}U` : (d.hasPending ? "⏳" : "0U"));
                             const valColor = d.units > 0 ? "text-emerald-300" : (d.units < 0 ? "text-rose-300" : "text-slate-400");
-                            return `
-                            <div class="flex flex-col items-center justify-end h-full gap-1.5">
-                                <span class="text-[10px] sm:text-[11px] font-black ${valColor}">${valText}</span>
-                                <div class="w-full max-w-[42px] h-28 flex items-end justify-center">
-                                    <div style="height:${heightPct}%" class="w-full rounded-t-lg transition-all duration-300 ${barColor}" title="${d.label} : ${valText} (${d.won}V / ${d.lost}D)"></div>
-                                </div>
-                                <span class="text-[10px] text-slate-400 font-semibold capitalize text-center">${escapeHtml(d.label)}</span>
-                            </div>`;
-                        }).join("")}
+                    return `
+                    <div class="flex flex-col items-center justify-end h-full gap-1.5">
+                        <span class="text-[10px] sm:text-[11px] font-black ${valColor}">${valText}</span>
+                        <div class="w-full max-w-[42px] h-28 flex items-end justify-center">
+                            <div style="height:${heightPct}%" class="w-full rounded-t-lg transition-all duration-300 ${barColor}" title="${d.label} : ${valText} (${d.won}V / ${d.lost}D)"></div>
+                        </div>
+                        <span class="text-[10px] text-slate-400 font-semibold capitalize text-center">${escapeHtml(d.label)}</span>
                     </div>`;
+                }).join("")}
+            </div>`;
             }
 
             const filteredCombos = displayCombos.filter(c => resultFilter === "ALL" || c.status === resultFilter);
@@ -2196,9 +2383,12 @@
                 <p class="font-bold text-white">${escapeHtml(CURRENT_USER.email)}</p>
                 <p class="text-amber-300 font-extrabold mt-0.5">Statut : ${escapeHtml(CURRENT_USER.vip_plan || "Gratuit")} (${exp})</p>`;
         }
+        // ==================== [FIN SOUS-BLOC 10D : BILAN & VIP] ====================
 
+
+        // ==================== [DEBUT SOUS-BLOC 10E : ADMINISTRATION & CHARGEMENT DONNEES] ====================
         async function loadAdminUsers() {
-            if (sbClient) {
+            if (sbClient && !isSandboxedPreview()) {
                 try {
                     const { data, error } = await sbClient
                         .from("profiles")
@@ -2214,7 +2404,7 @@
         }
 
         async function adminManageVip(targetEmail, daysToAdd, newPlan) {
-            if (sbClient) {
+            if (sbClient && !isSandboxedPreview()) {
                 try {
                     const { error } = await sbClient.rpc("admin_manage_vip", {
                         target_email: targetEmail,
@@ -2242,7 +2432,7 @@
 
         async function adminDeleteUser(userId, targetEmail) {
             if (!userId) return;
-            if (sbClient) {
+            if (sbClient && !isSandboxedPreview()) {
                 try {
                     const { error } = await sbClient.rpc("admin_delete_user", { target_user_id: userId });
                     if (error) {
@@ -2328,9 +2518,7 @@
 
         async function loadMatchesData() {
             ALL_MATCHES = DEMO_MATCHES;
-            document.getElementById("demo-banner")?.classList.remove("hidden");
-
-            if (sbClient) {
+            if (sbClient && !isSandboxedPreview()) {
                 try {
                     const { data, error } = await sbClient
                         .from("predictions_secure")
@@ -2346,12 +2534,18 @@
                         const activeRows = parsedRows.filter(m => m.status_short !== "FT");
                         if (activeRows.length > 0) {
                             ALL_MATCHES = parsedRows;
-                            document.getElementById("demo-banner")?.classList.add("hidden");
+                        } else {
+                            document.getElementById("demo-banner")?.classList.remove("hidden");
                         }
+                    } else {
+                        document.getElementById("demo-banner")?.classList.remove("hidden");
                     }
-                } catch (e) {}
+                } catch (e) {
+                    document.getElementById("demo-banner")?.classList.remove("hidden");
+                }
+            } else {
+                document.getElementById("demo-banner")?.classList.remove("hidden");
             }
-
             const liveCount = ALL_MATCHES.filter(m => m.status_short === "LIVE").length;
             const dLive = document.getElementById("live-nav-count");
             const mLive = document.getElementById("mlive-nav-count");
@@ -2372,8 +2566,9 @@
             startPresenceTracking();
             loadMatchesData();
             renderVipTab();
-            renderAdminTab();
         });
+        // ==================== [FIN SOUS-BLOC 10E : ADMINISTRATION & CHARGEMENT DONNEES] ====================
     </script>
 </body>
 </html>
+<!-- ==================== [FIN BLOC 10 : LOGIQUE JAVASCRIPT & SUPABASE] ==================== -->
