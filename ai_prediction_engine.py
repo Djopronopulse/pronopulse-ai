@@ -573,11 +573,11 @@ def fetch_league_standings_map(slug: str) -> Dict[str, Dict]:
         pass
     return standings_map
 
-
-def fetch_all_matches(max_matches: int = 250) -> List[Dict]:
+def fetch_all_matches(max_matches: int = 350) -> List[Dict]:
     """Récupère en parallèle tous les matchs en direct et à venir sous 48h depuis ESPN."""
     now_utc = datetime.now(timezone.utc)
-    horizon_utc = now_utc + timedelta(hours=48)
+    horizon_utc = now_utc + timedelta(hours=54)
+    yesterday_str = (now_utc - timedelta(days=1)).strftime("%Y%m%d")
     today_str = now_utc.strftime("%Y%m%d")
     tomorrow_str = (now_utc + timedelta(days=1)).strftime("%Y%m%d")
     day2_str = (now_utc + timedelta(days=2)).strftime("%Y%m%d")
@@ -614,9 +614,11 @@ def fetch_all_matches(max_matches: int = 250) -> List[Dict]:
         slug, league_label = item
         found: List[Dict] = []
         url = f"https://site.api.espn.com/apis/site/v2/sports/soccer/{slug}/scoreboard"
-        for d_str in (today_str, tomorrow_str, day2_str):
+        date_queries: List[Optional[str]] = [None, yesterday_str, today_str, tomorrow_str, day2_str]
+        for d_str in date_queries:
             try:
-                r = requests.get(url, params={"dates": d_str}, headers=BROWSER_HEADERS, timeout=5)
+                req_params = {"dates": d_str} if d_str else None
+                r = requests.get(url, params=req_params, headers=BROWSER_HEADERS, timeout=5)
                 if r.status_code != 200:
                     continue
                 for ev in r.json().get("events") or []:
@@ -669,9 +671,21 @@ def fetch_all_matches(max_matches: int = 250) -> List[Dict]:
         return found
 
     all_raw: List[Dict] = []
+    league_counts: Dict[str, int] = {}
     with ThreadPoolExecutor(max_workers=12) as pool:
-        for batch in pool.map(_fetch_league, ESPN_LEAGUES):
-            all_raw.extend(batch)
+        for (slug, league_label), batch in zip(ESPN_LEAGUES, pool.map(_fetch_league, ESPN_LEAGUES)):
+            unique_batch = {m["fixture_id"]: m for m in batch}
+            live_in_batch = sum(1 for x in unique_batch.values() if x["status_short"] == "LIVE")
+            league_counts[league_label] = len(unique_batch)
+            all_raw.extend(unique_batch.values())
+            if live_in_batch > 0:
+                print(f"  [LIVE] {league_label} : {live_in_batch} match(s) en cours", flush=True)
+
+    print("[Vérification Ligue par Ligue]", flush=True)
+    for _, l_label in ESPN_LEAGUES:
+        cnt = league_counts.get(l_label, 0)
+        if cnt > 0:
+            print(f"  - {l_label} : {cnt} match(s)", flush=True)
 
     dedup = {m["fixture_id"]: m for m in all_raw}
     ordered = sorted(dedup.values(), key=lambda x: (0 if x["status_short"] == "LIVE" else 1, x.get("kickoff") or ""))[:max_matches]
@@ -754,25 +768,8 @@ def fetch_all_matches(max_matches: int = 250) -> List[Dict]:
         })
         for sp_key in active_sports[:12]:
             try:
-                API_USAGE_STATS["odds_api_calls"] += 1
-                resp = requests.get(
-                    f"https://api.the-odds-api.com/v4/sports/{sp_key}/odds",
-                    params={
-                        "apiKey": ODDS_API_KEY,
-                        "regions": "eu,uk",
-                        "markets": "h2h",
-                        "oddsFormat": "decimal",
-                    },
-                    timeout=6,
-                )
-                rem_hdr = resp.headers.get("x-requests-remaining")
-                if rem_hdr:
-                    API_USAGE_STATS["odds_requests_remaining"] = rem_hdr
-                if resp.status_code == 200 and isinstance(resp.json(), list):
-                    _ODDS_API_CACHE[sp_key] = resp.json()
-                else:
-                    print(f"[Odds API Info:{sp_key}] HTTP {resp.status_code} : {(resp.text or '')[:100]}", flush=True)
-            except Exception as exc:
+        matches = fetch_all_matches(max_matches=350)
+    except Exception as exc:
                 print(f"[Odds API Err:{sp_key}] {str(exc)[:100]}", flush=True)
                 continue
 
@@ -1014,7 +1011,7 @@ def main():
         print(f"[Nettoyage] {removed} ancien(s) match(s) hors compétitions officielles supprimé(s).", flush=True)
 
     try:
-        matches = fetch_all_matches(max_matches=250)
+        matches = fetch_all_matches(max_matches=400)
     except Exception as exc:
         print(f"[Erreur fetch_all_matches] {exc}", flush=True)
         return
