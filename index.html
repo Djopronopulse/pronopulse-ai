@@ -1691,28 +1691,21 @@
                     </div>
                 </div>
 
-                <div class="space-y-2">
-                    <p class="font-extrabold text-white">🏆 Vainqueur du match (1N2) &amp; Double Chance</p>
-                    <div class="grid grid-cols-3 gap-2">
-                        <button type="button" onclick="addTipsterPick('${escapeHtml(label)}', 'Vainqueur', '1 — ${escapeHtml(m.home_team)}', ${odds1n2.home || 2.0})" class="p-2.5 rounded-xl bg-slate-900 hover:bg-emerald-500/20 border border-slate-700 text-left cursor-pointer">
-                            <div class="text-[11px] text-slate-300 truncate">1 (${escapeHtml(m.home_team)})</div>
-                            <div class="font-black text-emerald-300">@${Number(odds1n2.home || 2.0).toFixed(2)}</div>
-                        </button>
-                        <button type="button" onclick="addTipsterPick('${escapeHtml(label)}', 'Vainqueur', 'N — Match Nul', ${odds1n2.draw || 3.4})" class="p-2.5 rounded-xl bg-slate-900 hover:bg-emerald-500/20 border border-slate-700 text-left cursor-pointer">
-                            <div class="text-[11px] text-slate-300">N (Nul)</div>
-                            <div class="font-black text-emerald-300">@${Number(odds1n2.draw || 3.4).toFixed(2)}</div>
-                        </button>
-                        <button type="button" onclick="addTipsterPick('${escapeHtml(label)}', 'Vainqueur', '2 — ${escapeHtml(m.away_team)}', ${odds1n2.away || 3.5})" class="p-2.5 rounded-xl bg-slate-900 hover:bg-emerald-500/20 border border-slate-700 text-left cursor-pointer">
-                            <div class="text-[11px] text-slate-300 truncate">2 (${escapeHtml(m.away_team)})</div>
-                            <div class="font-black text-emerald-300">@${Number(odds1n2.away || 3.5).toFixed(2)}</div>
-                        </button>
+                ${(Array.isArray(m.home_lineup) && m.home_lineup.length) || (Array.isArray(m.away_lineup) && m.away_lineup.length) ? `
+                <!-- Feuilles de Match / Compositions Officielles -->
+                <div class="bg-slate-950/90 border border-sky-500/25 rounded-2xl p-4 space-y-2.5">
+                    <h4 class="font-extrabold text-sky-300 text-sm">📋 Feuilles de Match &amp; XI Titulaires</h4>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-[11px]">
+                        <div class="bg-slate-900/80 border border-slate-800 rounded-xl p-3 space-y-1">
+                            <p class="font-extrabold text-white">${escapeHtml(m.home_team)}</p>
+                            <p class="text-slate-300 leading-relaxed">${escapeHtml((m.home_lineup || []).join(" • ") || "En attente")}</p>
+                        </div>
+                        <div class="bg-slate-900/80 border border-slate-800 rounded-xl p-3 space-y-1">
+                            <p class="font-extrabold text-white">${escapeHtml(m.away_team)}</p>
+                            <p class="text-slate-300 leading-relaxed">${escapeHtml((m.away_lineup || []).join(" • ") || "En attente")}</p>
+                        </div>
                     </div>
-                    <div class="grid grid-cols-3 gap-2">
-                        <button type="button" onclick="addTipsterPick('${escapeHtml(label)}', 'Double Chance', '1X', ${(dc["1X"] && dc["1X"].odd) || 1.25})" class="p-2 rounded-xl bg-slate-900 hover:bg-sky-500/20 border border-slate-700 cursor-pointer">1X • @${Number((dc["1X"] && dc["1X"].odd) || 1.25).toFixed(2)}</button>
-                        <button type="button" onclick="addTipsterPick('${escapeHtml(label)}', 'Double Chance', '12', ${(dc["12"] && dc["12"].odd) || 1.28})" class="p-2 rounded-xl bg-slate-900 hover:bg-sky-500/20 border border-slate-700 cursor-pointer">12 • @${Number((dc["12"] && dc["12"].odd) || 1.28).toFixed(2)}</button>
-                        <button type="button" onclick="addTipsterPick('${escapeHtml(label)}', 'Double Chance', 'X2', ${(dc["X2"] && dc["X2"].odd) || 1.75})" class="p-2 rounded-xl bg-slate-900 hover:bg-sky-500/20 border border-slate-700 cursor-pointer">X2 • @${Number((dc["X2"] && dc["X2"].odd) || 1.75).toFixed(2)}</button>
-                    </div>
-                </div>
+                </div>` : ""}
 
                 <div class="space-y-2">
                     <p class="font-extrabold text-white">⚽ Nombre de buts (+0.5 à +4.5 / -0.5 à -4.5)</p>
@@ -2442,27 +2435,6 @@
                     </div>`;
                 }).join("")}
             </div>`;
-            }
-
-            if (visualBar) {
-                const totalAll = Math.max(1, totalWon + totalLost + pendingCombos);
-                const wPct = Math.round((totalWon / totalAll) * 100);
-                const lPct = Math.round((totalLost / totalAll) * 100);
-                const pPct = Math.max(0, 100 - wPct - lPct);
-                visualBar.innerHTML = `
-                    <div class="flex flex-wrap items-center justify-between gap-2">
-                        <span class="font-bold text-white">Répartition globale des tickets suivis</span>
-                        <div class="flex items-center gap-3 text-[11px]">
-                            <span class="text-emerald-300 font-bold">✅ Validés : ${totalWon}</span>
-                            <span class="text-rose-300 font-bold">❌ Perdus : ${totalLost}</span>
-                            <span class="text-amber-300 font-bold">⏳ En cours : ${pendingCombos}</span>
-                        </div>
-                    </div>
-                    <div class="w-full h-2.5 rounded-full bg-slate-900 overflow-hidden flex">
-                        <div style="width:${wPct}%" class="bg-emerald-500"></div>
-                        <div style="width:${lPct}%" class="bg-rose-500"></div>
-                        <div style="width:${pPct}%" class="bg-amber-400"></div>
-                    </div>`;
             }
 
             const filteredCombos = displayCombos.filter(c => resultFilter === "ALL" || c.status === resultFilter);
