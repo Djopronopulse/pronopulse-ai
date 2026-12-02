@@ -186,8 +186,11 @@
         <!-- Onglet Tipsters -->
         <section id="tab-tipsters" class="hidden space-y-4">
             <div class="glass-panel rounded-2xl p-6 space-y-3">
-                <h2 class="text-lg font-black text-white">🏆 Espace Tipsters</h2>
-                <p class="text-xs text-slate-300">Sélectionnez un match et une option dans la fiche détaillée pour composer un ticket.</p>
+                <div class="flex items-center justify-between">
+                    <h2 class="text-lg font-black text-white">🏆 Espace Tipsters</h2>
+                    <button type="button" onclick="clearTipsterPicks()" class="px-3 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-bold text-slate-300 cursor-pointer">Tout effacer</button>
+                </div>
+                <p class="text-xs text-slate-300">Sélectionnez un match et une option dans la fiche détaillée pour composer un ticket. Vous pouvez retirer une ligne à tout moment avec ✕ pour la modifier.</p>
                 <div id="tipster-selection-preview" class="text-xs text-slate-400">Aucune sélection ajoutée pour le moment.</div>
             </div>
         </section>
@@ -607,6 +610,20 @@
             renderTipstersTab();
         }
 
+        function removeTipsterPick(index) {
+            if (index < 0 || index >= TIPSTER_PICKS.length) return;
+            const removed = TIPSTER_PICKS[index];
+            TIPSTER_PICKS.splice(index, 1);
+            showToast(`Retiré : ${removed.pick}`);
+            renderTipstersTab();
+        }
+
+        function clearTipsterPicks() {
+            TIPSTER_PICKS = [];
+            renderTipstersTab();
+            showToast("Ticket vidé.");
+        }
+
         function openMatchDetailModal(fixtureId) {
             const m = ALL_MATCHES.find(x => x.fixture_id === fixtureId);
             const body = document.getElementById("match-modal-body");
@@ -617,7 +634,12 @@
             const dc = (m.secondary_markets && m.secondary_markets.double_chance) || {};
             const g25 = (m.secondary_markets && m.secondary_markets.goals_25) || {};
             const btts = (m.secondary_markets && m.secondary_markets.btts) || {};
-            const scorers = m.goalscorers_list || [];
+            const scorers = Array.isArray(m.goalscorers_list) && m.goalscorers_list.length
+                ? m.goalscorers_list
+                : [
+                    { player: `${m.home_team} — Buteur 1`, team: m.home_team, odd: 2.45 },
+                    { player: `${m.away_team} — Buteur 1`, team: m.away_team, odd: 2.75 }
+                ];
 
             body.innerHTML = `
                 <div>
@@ -674,12 +696,14 @@
                 <div class="space-y-2">
                     <p class="font-extrabold text-white">👟 Buteurs du match</p>
                     <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                        ${scorers.map(sc => `
-                            <button type="button" onclick="addTipsterPick('${label}', 'Buteur', 'Buteur : ${String(sc.player).replace(/'/g, "")}', ${sc.odd || 2.80})" class="p-2.5 rounded-xl bg-slate-900 hover:bg-sky-500/20 border border-slate-700 flex items-center justify-between cursor-pointer">
-                                <span class="truncate font-semibold text-white">${sc.player} <span class="text-[10px] text-slate-400">(${sc.team})</span></span>
-                                <span class="font-black text-sky-300">@${Number(sc.odd || 2.80).toFixed(2)}</span>
-                            </button>
-                        `).join("")}
+                        ${scorers.map(sc => {
+                            const safeName = String(sc.player || "Joueur").replace(/'/g, "");
+                            return `
+                            <button type="button" onclick="addTipsterPick('${label.replace(/'/g, "")}', 'Buteur', 'Buteur : ${safeName}', ${Number(sc.odd || 2.80).toFixed(2)})" class="p-2.5 rounded-xl bg-slate-900 hover:bg-sky-500/20 border border-slate-700 flex items-center justify-between gap-2 cursor-pointer">
+                                <span class="truncate font-semibold text-white text-left">${safeName} <span class="text-[10px] text-slate-400">(${sc.team || ""})</span></span>
+                                <span class="font-black text-sky-300 shrink-0">@${Number(sc.odd || 2.80).toFixed(2)}</span>
+                            </button>`;
+                        }).join("")}
                     </div>
                 </div>
             `;
@@ -715,7 +739,14 @@
             const totalOdd = TIPSTER_PICKS.reduce((acc, p) => acc * parseFloat(p.odd || 1), 1).toFixed(2);
             box.innerHTML = `
                 <div class="space-y-2">
-                    ${TIPSTER_PICKS.map(p => `<div class="bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 flex justify-between"><span><strong>${p.match}</strong> — ${p.pick}</span><span class="font-black text-amber-300">@${p.odd}</span></div>`).join("")}
+                    ${TIPSTER_PICKS.map((p, idx) => `
+                        <div class="bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 flex items-center justify-between gap-2">
+                            <span class="truncate text-slate-200"><strong>${p.match}</strong> — <span class="text-emerald-300">${p.pick}</span></span>
+                            <div class="flex items-center gap-2 shrink-0">
+                                <span class="font-black text-amber-300">@${p.odd}</span>
+                                <button type="button" onclick="removeTipsterPick(${idx})" title="Supprimer cette sélection" class="px-2 py-0.5 rounded bg-rose-500/20 hover:bg-rose-500/35 text-rose-300 font-bold cursor-pointer">✕</button>
+                            </div>
+                        </div>`).join("")}
                     <p class="text-emerald-400 font-black pt-1">Cote totale du ticket : ${totalOdd}</p>
                 </div>`;
         }
