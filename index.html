@@ -457,17 +457,14 @@
                         <input id="tipster-title" type="text" placeholder="Titre du ticket (ex: Le Safe Ligue 1 du soir)" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-white focus:outline-none focus:border-sky-500">
 
                         <!-- Recherche rapide d'un match du jour -->
-                        <div class="bg-slate-950/90 border border-slate-800 rounded-xl p-3 space-y-2 relative">
-                            <p class="text-[11px] font-bold text-slate-300">Rechercher et ajouter une sélection :</p>
-                            <input id="tipster-match-search" type="text" autocomplete="off" oninput="filterTipsterMatchSuggestions()" onfocus="filterTipsterMatchSuggestions()" placeholder="🔍 Taper une équipe (ex: PSG, Arsenal, Real...)" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white focus:outline-none focus:border-sky-500">
-                            <div id="tipster-match-suggestions" class="hidden max-h-40 overflow-y-auto bg-slate-900 border border-slate-700 rounded-lg divide-y divide-slate-800 text-[11px]"></div>
-                            <div class="grid grid-cols-3 gap-2">
-                                <input id="tipster-pick-input" type="text" placeholder="Prono (ex: PSG gagnant)" class="col-span-2 bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white">
-                                <input id="tipster-odd-input" type="number" step="0.01" min="1.05" placeholder="Cote (1.75)" class="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white">
+                        <div class="bg-slate-950/90 border border-slate-800 rounded-xl p-3 space-y-2.5 relative">
+                            <p class="text-[11px] font-bold text-slate-300">1. Choisissez un match du jour :</p>
+                            <input id="tipster-match-search" type="text" autocomplete="off" oninput="filterTipsterMatchSuggestions()" onfocus="filterTipsterMatchSuggestions()" placeholder="🔍 Taper une équipe ou cliquer pour voir les matchs..." class="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white focus:outline-none focus:border-sky-500">
+                            <div id="tipster-match-suggestions" class="hidden max-h-44 overflow-y-auto bg-slate-900 border border-slate-700 rounded-lg divide-y divide-slate-800 text-[11px]"></div>
+                            <div id="tipster-quick-markets" class="hidden space-y-2 pt-1 border-t border-slate-800/80">
+                                <p id="tipster-selected-match-title" class="text-[11px] font-extrabold text-sky-300 truncate"></p>
+                                <div id="tipster-market-buttons" class="grid grid-cols-3 gap-1.5 text-[11px]"></div>
                             </div>
-                            <button type="button" onclick="addSelectionToTipsterDraft()" class="w-full py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-sky-300 font-bold cursor-pointer">
-                                + Ajouter cette sélection au ticket
-                            </button>
                         </div>
 
                         <!-- Liste des sélections du brouillon -->
@@ -754,7 +751,7 @@
     <!-- PANNEAU COMBINÉ FLOTTANT -->
     <div id="slip-drawer" class="hidden fixed bottom-4 right-4 z-40 w-80 sm:w-96 glass-panel rounded-2xl p-4 border-emerald-500/40 shadow-2xl space-y-3">
         <div class="flex items-center justify-between">
-            <h3 class="text-xs font-black uppercase tracking-wider text-emerald-400">🎫 Mon Ticket Combiné (<span id="slip-count">0</span>)</h3>
+            <h3 class="text-xs font-black uppercase tracking-wider text-emerald-400">🎫 Mon Ticket (<span id="slip-count">0</span>)</h3>
             <button onclick="clearSlip()" class="text-[11px] text-slate-400 hover:text-rose-400 cursor-pointer">Vider</button>
         </div>
         <div id="slip-items" class="max-h-44 overflow-y-auto space-y-1.5 text-xs"></div>
@@ -762,6 +759,9 @@
             <span class="text-slate-300">Cote Totale : <strong id="slip-total-odd" class="text-amber-300">1.00</strong></span>
             <span class="text-slate-300">Gain (10€) : <strong id="slip-payout" class="text-emerald-400">10.00 €</strong></span>
         </div>
+        <button type="button" onclick="sendSlipToTipsterForm()" class="w-full py-2 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-black text-xs transition cursor-pointer">
+            🏆 Publier ce ticket dans Tipsters
+        </button>
     </div>
 
     <!-- MODALE DÉTAIL MATCH -->
@@ -1973,6 +1973,8 @@
                             </div>
                         </div>
                         `}
+
+                        ${renderCardQuickOddsBar(m)}
                     </div>
 
                     ${!locked ? `
@@ -1980,12 +1982,64 @@
                         <button type="button" onclick="openMatchDetailModal(${m.fixture_id})" class="flex-1 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-bold text-xs transition cursor-pointer">
                             📊 Fiche Complète
                         </button>
-                        <button type="button" onclick="addMatchToSlip(${m.fixture_id})" class="px-3 py-2 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-500/40 text-emerald-300 font-extrabold text-xs transition cursor-pointer" title="Ajouter au ticket combiné">
-                            + Ticket
+                        <button type="button" onclick="addMatchToSlip(${m.fixture_id})" class="px-3 py-2 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-500/40 text-emerald-300 font-extrabold text-xs transition cursor-pointer" title="Ajouter le prono IA au ticket">
+                            + Prono IA
                         </button>
                     </div>` : ""}
                 </article>`;
             }).join("");
+        }
+
+        function getMatchMarketOptions(m) {
+            const odds = m.bookmaker_odds || {};
+            const sec = m.secondary_markets || {};
+            const dc = sec.double_chance || {};
+            const g25 = sec.goals_25 || {};
+            const btts = sec.btts || {};
+
+            const hOdd = Number(odds.home || 2.10);
+            const dOdd = Number(odds.draw || 3.30);
+            const aOdd = Number(odds.away || 3.20);
+            const dc1x = Number((dc["1X"] || {}).odd || Math.max(1.08, (1 / ((1 / hOdd) + (1 / dOdd))) * 0.92));
+            const dcx2 = Number((dc["X2"] || {}).odd || Math.max(1.08, (1 / ((1 / dOdd) + (1 / aOdd))) * 0.92));
+            const over25 = Number((g25.over || {}).odd || 1.85);
+            const under25 = Number((g25.under || {}).odd || 1.92);
+            const bttsYes = Number((btts.yes || {}).odd || 1.80);
+
+            return [
+                { shortLabel: "1", pick: `Victoire ${m.home_team}`, odd: Number(hOdd.toFixed(2)) },
+                { shortLabel: "N", pick: "Match Nul", odd: Number(dOdd.toFixed(2)) },
+                { shortLabel: "2", pick: `Victoire ${m.away_team}`, odd: Number(aOdd.toFixed(2)) },
+                { shortLabel: "1X", pick: `Double Chance 1X (${m.home_team} ou Nul)`, odd: Number(dc1x.toFixed(2)) },
+                { shortLabel: "X2", pick: `Double Chance X2 (Nul ou ${m.away_team})`, odd: Number(dcx2.toFixed(2)) },
+                { shortLabel: "+2.5", pick: "Plus de 2.5 buts", odd: Number(over25.toFixed(2)) },
+                { shortLabel: "-2.5", pick: "Moins de 2.5 buts", odd: Number(under25.toFixed(2)) },
+                { shortLabel: "BTTS", pick: "Les 2 équipes marquent : Oui", odd: Number(bttsYes.toFixed(2)) }
+            ];
+        }
+
+        function renderCardQuickOddsBar(m) {
+            const opts = getMatchMarketOptions(m);
+            const primary3 = opts.slice(0, 3);
+            const extra3 = [opts[3], opts[4], opts[5]];
+            const renderBtn = (opt) => {
+                const isSelected = USER_SLIP.some(s => s.fixture_id === m.fixture_id && s.pick === opt.pick);
+                return `
+                <button type="button" onclick="toggleCustomPickInSlip(${m.fixture_id}, '${opt.pick.replace(/'/g, "\\'")}', ${opt.odd})"
+                    class="py-1.5 px-2 rounded-lg border text-[11px] font-bold flex items-center justify-between gap-1 transition cursor-pointer ${
+                        isSelected
+                            ? "bg-sky-500 border-sky-400 text-slate-950 font-black"
+                            : "bg-slate-950/90 hover:bg-slate-900 border-slate-800 text-slate-200"
+                    }">
+                    <span class="text-slate-400 ${isSelected ? '!text-slate-900' : ''}">${opt.shortLabel}</span>
+                    <span>${opt.odd.toFixed(2)}</span>
+                </button>`;
+            };
+            return `
+            <div class="space-y-1.5 pt-1">
+                <div class="grid grid-cols-3 gap-1.5">${primary3.map(renderBtn).join("")}</div>
+                <div class="grid grid-cols-3 gap-1.5">${extra3.map(renderBtn).join("")}</div>
+            </div>`;
         }
 
         function openMatchDetailModal(fixtureId) {
@@ -2007,6 +2061,21 @@
                         <p class="text-sm font-black text-white">${m.recommended_pick}</p>
                     </div>
                     <span class="px-3 py-1.5 rounded-xl bg-emerald-500 text-slate-950 font-black text-sm">${Number(m.bookmaker_odd || 1.5).toFixed(2)}</span>
+                </div>
+                <div class="space-y-1.5">
+                    <p class="font-bold text-white">🎫 Ajouter une cote au Ticket / Tipster (1 clic)</p>
+                    <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                        ${getMatchMarketOptions(m).map(opt => `
+                            <button type="button" onclick="toggleCustomPickInSlip(${m.fixture_id}, '${opt.pick.replace(/'/g, "\\'")}', ${opt.odd}); openMatchDetailModal(${m.fixture_id})"
+                                class="p-2 rounded-xl border text-left transition cursor-pointer ${
+                                    USER_SLIP.some(s => s.fixture_id === m.fixture_id && s.pick === opt.pick)
+                                        ? "bg-sky-500 border-sky-400 text-slate-950 font-black"
+                                        : "bg-slate-950 hover:bg-slate-900 border-slate-800 text-slate-200"
+                                }">
+                                <div class="text-[10px] opacity-80">${opt.shortLabel}</div>
+                                <div class="font-black text-xs">@${opt.odd.toFixed(2)}</div>
+                            </button>`).join("")}
+                    </div>
                 </div>
                 <div class="bg-slate-950/80 border border-slate-800 rounded-xl p-3.5 space-y-1.5">
                     <p class="font-bold text-white">🧠 Analyse Tactique &amp; Contexte</p>
@@ -2032,30 +2101,62 @@
         // =====================================================================
         // 5. TICKET COMBINÉ UTILISATEUR, HISTORIQUE, VIP & ESPACE ADMIN
         // =====================================================================
+        function toggleCustomPickInSlip(fixtureId, pickLabel, oddVal) {
+            const m = ALL_MATCHES.find(x => x.fixture_id === fixtureId);
+            if (!m) return;
+            const existingIdx = USER_SLIP.findIndex(x => x.fixture_id === fixtureId);
+            if (existingIdx !== -1 && USER_SLIP[existingIdx].pick === pickLabel) {
+                USER_SLIP.splice(existingIdx, 1);
+            } else {
+                const entry = {
+                    fixture_id: m.fixture_id,
+                    label: `${m.home_team} vs ${m.away_team}`,
+                    pick: pickLabel,
+                    odd: Number(oddVal)
+                };
+                if (existingIdx !== -1) USER_SLIP[existingIdx] = entry;
+                else USER_SLIP.push(entry);
+            }
+            renderSlipDrawer();
+            renderMatches();
+        }
+
+        function sendSlipToTipsterForm() {
+            if (!USER_SLIP.length) return;
+            switchTab("tipsters");
+            setTipsterBetType(USER_SLIP.length > 1 ? "Combiné" : "Simple");
+            TIPSTER_DRAFT_SELECTIONS = USER_SLIP.map(s => ({
+                match: s.label,
+                pick: s.pick,
+                odd: Number(s.odd.toFixed(2))
+            }));
+            const titleEl = document.getElementById("tipster-title");
+            if (titleEl && !titleEl.value.trim()) {
+                const oddTot = TIPSTER_DRAFT_SELECTIONS.reduce((a, b) => a * b.odd, 1.0).toFixed(2);
+                titleEl.value = USER_SLIP.length > 1
+                    ? `Combiné ${USER_SLIP.length} matchs (Cote ${oddTot})`
+                    : `${TIPSTER_DRAFT_SELECTIONS[0].match} — ${TIPSTER_DRAFT_SELECTIONS[0].pick}`;
+            }
+            renderTipsterDraftSelections();
+            showToast("✅ Votre ticket est chargé ! Ajoutez un titre ou publiez directement.");
+        }
+
         function addMatchToSlip(fixtureId) {
             const m = ALL_MATCHES.find(x => x.fixture_id === fixtureId);
             if (!m || m.locked) return;
-            if (USER_SLIP.some(x => x.fixture_id === fixtureId)) {
-                showToast("Déjà dans votre ticket !");
-                return;
-            }
-            USER_SLIP.push({
-                fixture_id: m.fixture_id,
-                label: `${m.home_team} - ${m.away_team}`,
-                pick: m.recommended_pick,
-                odd: Number(m.bookmaker_odd || 1.5)
-            });
-            renderSlipDrawer();
+            toggleCustomPickInSlip(m.fixture_id, m.recommended_pick, Number(m.bookmaker_odd || 1.5));
         }
 
         function removeFromSlip(fixtureId) {
             USER_SLIP = USER_SLIP.filter(x => x.fixture_id !== fixtureId);
             renderSlipDrawer();
+            renderMatches();
         }
 
         function clearSlip() {
             USER_SLIP = [];
             renderSlipDrawer();
+            renderMatches();
         }
 
         function renderSlipDrawer() {
@@ -2423,10 +2524,40 @@
                     <div class="flex flex-wrap gap-1.5 text-[11px]">
                         <button type="button" onclick="adminGrantVip('${u.email}', 30, 'VIP Mensuel')" class="px-2.5 py-1 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 font-bold cursor-pointer">+30j VIP</button>
                         <button type="button" onclick="adminGrantVip('${u.email}', 365, 'Pass Annuel')" class="px-2.5 py-1 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 font-bold cursor-pointer">+1 An</button>
-                        <button type="button" onclick="adminGrantVip('${u.email}', 0, 'Gratuit')" class="px-2.5 py-1 rounded-lg bg-rose-500/20 hover:bg-rose-500/30 text-rose-300 font-bold cursor-pointer">Révoquer</button>
+                        <button type="button" onclick="adminGrantVip('${u.email}', 0, 'Gratuit')" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold cursor-pointer">Révoquer</button>
+                        <button type="button" onclick="openAdminDeleteConfirm('${u.id}', '${String(u.email || '').replace(/'/g, "\\'")}')" class="px-2.5 py-1 rounded-lg bg-rose-500/20 hover:bg-rose-500/35 text-rose-300 border border-rose-500/30 font-bold cursor-pointer">🗑️ Supprimer</button>
                     </div>` : ""}
                 </div>`;
             }).join("");
+        }
+
+        function openAdminDeleteConfirm(userId, email) {
+            const box = document.getElementById("admin-users-list");
+            if (!box) return;
+            const existing = document.getElementById("admin-delete-confirm-banner");
+            if (existing) existing.remove();
+            const banner = document.createElement("div");
+            banner.id = "admin-delete-confirm-banner";
+            banner.className = "bg-rose-950/90 border border-rose-500/50 rounded-xl p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs mb-2";
+            banner.innerHTML = `
+                <p class="text-rose-200">⚠️ Confirmer la suppression définitive du compte <strong>${email}</strong> (profil + tickets) ?</p>
+                <div class="flex items-center gap-2 shrink-0">
+                    <button type="button" onclick="adminDeleteUserAccount('${userId}', '${email.replace(/'/g, "\\'")}')" class="px-3 py-1 rounded-lg bg-rose-500 hover:bg-rose-400 text-white font-extrabold cursor-pointer">Oui, supprimer</button>
+                    <button type="button" onclick="document.getElementById('admin-delete-confirm-banner')?.remove()" class="px-3 py-1 rounded-lg bg-slate-800 text-slate-200 font-bold cursor-pointer">Annuler</button>
+                </div>
+            `;
+            box.prepend(banner);
+        }
+
+        async function adminDeleteUserAccount(userId, email) {
+            if (!sbClient) return;
+            const { error } = await sbClient.rpc("admin_delete_user", { target_user_id: userId });
+            if (error) {
+                showToast("⚠️ Erreur suppression : " + error.message);
+                return;
+            }
+            showToast(`🗑️ Compte ${email} supprimé définitivement.`);
+            await renderAdminTab();
         }
 
         async function adminGrantVip(email, days, planName) {
@@ -2693,46 +2824,58 @@
             const q = input.value.trim().toLowerCase();
             const upcoming = ALL_MATCHES.filter(m => getEffectiveMatchStatus(m).status !== "FT");
             const matches = q
-                ? upcoming.filter(m => `${m.home_team} ${m.away_team} ${m.league}`.toLowerCase().includes(q)).slice(0, 10)
-                : upcoming.slice(0, 8);
+                ? upcoming.filter(m => `${m.home_team} ${m.away_team} ${m.league}`.toLowerCase().includes(q)).slice(0, 12)
+                : upcoming.slice(0, 10);
 
             if (!matches.length) {
                 box.classList.add("hidden");
                 return;
             }
             box.innerHTML = matches.map(m => `
-                <button type="button" onclick="selectTipsterSuggestedMatch('${(m.home_team + ' vs ' + m.away_team).replace(/'/g, "\\'")}')" class="w-full text-left px-3 py-2 hover:bg-slate-800 text-slate-200 flex items-center justify-between gap-2 cursor-pointer">
+                <button type="button" onclick="selectTipsterSuggestedMatch(${m.fixture_id})" class="w-full text-left px-3 py-2 hover:bg-slate-800 text-slate-200 flex items-center justify-between gap-2 cursor-pointer">
                     <span class="font-bold truncate">${m.home_team} vs ${m.away_team}</span>
                     <span class="text-[10px] text-slate-400 shrink-0">${m.league}</span>
                 </button>`).join("");
             box.classList.remove("hidden");
         }
 
-        function selectTipsterSuggestedMatch(matchLabel) {
+        function selectTipsterSuggestedMatch(fixtureId) {
+            const m = ALL_MATCHES.find(x => x.fixture_id === fixtureId);
             const input = document.getElementById("tipster-match-search");
             const box = document.getElementById("tipster-match-suggestions");
+            const quickPanel = document.getElementById("tipster-quick-markets");
+            const titleEl = document.getElementById("tipster-selected-match-title");
+            const btnsEl = document.getElementById("tipster-market-buttons");
+            if (!m || !quickPanel || !btnsEl) return;
+
+            const matchLabel = `${m.home_team} vs ${m.away_team}`;
             if (input) input.value = matchLabel;
             if (box) box.classList.add("hidden");
+            if (titleEl) titleEl.textContent = `2. Cliquez sur votre pari pour ${matchLabel} :`;
+
+            const opts = getMatchMarketOptions(m);
+            btnsEl.innerHTML = opts.map(opt => `
+                <button type="button" onclick="addPresetSelectionToTipsterDraft('${matchLabel.replace(/'/g, "\\'")}', '${opt.pick.replace(/'/g, "\\'")}', ${opt.odd})"
+                    class="py-1.5 px-2 rounded-lg bg-slate-900 hover:bg-sky-500 hover:text-slate-950 border border-slate-700 text-slate-200 font-bold flex items-center justify-between gap-1 transition cursor-pointer">
+                    <span>${opt.shortLabel}</span>
+                    <span class="font-black">@${opt.odd.toFixed(2)}</span>
+                </button>`).join("");
+            quickPanel.classList.remove("hidden");
         }
 
-        function addSelectionToTipsterDraft() {
-            const matchLabel = (document.getElementById("tipster-match-search")?.value || "").trim() || "Sélection libre";
-            const pick = (document.getElementById("tipster-pick-input")?.value || "").trim();
-            const odd = parseFloat(document.getElementById("tipster-odd-input")?.value || "0");
-            if (!pick || isNaN(odd) || odd < 1.05) {
-                showToast("⚠️ Saisissez un pronostic et une cote valide (ex: 1.75).");
-                return;
-            }
+        function addPresetSelectionToTipsterDraft(matchLabel, pick, odd) {
             if (TIPSTER_BET_TYPE === "Simple") {
                 TIPSTER_DRAFT_SELECTIONS = [{ match: matchLabel, pick, odd: Number(odd.toFixed(2)) }];
             } else {
-                TIPSTER_DRAFT_SELECTIONS.push({ match: matchLabel, pick, odd: Number(odd.toFixed(2)) });
+                const idx = TIPSTER_DRAFT_SELECTIONS.findIndex(s => s.match === matchLabel);
+                const item = { match: matchLabel, pick, odd: Number(odd.toFixed(2)) };
+                if (idx !== -1) TIPSTER_DRAFT_SELECTIONS[idx] = item;
+                else TIPSTER_DRAFT_SELECTIONS.push(item);
             }
             document.getElementById("tipster-match-search").value = "";
-            document.getElementById("tipster-pick-input").value = "";
-            document.getElementById("tipster-odd-input").value = "";
-            document.getElementById("tipster-match-suggestions")?.classList.add("hidden");
+            document.getElementById("tipster-quick-markets")?.classList.add("hidden");
             renderTipsterDraftSelections();
+            showToast(`✅ Ajouté : ${pick} (@${Number(odd).toFixed(2)})`);
         }
 
         function removeTipsterDraftSelection(idx) {
