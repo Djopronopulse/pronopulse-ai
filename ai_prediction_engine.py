@@ -71,6 +71,7 @@ ESPN_LEAGUES: List[Tuple[str, str]] = [
     ("bel.1", "Jupiler Pro League • Belgique"),
     ("tur.1", "Süper Lig • Turquie"),
     ("gre.1", "Super League • Grèce"),
+    ("gre.cup", "Coupe de Grèce • Grèce"),
     ("bra.1", "Brasileirão Série A • Brésil"),
     ("usa.1", "MLS • États-Unis & Canada"),
     ("mex.1", "Liga MX • Mexique"),
@@ -88,6 +89,7 @@ CUP_TO_DOMESTIC_SLUGS: Dict[str, List[str]] = {
     "esp.copa_del_rey": ["esp.1", "esp.2"],
     "ita.coppa_italia": ["ita.1", "ita.2"],
     "ger.dfb_pokal": ["ger.1", "ger.2"],
+    "gre.cup": ["gre.1"],
 }
 
 # ==============================================================================
@@ -260,7 +262,7 @@ def fetch_live_match_telemetry(slug: str, event_id: str) -> Dict:
     return telemetry
 
 
-def fetch_all_matches(max_matches: int = 80) -> List[Dict]:
+def fetch_all_matches(max_matches: int = 250) -> List[Dict]:
     """Récupère en parallèle tous les matchs en direct et à venir sous 24h via ESPN + classements."""
     now_utc = datetime.now(timezone.utc)
     horizon_utc = now_utc + timedelta(hours=26)
@@ -1405,13 +1407,13 @@ def _process_single_match(
 def main():
     t0 = time.time()
     now_utc = datetime.now(timezone.utc)
-    matches = fetch_all_matches(max_matches=80)
+    matches = fetch_all_matches(max_matches=250)
     if not matches:
         print("[Info] Aucun nouveau match récupéré : conservation des matchs actuels.", flush=True)
         return
 
     unique_matches = {m["fixture_id"]: m for m in matches}
-    items = list(unique_matches.values())[:35]
+    items = list(unique_matches.values())
     active_slugs = {m.get("espn_slug") for m in items if m.get("espn_slug")}
 
     imminent_or_live_slugs: Set[str] = set()
