@@ -93,6 +93,7 @@ _ROSTER_CACHE: Dict[str, Dict] = {}
 _ODDS_API_CACHE: Dict[str, List[Dict]] = {}
 _GEMINI_SEM = Semaphore(3)
 _RESOLVED_GEMINI_MODEL: Optional[str] = None
+_FAILED_GEMINI_MODELS: set = set()
 
 # Correspondance optionnelle vers les clés sport de The Odds API
 ESPN_TO_ODDS_SPORT_KEY: Dict[str, str] = {
@@ -180,34 +181,49 @@ def compute_travel_distance_km(away_team: str, destination_city: str) -> int:
 def resolve_available_gemini_model() -> Optional[str]:
     """Résout dynamiquement un modèle Gemini compatible avec la clé et l'API."""
     global _RESOLVED_GEMINI_MODEL
-    if _RESOLVED_GEMINI_MODEL:
+    if _RESOLVED_GEMINI_MODEL and _RESOLVED_GEMINI_MODEL not in _FAILED_GEMINI_MODELS:
         return _RESOLVED_GEMINI_MODEL
+    _RESOLVED_GEMINI_MODEL = None
     if not GEMINI_API_KEY or not HAS_GENAI_SDK:
         return None
     preferred = [
-        "gemini-2.5-flash",
-        "gemini-2.0-flash",
-        "gemini-flash-latest",
         "gemini-3-flash-preview",
+        "gemini-3.0-flash",
+        "gemini-2.5-flash-lite",
+        "gemini-2.0-flash",
+        "gemini-2.0-flash-lite",
+        "gemini-flash-latest",
     ]
-    try:
-        client = genai.Client(api_key=GEMINI_API_KEY, http_options=types.HttpOptions(api_version="v1beta"))
-        available = []
-        for m in client.models.list():
-            m_name = (getattr(m, "name", "") or "").replace("models/", "")
-            if m_name and "flash" in m_name.lower() and "image" not in m_name.lower() and "audio" not in m_name.lower():
-                available.append(m_name)
-        for pref in preferred:
-            if pref in available:
-                _RESOLVED_GEMINI_MODEL = pref
-                return _RESOLVED_GEMINI_MODEL
-        if available:
-            _RESOLVED_GEMINI_MODEL = available[0]
+    available: List[str] = []
+    for api_ver in ("v1beta", "v1"):
+        try:
+            client = genai.Client(api_key=GEMINI_API_KEY, http_options=types.HttpOptions(api_version=api_ver))
+            for m in client.models.list():
+                m_name = (getattr(m, "name", "") or "").replace("models/", "")
+                if not m_name or m_name in _FAILED_GEMINI_MODELS:
+                    continue
+                low = m_name.lower()
+                if "flash" in low and not any(bad in low for bad in ("image", "audio", "tts", "live", "embedding")):
+                    if m_name not in available:
+                        available.append(m_name)
+            if available:
+                break
+        except Exception:
+            continue
+
+    for pref in preferred:
+        if pref in available and pref not in _FAILED_GEMINI_MODELS:
+            _RESOLVED_GEMINI_MODEL = pref
             return _RESOLVED_GEMINI_MODEL
-    except Exception:
-        pass
-    _RESOLVED_GEMINI_MODEL = "gemini-2.5-flash"
-    return _RESOLVED_GEMINI_MODEL
+    if available:
+        _RESOLVED_GEMINI_MODEL = available[0]
+        return _RESOLVED_GEMINI_MODEL
+
+    for fallback_m in preferred:
+        if fallback_m not in _FAILED_GEMINI_MODELS:
+            _RESOLVED_GEMINI_MODEL = fallback_m
+            return _RESOLVED_GEMINI_MODEL
+    return None
 
 
 def fetch_team_roster_and_injuries(slug: str, team_name: str, is_home: bool = True) -> Dict:
@@ -432,49 +448,55 @@ def fetch_event_injuries_and_lineups(slug: str, event_id: str, home_team: str, a
 
 def enrich_match_with_gemini_search(m: Dict) -> Dict:
     """Interroge Gemini avec Google Search (v1beta) pour récupérer les absents réels (blessés, suspendus, malades)."""
-    global GEMINI_QUOTA_EXHAUSTED
+    global GEMINI_QUOTA_EXHAUSTED, _RESOLVED_GEMINI_MODEL
     if not GEMINI_API_KEY or not HAS_GENAI_SDK or GEMINI_QUOTA_EXHAUSTED:
-        return {}
-    model_name = resolve_available_gemini_model()
-    if not model_name:
         return {}
     with _GEMINI_SEM:
         if GEMINI_QUOTA_EXHAUSTED:
             return {}
-        try:
-            client = genai.Client(api_key=GEMINI_API_KEY, http_options=types.HttpOptions(api_version="v1beta"))
-            prompt = (
-                f"Match de football ({m.get('league')}) : {m.get('home_team')} vs {m.get('away_team')} "
-                f"(date : {m.get('kickoff')}). "
-                "Liste les joueurs absents, blesses, malades ou suspendus (carton rouge) pour chaque equipe "
-                "comme affiche sur Flashscore / L'Equipe / Kicker. "
-                "Reponds uniquement par un JSON valide avec ces 4 cles : "
-                '{"home_absents": ["Nom (motif exact, ex: Blessure au mollet, Carton rouge, Malade)"], '
-                '"away_absents": ["Nom (motif exact)"], '
-                '"tactical_note": "Analyse courte 2 phrases en francais sur la forme et les enjeux", '
-                '"lineup_note": "Infos compositions probables ou officielles en 1 phrase"}.'
-            )
-            response = client.models.generate_content(
-                model=model_name,
-                contents=prompt,
-                config=types.GenerateContentConfig(
-                    tools=[types.Tool(google_search=types.GoogleSearch())],
-                    temperature=0.1,
-                ),
-            )
-            API_USAGE_STATS["gemini_calls"] += 1
-            raw_txt = (response.text or "").strip()
-            json_match = re.search(r"\{.*\}", raw_txt, re.DOTALL)
-            if not json_match:
+        for _attempt in range(3):
+            model_name = resolve_available_gemini_model()
+            if not model_name:
                 return {}
-            parsed = json.loads(json_match.group(0))
-            return parsed if isinstance(parsed, dict) else {}
-        except Exception as exc:
-            err_msg = str(exc)
-            print(f"[Gemini Search Info:{model_name}] {m.get('home_team')} vs {m.get('away_team')} : {err_msg[:140]}", flush=True)
-            if "429" in err_msg or "quota" in err_msg.lower():
-                GEMINI_QUOTA_EXHAUSTED = True
-            return {}
+            try:
+                client = genai.Client(api_key=GEMINI_API_KEY, http_options=types.HttpOptions(api_version="v1beta"))
+                prompt = (
+                    f"Match de football ({m.get('league')}) : {m.get('home_team')} vs {m.get('away_team')} "
+                    f"(date : {m.get('kickoff')}). "
+                    "Liste les joueurs absents, blesses, malades ou suspendus (carton rouge) pour chaque equipe "
+                    "comme affiche sur Flashscore / L'Equipe / Kicker. "
+                    "Reponds uniquement par un JSON valide avec ces 4 cles : "
+                    '{"home_absents": ["Nom (motif exact, ex: Blessure au mollet, Carton rouge, Malade)"], '
+                    '"away_absents": ["Nom (motif exact)"], '
+                    '"tactical_note": "Analyse courte 2 phrases en francais sur la forme et les enjeux", '
+                    '"lineup_note": "Infos compositions probables ou officielles en 1 phrase"}.'
+                )
+                response = client.models.generate_content(
+                    model=model_name,
+                    contents=prompt,
+                    config=types.GenerateContentConfig(
+                        tools=[types.Tool(google_search=types.GoogleSearch())],
+                        temperature=0.1,
+                    ),
+                )
+                API_USAGE_STATS["gemini_calls"] += 1
+                raw_txt = (response.text or "").strip()
+                json_match = re.search(r"\{.*\}", raw_txt, re.DOTALL)
+                if not json_match:
+                    return {}
+                parsed = json.loads(json_match.group(0))
+                return parsed if isinstance(parsed, dict) else {}
+            except Exception as exc:
+                err_msg = str(exc)
+                print(f"[Gemini Search Info:{model_name}] {m.get('home_team')} vs {m.get('away_team')} : {err_msg[:140]}", flush=True)
+                if "404" in err_msg or "not_found" in err_msg.lower() or "no longer available" in err_msg.lower():
+                    _FAILED_GEMINI_MODELS.add(model_name)
+                    _RESOLVED_GEMINI_MODEL = None
+                    continue
+                if "429" in err_msg or "quota" in err_msg.lower():
+                    GEMINI_QUOTA_EXHAUSTED = True
+                return {}
+        return {}
 
 
 def fetch_stadium_weather(city_or_venue: str, kickoff_iso: str) -> Dict:
