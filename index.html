@@ -57,45 +57,45 @@
 
             <!-- Navigation desktop -->
             <nav class="hidden md:flex items-center gap-1 bg-slate-950/70 p-1 rounded-xl border border-slate-800">
-                <button id="nav-home" onclick="switchTab('home')" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-500 text-slate-950 transition cursor-pointer">
+                <button type="button" id="nav-home" onclick="switchTab('home')" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-500 text-slate-950 transition cursor-pointer">
                     🏠 Accueil
                 </button>
-                <button id="nav-selections" onclick="switchTab('selections')" class="px-3 py-1.5 rounded-lg text-xs font-semibold text-emerald-300 hover:bg-emerald-500/10 transition cursor-pointer">
+                <button type="button" id="nav-selections" onclick="switchTab('selections')" class="px-3 py-1.5 rounded-lg text-xs font-semibold text-emerald-300 hover:bg-emerald-500/10 transition cursor-pointer">
                     🎯 Sélections &amp; Combinés
                 </button>
-                <button id="nav-matches" onclick="switchTab('matches')" class="px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-300 hover:text-white transition cursor-pointer">
+                <button type="button" id="nav-matches" onclick="switchTab('matches')" class="px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-300 hover:text-white transition cursor-pointer">
                     ⚽ Matchs du Jour
                 </button>
-                <button id="nav-live" onclick="switchTab('live')" class="px-3 py-1.5 rounded-lg text-xs font-semibold text-rose-300 hover:bg-rose-500/10 transition cursor-pointer flex items-center gap-1.5">
+                <button type="button" id="nav-live" onclick="switchTab('live')" class="px-3 py-1.5 rounded-lg text-xs font-semibold text-rose-300 hover:bg-rose-500/10 transition cursor-pointer flex items-center gap-1.5">
                     <span>🔴 Matchs Live</span>
                     <span id="live-nav-count" class="px-1.5 py-0.5 rounded-full bg-rose-500/20 text-rose-300 text-[10px] font-black">0</span>
                 </button>
-                <button id="nav-tipsters" onclick="switchTab('tipsters')" class="px-3 py-1.5 rounded-lg text-xs font-semibold text-sky-300 hover:bg-sky-500/10 transition cursor-pointer">
+                <button type="button" id="nav-tipsters" onclick="switchTab('tipsters')" class="px-3 py-1.5 rounded-lg text-xs font-semibold text-sky-300 hover:bg-sky-500/10 transition cursor-pointer">
                     🏆 Tipsters
                 </button>
-                <button id="nav-history" onclick="switchTab('history')" class="px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-300 hover:text-white transition cursor-pointer">
+                <button type="button" id="nav-history" onclick="switchTab('history')" class="px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-300 hover:text-white transition cursor-pointer">
                     📈 Bilan
                 </button>
-                <button id="nav-vip" onclick="switchTab('vip')" class="px-3 py-1.5 rounded-lg text-xs font-semibold text-amber-300 hover:bg-amber-500/10 transition cursor-pointer">
+                <button type="button" id="nav-vip" onclick="switchTab('vip')" class="px-3 py-1.5 rounded-lg text-xs font-semibold text-amber-300 hover:bg-amber-500/10 transition cursor-pointer">
                     👑 VIP
                 </button>
-                <button id="nav-admin" onclick="switchTab('admin')" class="hidden px-3 py-1.5 rounded-lg text-xs font-semibold text-rose-300 hover:bg-rose-500/10 transition cursor-pointer">
+                <button type="button" id="nav-admin" onclick="switchTab('admin')" class="hidden px-3 py-1.5 rounded-lg text-xs font-semibold text-rose-300 hover:bg-rose-500/10 transition cursor-pointer">
                     🛡️ Admin
                 </button>
             </nav>
 
             <!-- Actions utilisateur -->
             <div class="flex items-center gap-2">
-                <button id="btn-live-alerts" onclick="toggleLiveAlerts()" title="Alertes buts uniquement sur vos matchs favoris" class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold text-slate-200 transition flex items-center gap-1.5 cursor-pointer">
+                <button type="button" id="btn-live-alerts" onclick="toggleLiveAlerts()" title="Alertes buts uniquement sur vos matchs favoris" class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold text-slate-200 transition flex items-center gap-1.5 cursor-pointer">
                     <span id="live-alert-icon">🔕</span>
                     <span class="hidden sm:inline">Alertes Favoris</span>
                 </button>
                 <div id="user-badge" class="hidden items-center gap-2 bg-slate-900 border border-slate-700/80 px-3 py-1.5 rounded-xl">
                     <span id="user-name-label" class="text-xs font-bold text-white">Membre</span>
                     <span id="user-plan-badge" class="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-slate-800 text-slate-300">Gratuit</span>
-                    <button onclick="logoutUser()" class="text-[11px] text-slate-400 hover:text-rose-400 ml-1 cursor-pointer" title="Déconnexion">✕</button>
+                    <button type="button" onclick="logoutUser()" class="text-[11px] text-slate-400 hover:text-rose-400 ml-1 cursor-pointer" title="Déconnexion">✕</button>
                 </div>
-                <button id="btn-open-auth" onclick="openAuthModal()" class="px-3.5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs shadow-lg shadow-emerald-500/20 transition cursor-pointer">
+                <button type="button" id="btn-open-auth" onclick="openAuthModal()" class="px-3.5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs shadow-lg shadow-emerald-500/20 transition cursor-pointer">
                     Connexion / Accès
                 </button>
             </div>
@@ -103,14 +103,14 @@
 
         <!-- Navigation mobile -->
         <div class="flex md:hidden items-center justify-around border-t border-slate-800/80 bg-slate-950/90 px-1 py-1.5 text-[10px] overflow-x-auto">
-            <button id="mnav-home" onclick="switchTab('home')" class="px-2 py-1.5 rounded-lg font-bold bg-emerald-500 text-slate-950 shrink-0">🏠 Accueil</button>
-            <button id="mnav-selections" onclick="switchTab('selections')" class="px-2 py-1.5 rounded-lg font-semibold text-emerald-300 shrink-0">🎯 Combinés</button>
-            <button id="mnav-matches" onclick="switchTab('matches')" class="px-2 py-1.5 rounded-lg font-semibold text-slate-300 shrink-0">⚽ Matchs</button>
-            <button id="mnav-live" onclick="switchTab('live')" class="px-2 py-1.5 rounded-lg font-semibold text-rose-300 shrink-0">🔴 Live (<span id="mlive-nav-count">0</span>)</button>
-            <button id="mnav-tipsters" onclick="switchTab('tipsters')" class="px-2 py-1.5 rounded-lg font-semibold text-sky-300 shrink-0">🏆 Tipsters</button>
-            <button id="mnav-history" onclick="switchTab('history')" class="px-2 py-1.5 rounded-lg font-semibold text-slate-300 shrink-0">📈 Bilan</button>
-            <button id="mnav-vip" onclick="switchTab('vip')" class="px-2 py-1.5 rounded-lg font-semibold text-amber-300 shrink-0">👑 VIP</button>
-            <button id="mnav-admin" onclick="switchTab('admin')" class="hidden px-2 py-1.5 rounded-lg font-semibold text-rose-300 shrink-0">🛡️ Admin</button>
+            <button type="button" id="mnav-home" onclick="switchTab('home')" class="px-2 py-1.5 rounded-lg font-bold bg-emerald-500 text-slate-950 shrink-0">🏠 Accueil</button>
+            <button type="button" id="mnav-selections" onclick="switchTab('selections')" class="px-2 py-1.5 rounded-lg font-semibold text-emerald-300 shrink-0">🎯 Combinés</button>
+            <button type="button" id="mnav-matches" onclick="switchTab('matches')" class="px-2 py-1.5 rounded-lg font-semibold text-slate-300 shrink-0">⚽ Matchs</button>
+            <button type="button" id="mnav-live" onclick="switchTab('live')" class="px-2 py-1.5 rounded-lg font-semibold text-rose-300 shrink-0">🔴 Live (<span id="mlive-nav-count">0</span>)</button>
+            <button type="button" id="mnav-tipsters" onclick="switchTab('tipsters')" class="px-2 py-1.5 rounded-lg font-semibold text-sky-300 shrink-0">🏆 Tipsters</button>
+            <button type="button" id="mnav-history" onclick="switchTab('history')" class="px-2 py-1.5 rounded-lg font-semibold text-slate-300 shrink-0">📈 Bilan</button>
+            <button type="button" id="mnav-vip" onclick="switchTab('vip')" class="px-2 py-1.5 rounded-lg font-semibold text-amber-300 shrink-0">👑 VIP</button>
+            <button type="button" id="mnav-admin" onclick="switchTab('admin')" class="hidden px-2 py-1.5 rounded-lg font-semibold text-rose-300 shrink-0">🛡️ Admin</button>
         </div>
     </header>
 
@@ -134,10 +134,10 @@
                         ⚖️ <strong>Transparence &amp; Jeu Responsable :</strong> Même avec des données recoupées en temps réel, le football comporte toujours une part d'aléa et d'incertitude. Les analyses statistiques sont fournies à titre informatif et ne garantissent aucun résultat sportif ou financier : pariez de façon responsable.
                     </p>
                     <div class="flex flex-wrap items-center gap-3 pt-2">
-                        <button onclick="switchTab('matches')" class="px-6 py-3.5 rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-sm shadow-xl shadow-emerald-500/20 transition cursor-pointer">
+                        <button type="button" onclick="switchTab('matches')" class="px-6 py-3.5 rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-sm shadow-xl shadow-emerald-500/20 transition cursor-pointer">
                             ⚽ Explorer les Matchs
                         </button>
-                        <button onclick="switchTab('selections')" class="px-5 py-3.5 rounded-2xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-white font-bold text-sm transition cursor-pointer">
+                        <button type="button" onclick="switchTab('selections')" class="px-5 py-3.5 rounded-2xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-white font-bold text-sm transition cursor-pointer">
                             🎯 Voir les Sélections &amp; Combinés
                         </button>
                     </div>
@@ -203,28 +203,70 @@
         <section id="tab-selections" class="hidden space-y-6">
             <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div>
-                    <h2 class="text-xl font-black text-white">🎯 Sélections IA &amp; Combinés</h2>
-                    <p class="text-xs text-slate-400">Combinés Confiance, Combinés Mixtes et sélections individuelles calculées selon votre bankroll.</p>
+                    <h2 class="text-xl font-black text-white">🎯 Sélections IA &amp; Tickets Combinés</h2>
+                    <p class="text-xs text-slate-400">Plusieurs tickets combinés générés selon leur profil de risque (Confiance stricte ≤ 1.65, Double Chance Safe, Buts et Mixte/Value).</p>
                 </div>
-                <div class="flex items-center gap-2 text-xs">
-                    <label for="bankroll-input-sel" class="text-slate-400 font-semibold">Bankroll (€) :</label>
-                    <input id="bankroll-input-sel" type="number" min="10" step="10" value="200" onchange="updateBankroll(this.value)" class="w-24 bg-slate-950 border border-slate-700 rounded-xl px-2.5 py-1.5 text-white font-bold">
+                <div class="flex flex-wrap items-center gap-3 text-xs">
+                    <div class="flex items-center gap-1.5">
+                        <label for="combo-legs-count" class="text-slate-400 font-semibold">Matchs/Ticket :</label>
+                        <select id="combo-legs-count" onchange="renderSelectionsTab()" class="bg-slate-950 border border-slate-700 rounded-xl px-2.5 py-1.5 text-white font-bold">
+                            <option value="2">2 sélections</option>
+                            <option value="3" selected>3 sélections</option>
+                            <option value="4">4 sélections</option>
+                        </select>
+                    </div>
+                    <div class="flex items-center gap-1.5">
+                        <label for="bankroll-input-sel" class="text-slate-400 font-semibold">Bankroll (€) :</label>
+                        <input id="bankroll-input-sel" type="number" min="10" step="10" value="200" onchange="updateBankroll(this.value)" class="w-24 bg-slate-950 border border-slate-700 rounded-xl px-2.5 py-1.5 text-white font-bold">
+                    </div>
                 </div>
             </div>
 
-            <!-- Blocs Combiné Confiance & Combiné Mixte -->
+            <!-- 4 Tickets Combinés -->
             <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+                <!-- 1. Combiné Confiance (Cotes sécurisées <= 1.65 uniquement) -->
                 <div class="glass-panel rounded-2xl p-5 space-y-3 border-emerald-500/40 bg-gradient-to-br from-slate-900/95 to-emerald-950/20">
                     <div class="flex items-center justify-between gap-2">
-                        <h3 class="text-base font-extrabold text-emerald-300">🛡️ Combiné Confiance</h3>
+                        <div>
+                            <h3 class="text-base font-extrabold text-emerald-300">🛡️ Combiné Confiance (Cotes ≤ 1.65)</h3>
+                            <p class="text-[11px] text-slate-400">Uniquement les notes A / A+ à faible variance</p>
+                        </div>
                         <span id="conf-combo-badge" class="px-2.5 py-0.5 rounded-full bg-emerald-500 text-slate-950 font-black text-xs">Cote --</span>
                     </div>
                     <div id="conf-combo-container" class="space-y-2 text-xs"></div>
                 </div>
 
+                <!-- 2. Combiné Double Chance Safe -->
+                <div class="glass-panel rounded-2xl p-5 space-y-3 border-sky-500/40 bg-gradient-to-br from-slate-900/95 to-sky-950/20">
+                    <div class="flex items-center justify-between gap-2">
+                        <div>
+                            <h3 class="text-base font-extrabold text-sky-300">🔒 Combiné Double Chance Safe</h3>
+                            <p class="text-[11px] text-slate-400">Sécurisation 1X / X2 sur les favoris</p>
+                        </div>
+                        <span id="safe-combo-badge" class="px-2.5 py-0.5 rounded-full bg-sky-500 text-slate-950 font-black text-xs">Cote --</span>
+                    </div>
+                    <div id="safe-combo-container" class="space-y-2 text-xs"></div>
+                </div>
+
+                <!-- 3. Combiné Buts & Spectacle -->
+                <div class="glass-panel rounded-2xl p-5 space-y-3 border-purple-500/40 bg-gradient-to-br from-slate-900/95 to-purple-950/20">
+                    <div class="flex items-center justify-between gap-2">
+                        <div>
+                            <h3 class="text-base font-extrabold text-purple-300">⚽ Combiné Buts &amp; Spectacle</h3>
+                            <p class="text-[11px] text-slate-400">Sélections +1.5 / +2.5 buts et BTTS Oui</p>
+                        </div>
+                        <span id="goals-combo-badge" class="px-2.5 py-0.5 rounded-full bg-purple-400 text-slate-950 font-black text-xs">Cote --</span>
+                    </div>
+                    <div id="goals-combo-container" class="space-y-2 text-xs"></div>
+                </div>
+
+                <!-- 4. Combiné Mixte / Value -->
                 <div class="glass-panel rounded-2xl p-5 space-y-3 border-amber-500/40 bg-gradient-to-br from-slate-900/95 to-amber-950/20">
                     <div class="flex items-center justify-between gap-2">
-                        <h3 class="text-base font-extrabold text-amber-300">🔥 Combiné Mixte</h3>
+                        <div>
+                            <h3 class="text-base font-extrabold text-amber-300">🔥 Combiné Mixte / Value</h3>
+                            <p class="text-[11px] text-slate-400">Cotes intermédiaires et belles opportunités</p>
+                        </div>
                         <span id="mix-combo-badge" class="px-2.5 py-0.5 rounded-full bg-amber-500 text-slate-950 font-black text-xs">Cote --</span>
                     </div>
                     <div id="mix-combo-container" class="space-y-2 text-xs"></div>
@@ -629,6 +671,7 @@
         let ONLINE_USER_EMAILS = new Set();
         let PRESENCE_CHANNEL = null;
         let ALL_MATCHES = [];
+        let GENERATED_COMBOS = {};
         let ADMIN_USERS = [
             { id: "demo-admin", email: "admin@pronopulse.ai", username: "admin", role: "admin", is_vip: true, vip_plan: "Admin VIP", vip_expires_at: null },
             { id: "demo-member", email: "membre.demo@pronopulse.ai", username: "membre_demo", role: "member", is_vip: false, vip_plan: "Gratuit", vip_expires_at: null }
@@ -802,6 +845,44 @@
                     { player: "Robert Lewandowski", team: "FC Barcelone", odd: 2.30, prob: 41 }
                 ],
                 ai_reasoning: "Affiche de demain avec forte projection offensive des deux côtés."
+            },
+            {
+                fixture_id: 1004,
+                locked: false,
+                league: "Bundesliga • Allemagne",
+                home_team: "Bayern Munich",
+                away_team: "Borussia Dortmund",
+                kickoff: new Date(Date.now() + 7 * 3600 * 1000).toISOString(),
+                venue: "Allianz Arena",
+                status_short: "NS",
+                elapsed: 0,
+                goals_home: 0,
+                goals_away: 0,
+                confidence_grade: "A+",
+                recommended_pick: "Victoire Bayern Munich",
+                bookmaker_odd: 1.48,
+                final_probabilities: { "1": "65%", "N": "19%", "2": "16%" },
+                bookmaker_odds: { home: 1.48, draw: 4.30, away: 5.80 },
+                secondary_markets: {
+                    double_chance: {
+                        "1X": { prob: 84, odd: 1.15 },
+                        "12": { prob: 81, odd: 1.20 },
+                        "X2": { prob: 35, odd: 2.35 }
+                    },
+                    goals_25: {
+                        over: { prob: 69, odd: 1.55 },
+                        under: { prob: 31, odd: 2.35 }
+                    },
+                    btts: {
+                        yes: { prob: 62, odd: 1.68 },
+                        no: { prob: 38, odd: 2.10 }
+                    }
+                },
+                goalscorers_list: [
+                    { player: "Harry Kane", team: "Bayern Munich", odd: 1.95, prob: 47 },
+                    { player: "Jamal Musiala", team: "Bayern Munich", odd: 2.75, prob: 33 }
+                ],
+                ai_reasoning: "Domination territoriale à Munich et rythme de buts très élevé."
             }
         ];
 
@@ -1324,6 +1405,19 @@
             showToast("Ticket vidé.");
         }
 
+        function loadComboToTipster(comboKey) {
+            const legs = GENERATED_COMBOS[comboKey] || [];
+            if (!legs.length) return;
+            TIPSTER_PICKS = legs.map(l => ({
+                match: l.match,
+                category: "Combiné IA",
+                pick: l.pick,
+                odd: Number(l.odd || 1.5).toFixed(2)
+            }));
+            switchTab("tipsters");
+            showToast(`Ticket chargé (${legs.length} sélections) — vous pouvez retirer ou ajouter des matchs.`);
+        }
+
         function openMatchDetailModal(fixtureId) {
             const m = ALL_MATCHES.find(x => x.fixture_id === fixtureId);
             const body = document.getElementById("match-modal-body");
@@ -1409,13 +1503,14 @@
             document.getElementById("match-detail-modal")?.classList.add("hidden");
         }
 
-        function renderComboCard(containerId, badgeId, legs, stakePct, accentClass) {
+        function renderComboCard(comboKey, containerId, badgeId, legs, stakePct, accentClass) {
+            GENERATED_COMBOS[comboKey] = legs;
             const container = document.getElementById(containerId);
             const badge = document.getElementById(badgeId);
             if (!container || !badge) return;
             if (!legs.length) {
                 badge.textContent = "Cote --";
-                container.innerHTML = `<p class="text-slate-400 italic">Aucune sélection disponible pour ce combiné.</p>`;
+                container.innerHTML = `<p class="text-slate-400 italic">Aucune sélection éligible aux critères de sécurité pour ce ticket.</p>`;
                 return;
             }
             const totalOdd = legs.reduce((acc, item) => acc * Number(item.odd || 1.5), 1.0);
@@ -1433,28 +1528,102 @@
                             <span class="font-black text-white shrink-0">@${Number(l.odd || 1.5).toFixed(2)}</span>
                         </div>`).join("")}
                 </div>
-                <div class="pt-2 border-t border-slate-800/80 flex items-center justify-between text-[11px] text-slate-300">
-                    <span>Mise conseillée (${Math.round(stakePct * 100)}% BK) : <strong class="text-white">${stake.toFixed(2)} €</strong></span>
-                    <span>Gain potentiel : <strong class="${accentClass}">${potentialWin.toFixed(2)} €</strong></span>
+                <div class="pt-2 border-t border-slate-800/80 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-300">
+                    <span>Mise (${Math.round(stakePct * 100)}% BK) : <strong class="text-white">${stake.toFixed(2)} €</strong> • Gain : <strong class="${accentClass}">${potentialWin.toFixed(2)} €</strong></span>
+                    <button type="button" onclick="loadComboToTipster('${comboKey}')" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-white font-bold cursor-pointer">
+                        🎫 Charger ce ticket
+                    </button>
                 </div>`;
         }
 
         function renderSelectionsTab() {
             const activePool = ALL_MATCHES.filter(m => m.status_short !== "FT" && !m.locked);
+            const legsCount = parseInt(document.getElementById("combo-legs-count")?.value || "3", 10) || 3;
 
-            const confLegs = activePool.slice(0, 2).map(m => ({
-                match: `${m.home_team} - ${m.away_team}`,
-                pick: m.recommended_pick || "Sélection Confiance",
-                odd: Number(m.bookmaker_odd || 1.55)
-            }));
-            renderComboCard("conf-combo-container", "conf-combo-badge", confLegs, 0.02, "text-emerald-300");
+            // 1. Combiné Confiance : uniquement les sélections A / A+ avec cote sécurisée <= 1.65 (jamais de cote à 2.00)
+            const confCandidates = [];
+            for (const m of activePool) {
+                const odd = Number(m.bookmaker_odd || 1.85);
+                const grade = m.confidence_grade || "B";
+                if (["A+", "A"].includes(grade) && odd <= 1.65) {
+                    confCandidates.push({
+                        match: `${m.home_team} - ${m.away_team}`,
+                        pick: m.recommended_pick || "Sélection Confiance",
+                        odd
+                    });
+                } else {
+                    const dc = (m.secondary_markets && m.secondary_markets.double_chance) || {};
+                    const odd1x = Number((dc["1X"] && dc["1X"].odd) || 9.9);
+                    const oddx2 = Number((dc["X2"] && dc["X2"].odd) || 9.9);
+                    if (odd1x <= 1.45) {
+                        confCandidates.push({
+                            match: `${m.home_team} - ${m.away_team}`,
+                            pick: `Double Chance 1X (${m.home_team} ou Nul)`,
+                            odd: odd1x
+                        });
+                    } else if (oddx2 <= 1.45) {
+                        confCandidates.push({
+                            match: `${m.home_team} - ${m.away_team}`,
+                            pick: `Double Chance X2 (Nul ou ${m.away_team})`,
+                            odd: oddx2
+                        });
+                    }
+                }
+            }
+            const confLegs = confCandidates.sort((a, b) => a.odd - b.odd).slice(0, legsCount);
+            renderComboCard("conf", "conf-combo-container", "conf-combo-badge", confLegs, 0.025, "text-emerald-300");
 
-            const mixLegs = activePool.slice(0, 3).map((m, idx) => ({
-                match: `${m.home_team} - ${m.away_team}`,
-                pick: idx === 1 ? "Plus de 2.5 buts" : (m.recommended_pick || "Sélection Mixte"),
-                odd: idx === 1 ? 1.82 : Number(m.bookmaker_odd || 1.65)
-            }));
-            renderComboCard("mix-combo-container", "mix-combo-badge", mixLegs, 0.01, "text-amber-300");
+            // 2. Combiné Double Chance Safe
+            const safeLegs = activePool.map(m => {
+                const dc = (m.secondary_markets && m.secondary_markets.double_chance) || {};
+                const odd1x = Number((dc["1X"] && dc["1X"].odd) || 1.32);
+                const oddx2 = Number((dc["X2"] && dc["X2"].odd) || 1.65);
+                const pick1x = odd1x <= oddx2;
+                return {
+                    match: `${m.home_team} - ${m.away_team}`,
+                    pick: pick1x ? `1X (${m.home_team} ou Nul)` : `X2 (Nul ou ${m.away_team})`,
+                    odd: pick1x ? odd1x : oddx2
+                };
+            }).filter(x => x.odd <= 1.55).slice(0, legsCount);
+            renderComboCard("safe", "safe-combo-container", "safe-combo-badge", safeLegs, 0.02, "text-sky-300");
+
+            // 3. Combiné Buts & Spectacle
+            const goalsLegs = activePool.map((m, idx) => {
+                const g25 = (m.secondary_markets && m.secondary_markets.goals_25) || {};
+                const btts = (m.secondary_markets && m.secondary_markets.btts) || {};
+                if (idx % 2 === 0 && btts.yes && btts.yes.odd) {
+                    return {
+                        match: `${m.home_team} - ${m.away_team}`,
+                        pick: "Les 2 équipes marquent : Oui",
+                        odd: Number(btts.yes.odd)
+                    };
+                }
+                return {
+                    match: `${m.home_team} - ${m.away_team}`,
+                    pick: "Plus de 2.5 buts",
+                    odd: Number((g25.over && g25.over.odd) || 1.75)
+                };
+            }).slice(0, legsCount);
+            renderComboCard("goals", "goals-combo-container", "goals-combo-badge", goalsLegs, 0.015, "text-purple-300");
+
+            // 4. Combiné Mixte / Value (cotes > 1.60 ou mix marchés)
+            const mixLegs = activePool.map((m, idx) => {
+                const odd = Number(m.bookmaker_odd || 1.75);
+                if (odd >= 1.60) {
+                    return {
+                        match: `${m.home_team} - ${m.away_team}`,
+                        pick: m.recommended_pick || "Sélection Value",
+                        odd
+                    };
+                }
+                const g25 = (m.secondary_markets && m.secondary_markets.goals_25) || {};
+                return {
+                    match: `${m.home_team} - ${m.away_team}`,
+                    pick: idx % 2 === 0 ? "Plus de 2.5 buts" : "Les 2 équipes marquent : Oui",
+                    odd: Number((g25.over && g25.over.odd) || 1.78)
+                };
+            }).slice(0, legsCount);
+            renderComboCard("mix", "mix-combo-container", "mix-combo-badge", mixLegs, 0.01, "text-amber-300");
 
             const box = document.getElementById("selections-list");
             if (!box) return;
@@ -1463,7 +1632,10 @@
                 const odd = Number(m.bookmaker_odd || 1.65).toFixed(2);
                 return `
                 <div class="glass-panel rounded-2xl p-4 space-y-2">
-                    <p class="text-[11px] text-slate-400">${m.league || ""}</p>
+                    <div class="flex items-center justify-between gap-2">
+                        <p class="text-[11px] text-slate-400 truncate">${m.league || ""}</p>
+                        <span class="px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 font-extrabold text-[10px]">Note ${m.confidence_grade || "B"}</span>
+                    </div>
                     <p class="font-extrabold text-white text-sm">${m.home_team} vs ${m.away_team}</p>
                     <div class="flex items-center justify-between pt-1">
                         <span class="text-xs font-bold text-emerald-300">${m.recommended_pick || "Sélection IA"}</span>
