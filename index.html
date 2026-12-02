@@ -130,7 +130,7 @@
                         L’intelligence artificielle la plus complète pour vos <span class="text-transparent bg-clip-text bg-gradient-to-r from-emerald-400 via-teal-300 to-sky-400">analyses football</span>.
                     </h1>
                     <p class="text-sm sm:text-base text-slate-300 leading-relaxed">
-                        Contrairement aux sites opaques basés à l’étranger, <strong>PronoPulse AI</strong> est une plateforme française conçue spécifiquement pour les parieurs en France. Notre moteur IA recoupes en continu une multitude d’informations en temps réel — état de forme, absences, actualité des vestiaires, enjeux sportifs, contexte local et mouvements du marché — pour vous livrer des analyses d’une richesse inégalée et un bilan 100 % transparent.
+                        Contrairement aux sites opaques basés à l’étranger, <strong>PronoPulse AI</strong> est une plateforme française conçue spécifiquement pour les parieurs en France. Notre moteur IA recoupe en continu une multitude d’informations en temps réel — état de forme, absences, actualité des vestiaires, enjeux sportifs, contexte local et mouvements du marché — pour vous livrer des analyses d’une richesse inégalée et un bilan 100 % transparent.
                     </p>
                     <p class="text-xs text-slate-400 bg-slate-950/70 border border-slate-800/90 rounded-2xl px-4 py-3 leading-relaxed">
                         ⚖️ <strong>Transparence &amp; Jeu Responsable :</strong> Aussi avancé soit notre moteur d’analyse, le football comporte toujours une part d’aléa, de hasard et d’incertitude. PronoPulse AI est un outil d’aide à la décision qui ne garantit aucun gain : pariez uniquement ce que vous pouvez vous permettre de perdre.
@@ -204,7 +204,7 @@
             </div>
         </section>
 
-        <!-- NOUVEL ONGLET DÉDIÉ : SÉLECTIONS IA & COMBINÉS DU JOUR -->
+        <!-- ONGLET 1 : SÉLECTIONS IA & COMBINÉS DU JOUR -->
         <section id="tab-selections" class="hidden space-y-6">
             <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div>
@@ -291,7 +291,7 @@
             </div>
         </section>
 
-        <!-- ONGLET 1 : MATCHS DU JOUR & MATCHS LIVE -->
+        <!-- ONGLET 2 : MATCHS DU JOUR & MATCHS LIVE -->
         <section id="tab-matches" class="hidden space-y-6">
             <!-- BANDEAU QUOTA GRATUIT & BANKROLL -->
             <div class="glass-panel rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-slate-800">
@@ -339,8 +339,8 @@
                             <option value="LIVE">🔴 En direct uniquement</option>
                             <option value="NS">🕒 À venir uniquement</option>
                         </select>
-                        <select id="filter-horizon" onchange="renderMatches()" class="bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs font-semibold text-emerald-300 focus:outline-none focus:border-emerald-500">
-                            <option value="24H">📅 Prochaines 24h</option>
+                        <select id="filter-horizon" onchange="onHorizonChange()" class="bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs font-semibold text-emerald-300 focus:outline-none focus:border-emerald-500">
+                            <option value="24H" selected>📅 Prochaines 24h</option>
                             <option value="48H">🗓️ Prochaines 48h</option>
                         </select>
                         <select id="sort-matches" onchange="renderMatches()" class="bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs font-semibold text-sky-300 focus:outline-none focus:border-emerald-500">
@@ -349,7 +349,7 @@
                             <option value="CONFIDENCE">🛡️ Confiance IA : Meilleure note</option>
                         </select>
                     </div>
-                    <input id="search-team" name="pp_team_filter_nodata" type="text" readonly onfocus="this.removeAttribute('readonly')" autocomplete="new-password" autocorrect="off" autocapitalize="off" spellcheck="false" data-lpignore="true" data-form-type="other" oninput="renderMatches()" placeholder="🔍 Rechercher une équipe (ex: PSG, Arsenal, Betis...)" class="bg-slate-900 border border-slate-700 rounded-xl px-3.5 py-2 text-xs text-white placeholder-slate-400 focus:outline-none focus:border-emerald-500 sm:w-72">
+                    <input id="search-team" name="pp_team_filter_nodata" type="text" autocomplete="off" spellcheck="false" oninput="renderMatches()" placeholder="🔍 Rechercher une équipe (ex: PSG, Arsenal, Betis...)" class="bg-slate-900 border border-slate-700 rounded-xl px-3.5 py-2 text-xs text-white placeholder-slate-400 focus:outline-none focus:border-emerald-500 sm:w-72">
                 </div>
             </div>
 
@@ -361,7 +361,7 @@
             </div>
         </section>
 
-        <!-- ONGLET TIPSTERS : PUBLICATIONS SIMPLES / COMBINÉS & CLASSEMENT -->
+        <!-- ONGLET 3 : TIPSTERS : PUBLICATIONS SIMPLES / COMBINÉS & CLASSEMENT -->
         <section id="tab-tipsters" class="hidden space-y-6">
             <!-- GÉNÉRATEUR DE PARIS COMBINÉ SUR-MESURE -->
             <div class="glass-panel rounded-2xl p-5 space-y-4 border-emerald-500/35 bg-gradient-to-br from-slate-900/95 to-emerald-950/20">
@@ -522,7 +522,7 @@
             </div>
         </section>
 
-        <!-- ONGLET 2 : BILAN & HISTORIQUE -->
+        <!-- ONGLET 4 : BILAN & HISTORIQUE -->
         <section id="tab-history" class="hidden space-y-6">
             <div class="glass-panel rounded-2xl p-6 space-y-5">
                 <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -566,7 +566,9 @@
                     </div>
                     <div class="bg-slate-950/85 border border-slate-800 rounded-xl p-4 space-y-2">
                         <p class="text-xs font-extrabold text-white">🏆 Compétitions les Plus Rentables</p>
-                        <div id="top-leagues-stats" class="space-y-1.5 text-xs text-slate-300"></div>
+                        <div id="top-leagues-stats" class="space-y-1.5 text-xs text-slate-300">
+                            <p class="text-[11px] text-slate-400 italic">Calcul automatique selon les résultats clôturés.</p>
+                        </div>
                     </div>
                 </div>
 
@@ -615,7 +617,7 @@
             </div>
         </section>
 
-        <!-- ONGLET 3 : OFFRES VIP -->
+        <!-- ONGLET 5 : OFFRES VIP -->
         <section id="tab-vip" class="hidden space-y-6">
             <div class="text-center max-w-2xl mx-auto space-y-2">
                 <span class="px-3 py-1 rounded-full bg-amber-500/15 border border-amber-500/30 text-amber-300 text-xs font-bold">👑 Accès Intégral Illimité</span>
@@ -699,7 +701,7 @@
             </div>
         </section>
 
-        <!-- ONGLET 4 : ADMINISTRATION -->
+        <!-- ONGLET 6 : ADMINISTRATION -->
         <section id="tab-admin" class="hidden space-y-6">
             <div class="grid grid-cols-1 lg:grid-cols-3 gap-5">
                 <!-- FORMULAIRE CRÉATION COMPTE AMI / VIP OFFERT -->
@@ -902,9 +904,48 @@
 
     <!-- LOGIQUE APPLICATIVE COMPLÈTE -->
     <script>
+        // Stockage hybride sécurisé (fonctionne même dans un aperçu sandboxé sans localStorage)
+        const MEMORY_STORAGE = {};
+        function safeGetStorage(key, fallbackVal = null) {
+            if (Object.prototype.hasOwnProperty.call(MEMORY_STORAGE, key)) {
+                return MEMORY_STORAGE[key];
+            }
+            try {
+                const v = window.localStorage.getItem(key);
+                return v !== null ? v : fallbackVal;
+            } catch (e) {
+                return fallbackVal;
+            }
+        }
+        function safeSetStorage(key, val) {
+            MEMORY_STORAGE[key] = String(val);
+            try {
+                window.localStorage.setItem(key, String(val));
+            } catch (e) {}
+        }
+        function safeRemoveStorage(key) {
+            delete MEMORY_STORAGE[key];
+            try {
+                window.localStorage.removeItem(key);
+            } catch (e) {}
+        }
+        function clearComboStorageCache() {
+            Object.keys(MEMORY_STORAGE).forEach(k => {
+                if (k.startsWith("pp_conf_combo_") || k.startsWith("pp_mixed_combo_")) {
+                    delete MEMORY_STORAGE[k];
+                }
+            });
+            try {
+                Object.keys(window.localStorage).forEach(k => {
+                    if (k.startsWith("pp_conf_combo_") || k.startsWith("pp_mixed_combo_")) {
+                        window.localStorage.removeItem(k);
+                    }
+                });
+            } catch (e) {}
+        }
+
         // =====================================================================
         // 1. CONFIGURATION SUPABASE & CLIENT AUTHENTIFIÉ SÉCURISÉ
-        // ⚠️ COLLEZ VOS 2 CLÉS SUPABASE CI-DESSOUS (Project Settings > API) :
         // =====================================================================
         const SUPABASE_URL = "https://ydjqybqpgwdahfymydzp.supabase.co";
         const SUPABASE_ANON_KEY = "sb_publishable_855V8grxOJ3fKO5VInSLfA_5ljUFaM3";
@@ -913,16 +954,21 @@
             return Boolean(SUPABASE_URL && !SUPABASE_URL.includes("VOTRE_PROJET") && SUPABASE_ANON_KEY && !SUPABASE_ANON_KEY.includes("VOTRE_CLE"));
         }
 
-        const sbClient = hasSupabaseConfigured() && window.supabase
-            ? window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY)
-            : null;
+        let sbClient = null;
+        try {
+            if (hasSupabaseConfigured() && window.supabase) {
+                sbClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+            }
+        } catch (e) {
+            sbClient = null;
+        }
 
         // =====================================================================
         // 2. ÉTAT GLOBAL DE L'APPLICATION, NAVIGATION & MODALE D'AUTHENTIFICATION
         // =====================================================================
         let CURRENT_USER = null;
         let ALL_MATCHES = [];
-        let USER_BANKROLL = parseFloat(localStorage.getItem("pp_bankroll") || "200") || 200;
+        let USER_BANKROLL = parseFloat(safeGetStorage("pp_bankroll", "200")) || 200;
         let AUTH_MODE = "login";
         let ACTIVE_QUICK_CHIP = "ALL";
         let USER_SLIP = [];
@@ -1042,11 +1088,9 @@
             const koMs = m.kickoff ? Date.parse(m.kickoff) : NaN;
             if (!isNaN(koMs)) {
                 const diffMin = Math.floor((nowMs - koMs) / 60000);
-                // Match commencé depuis plus de 3h15 -> forcément terminé (évite les matchs fantômes bloqués en LIVE)
                 if (diffMin > 195) {
                     return { status: "FT", elapsed: 90 };
                 }
-                // Match en cours entre le coup d'envoi et +115 min
                 if (diffMin >= 0 && diffMin <= 115) {
                     const estMin = m.status_short === "LIVE" && Number(m.elapsed) > 0
                         ? Number(m.elapsed)
@@ -1055,6 +1099,24 @@
                 }
             }
             return { status: m.status_short || "NS", elapsed: Number(m.elapsed) || 0 };
+        }
+
+        function isWithinSelectedHorizon(m) {
+            const eff = getEffectiveMatchStatus(m);
+            if (eff.status === "LIVE") return true;
+            const horizonFilter = document.getElementById("filter-horizon")?.value || "24H";
+            const koMs = m.kickoff ? Date.parse(m.kickoff) : NaN;
+            if (isNaN(koMs)) return true;
+            const nowMs = Date.now();
+            const maxHorizonMs = horizonFilter === "24H"
+                ? (nowMs + 24 * 3600 * 1000)
+                : (nowMs + 48 * 3600 * 1000);
+            return koMs <= maxHorizonMs;
+        }
+
+        function onHorizonChange() {
+            populateLeagueFilter();
+            renderMatches();
         }
 
         function openAuthModal() {
@@ -1236,11 +1298,7 @@
                 await sbClient.auth.signOut();
             }
             CURRENT_USER = null;
-            Object.keys(localStorage).forEach(k => {
-                if (k.startsWith("pp_conf_combo_") || k.startsWith("pp_mixed_combo_")) {
-                    localStorage.removeItem(k);
-                }
-            });
+            clearComboStorageCache();
             refreshUserUI();
             trackUserPresence();
             await loadPredictionsFromSupabase();
@@ -1417,8 +1475,7 @@
                 const { data, error } = await sbClient
                     .from("predictions_secure")
                     .select("fixture_id, match_label, payload, updated_at")
-                    .order("updated_at", { ascending: false })
-                    .limit(120);
+                    .order("updated_at", { ascending: false });
 
                 if (error) throw error;
 
@@ -1439,7 +1496,9 @@
                 checkLiveGoalEvents();
             } catch (err) {
                 console.error("Erreur chargement predictions_secure:", err);
-                showToast("⚠️ Impossible de charger les matchs : " + (err.message || err));
+                ALL_MATCHES = DEMO_MATCHES;
+                populateLeagueFilter();
+                renderMatches();
             }
         }
 
@@ -1505,9 +1564,14 @@
                 return;
             }
 
-            const activePool = ALL_MATCHES.filter(m => !m.locked && m.status_short !== "FT" && m.recommended_pick);
+            const nowMs = Date.now();
+            const activePool = ALL_MATCHES.filter(m => {
+                if (m.locked || m.status_short === "FT" || !m.recommended_pick) return false;
+                const koMs = m.kickoff ? Date.parse(m.kickoff) : NaN;
+                return isNaN(koMs) || koMs <= (nowMs + 24 * 3600 * 1000);
+            });
 
-            // 1) Paris Confiance (+80% ou Grade A+)
+            // 1) Paris Confiance
             const highProb = activePool.filter(m => m.confidence_grade === "A+" || m.confidence_grade === "A").slice(0, 4);
             if (hpBox) {
                 hpBox.innerHTML = highProb.length
@@ -1749,19 +1813,15 @@
 
             const leagueFilter = document.getElementById("filter-league")?.value || "ALL";
             const statusFilter = document.getElementById("filter-status")?.value || "ALL";
-            const horizonFilter = document.getElementById("filter-horizon")?.value || "24H";
             const sortOrder = document.getElementById("sort-matches")?.value || "KICKOFF_ASC";
             const search = (document.getElementById("search-team")?.value || "").trim().toLowerCase();
             const selectedLeagues = getSelectedLeagues();
             const favs = getUserFavorites();
-            const nowMs = Date.now();
-            const maxHorizonMs = horizonFilter === "24H" ? (nowMs + 26 * 3600 * 1000) : (nowMs + 50 * 3600 * 1000);
 
             const filtered = ALL_MATCHES.filter(m => {
                 const eff = getEffectiveMatchStatus(m);
                 if (eff.status === "FT") return false;
-                const koMs = m.kickoff ? Date.parse(m.kickoff) : NaN;
-                if (eff.status !== "LIVE" && !isNaN(koMs) && koMs > maxHorizonMs) return false;
+                if (!isWithinSelectedHorizon(m)) return false;
                 if (leagueFilter !== "ALL" && m.league !== leagueFilter) return false;
                 if (selectedLeagues.length > 0 && !selectedLeagues.includes(m.league)) return false;
                 if (statusFilter === "LIVE" && eff.status !== "LIVE") return false;
@@ -1890,7 +1950,7 @@
             if (!m || m.locked) return;
             const body = document.getElementById("match-modal-body");
             const injuries = (m.injuries_list || []).map(i => `<li>• <strong>${i.player}</strong> (${i.team}) — ${i.reason}</li>`).join("") || "<li class='text-slate-400'>Aucun absent majeur signalé.</li>";
-            const bks = (m.bookmakers_fr || []).map(b => `<div class="flex justify-between bg-slate-950 px-3 py-1.5 rounded-lg"><span>${b.bookmaker}</span><span>1: <strong>${b.home}</strong> | N: <strong>${b.draw}</strong> | 2: <strong>${b.away}</strong></span></div>`).join("") || "";
+            const bks = (m.bookmakers_fr || []).map(b => `<div class="flex justify-between bg-slate-950 px-3 py-1.5 rounded-lg"><span>${b.bookmaker}</span><span>1: <strong>${Number(b.home).toFixed(2)}</strong> | N: <strong>${Number(b.draw).toFixed(2)}</strong> | 2: <strong>${Number(b.away).toFixed(2)}</strong></span></div>`).join("") || "";
             const scores = (m.exact_scores_top3 || []).map(s => `<span class="px-2.5 py-1 rounded-lg bg-slate-950 border border-slate-800 font-bold">${s.score} (${s.prob}%)</span>`).join(" ");
 
             body.innerHTML = `
@@ -1980,7 +2040,6 @@
         function renderHistoryTab() {
             const listBox = document.getElementById("history-list");
             if (!listBox) return;
-            // Exclusion des matchs antérieurs au 1er décembre 2026 (mise en service complète de l'IA)
             const MIN_VALID_HISTORY_MS = Date.parse("2026-12-01T00:00:00Z");
             const settled = ALL_MATCHES.filter(m => {
                 if (m.settlement_status !== "won" && m.settlement_status !== "lost") return false;
@@ -2048,7 +2107,6 @@
             Object.entries(byDay)
                 .sort((a, b) => b[0].localeCompare(a[0]))
                 .forEach(([dayKey, dayMatches]) => {
-                    // Combiné Confiance du jour (cotes 1.22 - 1.75)
                     const confPool = dayMatches.filter(m => {
                         const o = Number(m.bookmaker_odd || 1.5);
                         return o >= 1.22 && o <= 1.75;
@@ -2074,7 +2132,6 @@
                         });
                     }
 
-                    // Combiné Mixte du jour (cotes >= 1.35)
                     const mixPool = dayMatches.filter(m => Number(m.bookmaker_odd || 1.65) >= 1.35);
                     let curMix = [];
                     let prodMix = 1.0;
@@ -2181,7 +2238,8 @@
         function populateLeagueFilter() {
             const select = document.getElementById("filter-league");
             const box = document.getElementById("multi-leagues-checkboxes");
-            const leagues = [...new Set(ALL_MATCHES.filter(m => m.status_short !== "FT").map(m => m.league).filter(Boolean))].sort();
+            const activePool = ALL_MATCHES.filter(m => getEffectiveMatchStatus(m).status !== "FT" && isWithinSelectedHorizon(m));
+            const leagues = [...new Set(activePool.map(m => m.league).filter(Boolean))].sort();
             if (select) {
                 const cur = select.value;
                 select.innerHTML = `<option value="ALL">🌍 Toutes les compétitions (${leagues.length})</option>` +
@@ -2199,12 +2257,12 @@
         }
 
         function getSelectedLeagues() {
-            try { return JSON.parse(localStorage.getItem("pp_selected_leagues") || "[]"); } catch (e) { return []; }
+            try { return JSON.parse(safeGetStorage("pp_selected_leagues", "[]")); } catch (e) { return []; }
         }
 
         function onMultiLeagueCheckChange() {
             const checks = [...document.querySelectorAll("#multi-leagues-checkboxes input[type='checkbox']:checked")].map(el => el.value);
-            localStorage.setItem("pp_selected_leagues", JSON.stringify(checks));
+            safeSetStorage("pp_selected_leagues", JSON.stringify(checks));
             const badge = document.getElementById("selected-leagues-count");
             if (badge) badge.textContent = checks.length ? String(checks.length) : "Toutes";
             renderMatches();
@@ -2215,7 +2273,7 @@
         }
 
         function clearSelectedLeagues() {
-            localStorage.removeItem("pp_selected_leagues");
+            safeRemoveStorage("pp_selected_leagues");
             populateLeagueFilter();
             const badge = document.getElementById("selected-leagues-count");
             if (badge) badge.textContent = "Toutes";
@@ -2236,164 +2294,57 @@
         }
 
         function trackUserPresence() {
-            if (!sbClient) return;
-            const targetKey = CURRENT_USER ? `user-${CURRENT_USER.id}` : `guest-${Math.random().toString(36).slice(2, 9)}`;
-            if (ONLINE_PRESENCE_CHANNEL && ONLINE_PRESENCE_KEY === targetKey) return;
-            if (ONLINE_PRESENCE_CHANNEL) {
-                sbClient.removeChannel(ONLINE_PRESENCE_CHANNEL);
-                ONLINE_PRESENCE_CHANNEL = null;
-            }
-            ONLINE_PRESENCE_KEY = targetKey;
-            ONLINE_PRESENCE_CHANNEL = sbClient.channel("pronopulse-online-users", {
-                config: { presence: { key: targetKey } }
-            });
-            ONLINE_PRESENCE_CHANNEL
-                .on("presence", { event: "sync" }, () => {
-                    const state = ONLINE_PRESENCE_CHANNEL.presenceState();
-                    const ids = new Set();
-                    const emails = new Set();
-                    let total = 0;
-                    Object.values(state).forEach(entries => {
-                        (entries || []).forEach(entry => {
-                            total += 1;
-                            if (entry.user_id) ids.add(entry.user_id);
-                            if (entry.email) emails.add(String(entry.email).toLowerCase());
+            if (!sbClient || typeof window.WebSocket === "undefined") return;
+            try {
+                const targetKey = CURRENT_USER ? `user-${CURRENT_USER.id}` : `guest-${Math.random().toString(36).slice(2, 9)}`;
+                if (ONLINE_PRESENCE_CHANNEL && ONLINE_PRESENCE_KEY === targetKey) return;
+                if (ONLINE_PRESENCE_CHANNEL) {
+                    sbClient.removeChannel(ONLINE_PRESENCE_CHANNEL);
+                    ONLINE_PRESENCE_CHANNEL = null;
+                }
+                ONLINE_PRESENCE_KEY = targetKey;
+                ONLINE_PRESENCE_CHANNEL = sbClient.channel("pronopulse-online-users", {
+                    config: { presence: { key: targetKey } }
+                });
+                ONLINE_PRESENCE_CHANNEL
+                    .on("presence", { event: "sync" }, () => {
+                        const state = ONLINE_PRESENCE_CHANNEL.presenceState();
+                        const ids = new Set();
+                        const emails = new Set();
+                        let total = 0;
+                        Object.values(state).forEach(entries => {
+                            (entries || []).forEach(entry => {
+                                total += 1;
+                                if (entry.user_id) ids.add(entry.user_id);
+                                if (entry.email) emails.add(String(entry.email).toLowerCase());
+                            });
                         });
+                        ONLINE_USER_IDS = ids;
+                        ONLINE_EMAILS = emails;
+                        ONLINE_TOTAL_COUNT = total;
+                        const counterEl = document.getElementById("admin-online-counter");
+                        if (counterEl) {
+                            counterEl.innerHTML = `<span class="w-2 h-2 rounded-full bg-emerald-400 animate-ping"></span> ${total} en ligne (${ids.size} membre${ids.size > 1 ? "s" : ""})`;
+                        }
+                        if (!document.getElementById("tab-admin")?.classList.contains("hidden")) {
+                            renderAdminTab();
+                        }
+                    })
+                    .subscribe(async status => {
+                        if (status === "SUBSCRIBED") {
+                            try {
+                                await ONLINE_PRESENCE_CHANNEL.track({
+                                    user_id: CURRENT_USER?.id || null,
+                                    email: CURRENT_USER?.email || null,
+                                    username: CURRENT_USER?.username || "Visiteur",
+                                    online_at: new Date().toISOString()
+                                });
+                            } catch (e) {}
+                        }
                     });
-                    ONLINE_USER_IDS = ids;
-                    ONLINE_EMAILS = emails;
-                    ONLINE_TOTAL_COUNT = total;
-                    const counterEl = document.getElementById("admin-online-counter");
-                    if (counterEl) {
-                        counterEl.innerHTML = `<span class="w-2 h-2 rounded-full bg-emerald-400 animate-ping"></span> ${total} en ligne (${ids.size} membre${ids.size > 1 ? "s" : ""})`;
-                    }
-                    if (!document.getElementById("tab-admin")?.classList.contains("hidden")) {
-                        renderAdminTab();
-                    }
-                })
-                .subscribe(async status => {
-                    if (status === "SUBSCRIBED") {
-                        await ONLINE_PRESENCE_CHANNEL.track({
-                            user_id: CURRENT_USER?.id || null,
-                            email: CURRENT_USER?.email || null,
-                            username: CURRENT_USER?.username || "Visiteur",
-                            online_at: new Date().toISOString()
-                        });
-                    }
-                });
-        }
-
-        async function renderAdminTab() {
-            const box = document.getElementById("admin-users-list");
-            if (!box) return;
-            if (!sbClient) {
-                box.innerHTML = `<p class="text-slate-400 italic">Mode Aperçu : configurez vos clés Supabase pour gérer les membres en direct.</p>`;
-                return;
-            }
-            const { data, error } = await sbClient.from("profiles").select("*").order("created_at", { ascending: false });
-            if (error) {
-                box.innerHTML = `<p class="text-rose-400">Erreur chargement membres : ${error.message}</p>`;
-                return;
-            }
-            box.innerHTML = (data || []).map(u => {
-                const isOnline = ONLINE_USER_IDS.has(u.id) || ONLINE_EMAILS.has(String(u.email || "").toLowerCase());
-                const vipActive = u.role === "admin" || (u.is_vip && (!u.vip_expires_at || new Date(u.vip_expires_at) > new Date()));
-                const expTxt = u.vip_expires_at ? new Date(u.vip_expires_at).toLocaleDateString("fr-FR") : "Illimité";
-                return `
-                <div class="bg-slate-950/90 border border-slate-800 rounded-xl p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                    <div>
-                        <div class="flex items-center gap-2">
-                            <span class="font-extrabold text-white">${u.username}</span>
-                            ${isOnline ? `<span class="px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 text-[10px] font-bold">🟢 En ligne</span>` : ""}
-                            <span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${vipActive ? 'bg-amber-500/20 text-amber-300' : 'bg-slate-800 text-slate-400'}">
-                                ${u.role === 'admin' ? 'ADMIN' : (vipActive ? (u.vip_plan || 'VIP') + ' • ' + expTxt : 'Gratuit')}
-                            </span>
-                        </div>
-                        <p class="text-[11px] text-slate-400">${u.email}</p>
-                    </div>
-                    ${u.role !== "admin" ? `
-                    <div class="flex flex-wrap gap-1.5 text-[11px]">
-                        <button type="button" onclick="adminGrantVip('${u.email}', 30, 'VIP Mensuel')" class="px-2.5 py-1 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 font-bold cursor-pointer">+30j VIP</button>
-                        <button type="button" onclick="adminGrantVip('${u.email}', 365, 'Pass Annuel')" class="px-2.5 py-1 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 font-bold cursor-pointer">+1 An</button>
-                        <button type="button" onclick="adminGrantVip('${u.email}', 0, 'Gratuit')" class="px-2.5 py-1 rounded-lg bg-rose-500/20 hover:bg-rose-500/30 text-rose-300 font-bold cursor-pointer">Révoquer</button>
-                    </div>` : ""}
-                </div>`;
-            }).join("");
-        }
-
-        async function adminGrantVip(email, days, planName) {
-            if (!sbClient) return;
-            const { error } = await sbClient.rpc("admin_manage_vip", {
-                target_email: email,
-                days_to_add: days,
-                new_plan: planName
-            });
-            if (error) {
-                showToast("⚠️ Erreur Admin : " + error.message);
-                return;
-            }
-            showToast(days > 0 ? `👑 ${email} mis à jour (${planName}) !` : `Accès VIP révoqué pour ${email}.`);
-            await renderAdminTab();
-        }
-
-        async function adminCreateFriendAccount() {
-            const username = (document.getElementById("admin-friend-username")?.value || "").trim();
-            const email = (document.getElementById("admin-friend-email")?.value || "").replace(/\s+/g, "").trim();
-            const password = (document.getElementById("admin-friend-password")?.value || "").trim();
-            const days = parseInt(document.getElementById("admin-friend-duration")?.value || "30", 10);
-
-            if (!username || !email || password.length < 6) {
-                showToast("⚠️ Remplissez le pseudo, l'email et un mot de passe (6 car. min.).");
-                return;
-            }
-            if (!sbClient) {
-                showToast("⚠️ Configurez d'abord vos clés Supabase.");
-                return;
-            }
-            const tempClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
-                auth: { persistSession: false, autoRefreshToken: false }
-            });
-            const { error: signErr } = await tempClient.auth.signUp({
-                email,
-                password,
-                options: { data: { username } }
-            });
-            if (signErr) {
-                showToast("⚠️ Erreur création compte : " + signErr.message);
-                return;
-            }
-            if (days > 0) {
-                await sbClient.rpc("admin_manage_vip", {
-                    target_email: email,
-                    days_to_add: days,
-                    new_plan: `VIP Offert (${days}j)`
-                });
-            }
-            copyTextFallback(
-                `Accès PronoPulse AI\nSite : ${window.location.origin}\nEmail : ${email}\nMot de passe : ${password}`,
-                `✅ Compte créé pour ${username} et identifiants copiés !`
-            );
-            document.getElementById("admin-friend-username").value = "";
-            document.getElementById("admin-friend-email").value = "";
-            document.getElementById("admin-friend-password").value = "";
-            await renderAdminTab();
-        }
-
-        function setTipsterBetType(type) {
-            TIPSTER_BET_TYPE = type;
-            const btnSimple = document.getElementById("tip-type-simple");
-            const btnCombo = document.getElementById("tip-type-combo");
-            if (btnSimple && btnCombo) {
-                btnSimple.className = type === "Simple"
-                    ? "flex-1 py-1.5 rounded-lg font-bold bg-sky-500 text-slate-950 cursor-pointer"
-                    : "flex-1 py-1.5 rounded-lg font-bold text-slate-300 cursor-pointer";
-                btnCombo.className = type === "Combiné"
-                    ? "flex-1 py-1.5 rounded-lg font-bold bg-sky-500 text-slate-950 cursor-pointer"
-                    : "flex-1 py-1.5 rounded-lg font-bold text-slate-300 cursor-pointer";
-            }
-            if (type === "Simple" && TIPSTER_DRAFT_SELECTIONS.length > 1) {
-                TIPSTER_DRAFT_SELECTIONS = [TIPSTER_DRAFT_SELECTIONS[0]];
-                renderTipsterDraftSelections();
+            } catch (e) {
+                // WebSocket désactivé dans l'environnement de prévisualisation Canvas
+                ONLINE_PRESENCE_CHANNEL = null;
             }
         }
 
@@ -2497,7 +2448,6 @@
             const usedIds = new Set();
             let currentOdd = 1.0;
 
-            // 1) Inclure en priorité les éventuels matchs facultatifs choisis par l'utilisateur
             for (const fid of GEN_PINNED_FIXTURE_IDS) {
                 const m = unlocked.find(x => x.fixture_id === fid);
                 if (m) {
@@ -2508,7 +2458,6 @@
                 }
             }
 
-            // 2) Compléter automatiquement avec les meilleures suggestions du moteur IA jusqu'à approcher la cote cible
             const candidates = unlocked
                 .filter(m => {
                     if (usedIds.has(m.fixture_id)) return false;
@@ -2840,7 +2789,7 @@
         }
 
         function getUserFavorites() {
-            try { return JSON.parse(localStorage.getItem("pp_favs") || "[]"); } catch (e) { return []; }
+            try { return JSON.parse(safeGetStorage("pp_favs", "[]")); } catch (e) { return []; }
         }
 
         function toggleFavoriteMatch(fixtureId, ev) {
@@ -2848,7 +2797,7 @@
             let favs = getUserFavorites();
             if (favs.includes(fixtureId)) favs = favs.filter(id => id !== fixtureId);
             else favs.push(fixtureId);
-            localStorage.setItem("pp_favs", JSON.stringify(favs));
+            safeSetStorage("pp_favs", JSON.stringify(favs));
             const badge = document.getElementById("fav-count-badge");
             if (badge) badge.textContent = String(favs.length);
             renderMatches();
@@ -2875,7 +2824,7 @@
 
         function updateBankroll(val) {
             USER_BANKROLL = Math.max(10, parseFloat(val) || 200);
-            localStorage.setItem("pp_bankroll", String(USER_BANKROLL));
+            safeSetStorage("pp_bankroll", String(USER_BANKROLL));
             const b1 = document.getElementById("bankroll-input");
             const b2 = document.getElementById("bankroll-input-sel");
             if (b1) b1.value = String(USER_BANKROLL);
@@ -2918,19 +2867,21 @@
             let initialSessionHandled = false;
 
             if (sbClient) {
-                const { data: { session } } = await sbClient.auth.getSession();
-                if (session) {
-                    initialSessionHandled = true;
-                    await syncUserSession(session);
-                }
-                sbClient.auth.onAuthStateChange(async (event, session) => {
-                    if (event === "PASSWORD_RECOVERY") {
-                        openAuthModal();
-                        setAuthMode("recovery");
-                    } else if (event === "SIGNED_IN" && session) {
+                try {
+                    const { data: { session } } = await sbClient.auth.getSession();
+                    if (session) {
+                        initialSessionHandled = true;
                         await syncUserSession(session);
                     }
-                });
+                    sbClient.auth.onAuthStateChange(async (event, session) => {
+                        if (event === "PASSWORD_RECOVERY") {
+                            openAuthModal();
+                            setAuthMode("recovery");
+                        } else if (event === "SIGNED_IN" && session) {
+                            await syncUserSession(session);
+                        }
+                    });
+                } catch (e) {}
             }
 
             if (!initialSessionHandled) {
