@@ -570,6 +570,75 @@ def fetch_all_matches(max_matches: int = 250) -> List[Dict]:
         except Exception:
             pass
 
+    # Complément direct TheSportsDB (fiable depuis GitHub Actions pour la Coupe de Grèce / Greek Cup)
+    greek_cup_added = 0
+    for d_iso in (now_utc.strftime("%Y-%m-%d"), (now_utc + timedelta(days=1)).strftime("%Y-%m-%d")):
+        try:
+            tsdb_res = requests.get(
+                "https://www.thesportsdb.com/api/v1/json/3/eventsday.php",
+                params={"d": d_iso, "s": "Soccer"},
+                headers=BROWSER_HEADERS,
+                timeout=8,
+            )
+            if tsdb_res.status_code != 200:
+                continue
+            for ev in (tsdb_res.json() or {}).get("events") or []:
+                lg_name = str(ev.get("strLeague") or "")
+                lg_low = lg_name.lower()
+                if not ("greek cup" in lg_low or "kypello" in lg_low or ("greece" in lg_low and "cup" in lg_low)):
+                    continue
+                st_str = str(ev.get("strStatus") or "").upper()
+                if st_str in ("FT", "AET", "PEN", "CANC", "PST", "ABD"):
+                    continue
+                home_name = (ev.get("strHomeTeam") or "").strip()
+                away_name = (ev.get("strAwayTeam") or "").strip()
+                if not home_name or not away_name:
+                    continue
+                date_ev = str(ev.get("dateEvent") or d_iso)
+                time_ev = str(ev.get("strTime") or "17:00:00")[:8]
+                kickoff_raw = f"{date_ev}T{time_ev}Z"
+                try:
+                    ko_dt = datetime.fromisoformat(kickoff_raw.replace("Z", "+00:00"))
+                    if ko_dt > horizon_utc:
+                        continue
+                    is_live = (st_str in ("1H", "HT", "2H", "ET", "LIVE")) or (timedelta(0) <= (now_utc - ko_dt) <= timedelta(hours=2))
+                except Exception:
+                    is_live = False
+                h_st = _lookup_team_standing("gre.greek_cup", home_name)
+                a_st = _lookup_team_standing("gre.greek_cup", away_name)
+                ev_raw_id = str(ev.get("idEvent") or f"{home_name}_{away_name}_{date_ev}")
+                fid = (int(ev_raw_id) % 1500000000) + 460000000 if ev_raw_id.isdigit() else ((abs(hash(ev_raw_id)) % 1500000000) + 460000000)
+                all_raw.append({
+                    "fixture_id": fid,
+                    "espn_event_id": ev_raw_id,
+                    "espn_slug": "gre.greek_cup",
+                    "league": "Coupe de Grèce • Grèce",
+                    "home_team": home_name,
+                    "away_team": away_name,
+                    "kickoff": kickoff_raw,
+                    "venue": ev.get("strVenue") or "Stade officiel • Grèce",
+                    "city": ev.get("strCity") or home_name,
+                    "status_short": "LIVE" if is_live else "NS",
+                    "elapsed": 45 if is_live else 0,
+                    "goals_home": int(ev.get("intHomeScore") or 0),
+                    "goals_away": int(ev.get("intAwayScore") or 0),
+                    "home_record": h_st.get("record") or "",
+                    "home_venue_record": h_st.get("record") or "",
+                    "away_record": a_st.get("record") or "",
+                    "away_venue_record": a_st.get("record") or "",
+                    "home_standing": h_st,
+                    "away_standing": a_st,
+                    "live_telemetry": {},
+                    "referee_name": "",
+                    "injuries_raw": [],
+                    "lineups": {},
+                })
+                greek_cup_added += 1
+        except Exception as e_tsdb:
+            print(f"[Info Coupe de Grèce] {e_tsdb}", flush=True)
+    if greek_cup_added:
+        print(f"[Coupe de Grèce] {greek_cup_added} match(s) récupéré(s).", flush=True)
+
     dedup: Dict[int, Dict] = {}
     for m in all_raw:
         dedup[m["fixture_id"]] = m
