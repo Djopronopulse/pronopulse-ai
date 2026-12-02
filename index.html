@@ -484,6 +484,44 @@
                     <p class="text-xs text-slate-400 italic">Chargement de l’historique...</p>
                 </div>
             </div>
+
+            <!-- BILAN SPÉCIAL COMBINÉS IA -->
+            <div class="glass-panel rounded-2xl p-6 space-y-5 border-amber-500/30">
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div>
+                        <h2 class="text-xl font-black text-white">🎫 Bilan Spécial Combinés IA</h2>
+                        <p class="text-xs text-slate-400">Suivi historique des Combinés Confiance et Combinés Mixtes générés par le moteur IA.</p>
+                    </div>
+                    <span class="text-xs font-bold px-3 py-1.5 rounded-xl bg-amber-500/15 text-amber-300 border border-amber-500/30">
+                        100 % des sélections requises pour valider un ticket
+                    </span>
+                </div>
+
+                <!-- KPIs COMBINÉS -->
+                <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                    <div class="bg-slate-950/90 border border-slate-800 rounded-xl p-4">
+                        <p class="text-[11px] text-slate-400">Réussite Combinés</p>
+                        <p id="combo-stat-winrate" class="text-2xl font-black text-emerald-400 mt-1">--%</p>
+                    </div>
+                    <div class="bg-slate-950/90 border border-slate-800 rounded-xl p-4">
+                        <p class="text-[11px] text-slate-400">Tickets Combinés</p>
+                        <p id="combo-stat-total" class="text-2xl font-black text-white mt-1">0</p>
+                    </div>
+                    <div class="bg-slate-950/90 border border-slate-800 rounded-xl p-4">
+                        <p class="text-[11px] text-slate-400">Cote Moyenne Validée</p>
+                        <p id="combo-stat-avg-odd" class="text-2xl font-black text-amber-400 mt-1">--</p>
+                    </div>
+                    <div class="bg-slate-950/90 border border-slate-800 rounded-xl p-4">
+                        <p class="text-[11px] text-slate-400">Bilan Net (10€/ticket)</p>
+                        <p id="combo-stat-profit" class="text-2xl font-black text-sky-400 mt-1">+0.00 €</p>
+                    </div>
+                </div>
+
+                <!-- HISTORIQUE DES TICKETS COMBINÉS -->
+                <div id="combo-history-list" class="space-y-2.5">
+                    <p class="text-xs text-slate-400 italic">Calcul du bilan des combinés en cours...</p>
+                </div>
+            </div>
         </section>
 
         <!-- ONGLET 3 : OFFRES VIP -->
@@ -1815,6 +1853,122 @@
                         </span>
                     </div>`).join("")
                 : `<p class="text-xs text-slate-400 italic">Aucun résultat clôturé enregistré pour le moment.</p>`;
+
+            renderComboHistorySection(settled);
+        }
+
+        function renderComboHistorySection(settledMatches) {
+            const comboListBox = document.getElementById("combo-history-list");
+            if (!comboListBox) return;
+
+            const byDay = {};
+            settledMatches.forEach(m => {
+                const dayKey = String(m.kickoff || m.updated_at || "").slice(0, 10) || "jour";
+                if (!byDay[dayKey]) byDay[dayKey] = [];
+                byDay[dayKey].push(m);
+            });
+
+            const historicalTickets = [];
+            Object.entries(byDay)
+                .sort((a, b) => b[0].localeCompare(a[0]))
+                .forEach(([dayKey, dayMatches]) => {
+                    // Combiné Confiance du jour (cotes 1.22 - 1.75)
+                    const confPool = dayMatches.filter(m => {
+                        const o = Number(m.bookmaker_odd || 1.5);
+                        return o >= 1.22 && o <= 1.75;
+                    });
+                    let curConf = [];
+                    let prodConf = 1.0;
+                    for (const m of confPool) {
+                        const o = Number(m.bookmaker_odd || 1.4);
+                        if (prodConf * o <= 7.0 && curConf.length < 7) {
+                            curConf.push(m);
+                            prodConf *= o;
+                            if (prodConf >= 2.65 && curConf.length >= 2) break;
+                        }
+                    }
+                    if (curConf.length >= 2) {
+                        const isWon = curConf.every(x => x.settlement_status === "won");
+                        historicalTickets.push({
+                            day: dayKey,
+                            type: "Combiné Confiance",
+                            legs: curConf,
+                            totalOdd: Number(prodConf.toFixed(2)),
+                            won: isWon
+                        });
+                    }
+
+                    // Combiné Mixte du jour (cotes >= 1.35)
+                    const mixPool = dayMatches.filter(m => Number(m.bookmaker_odd || 1.65) >= 1.35);
+                    let curMix = [];
+                    let prodMix = 1.0;
+                    for (const m of mixPool) {
+                        const o = Number(m.bookmaker_odd || 1.65);
+                        if (prodMix * o <= 20.0 && curMix.length < 8) {
+                            curMix.push(m);
+                            prodMix *= o;
+                            if (prodMix >= 8.5 && curMix.length >= 3) break;
+                        }
+                    }
+                    if (curMix.length >= 2) {
+                        const isWon = curMix.every(x => x.settlement_status === "won");
+                        historicalTickets.push({
+                            day: dayKey,
+                            type: "Combiné Mixte",
+                            legs: curMix,
+                            totalOdd: Number(prodMix.toFixed(2)),
+                            won: isWon
+                        });
+                    }
+                });
+
+            const wonTickets = historicalTickets.filter(t => t.won);
+            const winrate = historicalTickets.length ? Math.round((wonTickets.length / historicalTickets.length) * 100) : 0;
+            const avgOdd = wonTickets.length
+                ? (wonTickets.reduce((a, b) => a + b.totalOdd, 0) / wonTickets.length).toFixed(2)
+                : "--";
+            let netProfit = 0;
+            historicalTickets.forEach(t => {
+                netProfit += t.won ? 10 * (t.totalOdd - 1) : -10;
+            });
+
+            document.getElementById("combo-stat-winrate").textContent = historicalTickets.length ? `${winrate}%` : "--%";
+            document.getElementById("combo-stat-total").textContent = String(historicalTickets.length);
+            document.getElementById("combo-stat-avg-odd").textContent = avgOdd;
+            const profitEl = document.getElementById("combo-stat-profit");
+            if (profitEl) {
+                profitEl.textContent = `${netProfit >= 0 ? "+" : ""}${netProfit.toFixed(2)} €`;
+                profitEl.className = `text-2xl font-black mt-1 ${netProfit >= 0 ? "text-emerald-400" : "text-rose-400"}`;
+            }
+
+            comboListBox.innerHTML = historicalTickets.length
+                ? historicalTickets.map(t => {
+                    const isConf = t.type === "Combiné Confiance";
+                    const dateFr = t.day !== "jour" ? new Date(t.day).toLocaleDateString("fr-FR") : "Récent";
+                    return `
+                    <div class="bg-slate-950/90 border border-slate-800 rounded-xl p-3.5 space-y-2 text-xs">
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <div class="flex items-center gap-2">
+                                <span class="px-2 py-0.5 rounded-md font-extrabold text-[10px] ${isConf ? 'bg-emerald-500/20 text-emerald-300' : 'bg-amber-500/20 text-amber-300'}">${isConf ? '🛡️' : '🔥'} ${t.type}</span>
+                                <span class="text-slate-400 font-semibold">${dateFr} • ${t.legs.length} matchs</span>
+                            </div>
+                            <div class="flex items-center gap-2">
+                                <span class="px-2 py-0.5 rounded-lg bg-slate-900 border border-slate-700 font-black text-white">Cote ${t.totalOdd.toFixed(2)}</span>
+                                <span class="px-2.5 py-0.5 rounded-full font-black text-[10px] ${t.won ? 'bg-emerald-500/20 text-emerald-300' : 'bg-rose-500/20 text-rose-300'}">
+                                    ${t.won ? '✅ VALIDÉ' : '❌ PERDU'}
+                                </span>
+                            </div>
+                        </div>
+                        <div class="space-y-1 pt-1 border-t border-slate-900">
+                            ${t.legs.map(l => `
+                            <div class="flex items-center justify-between gap-2 text-[11px]">
+                                <span class="text-slate-300 truncate">${l.settlement_status === 'won' ? '✅' : '❌'} <strong>${l.home_team} - ${l.away_team}</strong> : <span class="text-slate-200">${l.recommended_pick}</span></span>
+                                <span class="text-slate-400 font-bold shrink-0">@${Number(l.bookmaker_odd || 1.5).toFixed(2)}</span>
+                            </div>`).join("")}
+                        </div>
+                    </div>`;
+                }).join("")
+                : `<p class="text-xs text-slate-400 italic">Aucun ticket combiné clôturé disponible pour le moment.</p>`;
         }
 
         function openCheckoutModal(planName, days, priceLabel, stripeUrl) {
