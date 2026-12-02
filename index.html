@@ -477,13 +477,16 @@
                 <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                     <div>
                         <h2 class="text-xl font-black text-rose-300">🛡️ Tableau de Bord Administrateur</h2>
-                        <p class="text-xs text-slate-400">Supervision en temps réel des membres inscrits, présences en ligne, droits VIP et comptes.</p>
+                        <p class="text-xs text-slate-400">Supervision en temps réel des quotas API, membres inscrits, présences en ligne et droits VIP.</p>
                     </div>
                     <div class="flex items-center gap-2">
                         <input id="admin-search-user" type="text" oninput="renderAdminTab()" placeholder="🔍 Filtrer par email ou pseudo..." class="bg-slate-950 border border-slate-700 rounded-xl px-3 py-1.5 text-xs text-white placeholder-slate-400">
-                        <button type="button" onclick="loadAdminUsers()" class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-bold text-white cursor-pointer shrink-0">🔄 Actualiser</button>
+                        <button type="button" onclick="loadMatchesData(); loadAdminUsers();" class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-bold text-white cursor-pointer shrink-0">🔄 Actualiser</button>
                     </div>
                 </div>
+
+                <!-- Suivi & Alertes Quotas API (The Odds API + Gemini + Cron) -->
+                <div id="admin-quota-panel" class="bg-slate-950/95 border border-slate-800 rounded-2xl p-4 space-y-3 text-xs"></div>
 
                 <!-- Compteurs KPI Admin -->
                 <div id="admin-kpi-cards" class="grid grid-cols-2 lg:grid-cols-4 gap-3 text-xs"></div>
@@ -703,6 +706,7 @@
         let ONLINE_USER_EMAILS = new Set();
         let PRESENCE_CHANNEL = null;
         let ALL_MATCHES = [];
+        let SYSTEM_QUOTA_TELEMETRY = null;
         let GENERATED_COMBOS = { conf: [], safe: [], goals: [], mix: [] };
         let ADMIN_USERS = [
             { id: "demo-admin", email: "admin@pronopulse.ai", username: "admin", role: "admin", is_vip: true, vip_plan: "Admin VIP", vip_expires_at: null },
@@ -758,15 +762,15 @@
                 goals_home: 0,
                 goals_away: 0,
                 confidence_grade: "A+",
-                confidence_score: 76,
+                confidence_score: 78,
                 stars: 4,
                 recommended_pick: "Victoire Paris Saint-Germain",
                 bookmaker_odd: 1.55,
-                final_probabilities: { "1": "62%", "N": "21%", "2": "17%" },
+                final_probabilities: { "1": "65.5%", "N": "19.5%", "2": "15.0%" },
                 bookmaker_odds: { home: 1.55, draw: 3.90, away: 5.20 },
                 top_3_safe_bets: [
-                    { market: "Double Chance", selection: "Double Chance Paris Saint-Germain ou Nul (1X)", probability_pct: 83.0, odd: 1.18, stars: 5 },
-                    { market: "Issue du match (1N2)", selection: "Victoire Paris Saint-Germain", probability_pct: 62.0, odd: 1.55, stars: 4 },
+                    { market: "Double Chance", selection: "Double Chance Paris Saint-Germain ou Nul (1X)", probability_pct: 85.0, odd: 1.18, stars: 5 },
+                    { market: "Issue du match (1N2)", selection: "Victoire Paris Saint-Germain", probability_pct: 65.5, odd: 1.55, stars: 4 },
                     { market: "Nombre de buts (FT)", selection: "Plus de 2.5 buts", probability_pct: 61.0, odd: 1.72, stars: 3 }
                 ],
                 weather_summary: "Ciel dégagé à Paris (13°C, vent 11 km/h, pelouse rapide).",
@@ -775,9 +779,9 @@
                 tactical_context: "Le PSG affiche une maîtrise supérieure au Parc des Princes avec une forte pression dès le premier quart d'heure face à un bloc marseillais diminué au milieu.",
                 secondary_markets: {
                     double_chance: {
-                        "1X": { prob: 83, odd: 1.18 },
-                        "12": { prob: 79, odd: 1.24 },
-                        "X2": { prob: 38, odd: 2.15 }
+                        "1X": { prob: 85.0, odd: 1.18 },
+                        "12": { prob: 80.5, odd: 1.24 },
+                        "X2": { prob: 34.5, odd: 2.15 }
                     },
                     goals_25: {
                         over: { prob: 61, odd: 1.72 },
@@ -808,14 +812,14 @@
                 goals_home: 0,
                 goals_away: 0,
                 confidence_grade: "A",
-                confidence_score: 68,
+                confidence_score: 69,
                 stars: 4,
                 recommended_pick: "Plus de 2.5 buts",
                 bookmaker_odd: 1.76,
-                final_probabilities: { "1": "43%", "N": "27%", "2": "30%" },
+                final_probabilities: { "1": "45.5%", "N": "25.0%", "2": "29.5%" },
                 bookmaker_odds: { home: 2.25, draw: 3.45, away: 3.10 },
                 top_3_safe_bets: [
-                    { market: "Double Chance", selection: "Double Chance Arsenal ou Nul (1X)", probability_pct: 70.0, odd: 1.36, stars: 4 },
+                    { market: "Double Chance", selection: "Double Chance Arsenal ou Nul (1X)", probability_pct: 70.5, odd: 1.36, stars: 4 },
                     { market: "BTTS", selection: "Les 2 équipes marquent : Oui", probability_pct: 66.0, odd: 1.65, stars: 3 },
                     { market: "Nombre de buts (FT)", selection: "Plus de 2.5 buts", probability_pct: 63.0, odd: 1.76, stars: 3 }
                 ],
@@ -825,9 +829,9 @@
                 tactical_context: "Deux attaques parmi les plus efficaces d'Europe avec des latéraux très hauts et des transitions rapides des deux côtés.",
                 secondary_markets: {
                     double_chance: {
-                        "1X": { prob: 70, odd: 1.36 },
-                        "12": { prob: 73, odd: 1.28 },
-                        "X2": { prob: 57, odd: 1.62 }
+                        "1X": { prob: 70.5, odd: 1.36 },
+                        "12": { prob: 75.0, odd: 1.28 },
+                        "X2": { prob: 54.5, odd: 1.62 }
                     },
                     goals_25: {
                         over: { prob: 63, odd: 1.76 },
@@ -845,55 +849,6 @@
                 ai_reasoning: "Deux attaques prolifiques face à face sur un choc très ouvert avec des absences défensives majeures."
             },
             {
-                fixture_id: 1003,
-                locked: false,
-                league: "LaLiga • Espagne",
-                home_team: "Real Madrid",
-                away_team: "FC Barcelone",
-                kickoff: new Date(Date.now() + 26 * 3600 * 1000).toISOString(),
-                venue: "Santiago Bernabéu",
-                status_short: "NS",
-                elapsed: 0,
-                goals_home: 0,
-                goals_away: 0,
-                confidence_grade: "A",
-                confidence_score: 69,
-                stars: 4,
-                recommended_pick: "Les 2 équipes marquent : Oui",
-                bookmaker_odd: 1.65,
-                final_probabilities: { "1": "45%", "N": "26%", "2": "29%" },
-                bookmaker_odds: { home: 2.15, draw: 3.55, away: 3.20 },
-                top_3_safe_bets: [
-                    { market: "Double Chance", selection: "Double Chance Real Madrid ou Nul (1X)", probability_pct: 71.0, odd: 1.34, stars: 4 },
-                    { market: "BTTS", selection: "Les 2 équipes marquent : Oui", probability_pct: 68.0, odd: 1.65, stars: 4 },
-                    { market: "Nombre de buts (FT)", selection: "Plus de 2.5 buts", probability_pct: 65.0, odd: 1.70, stars: 3 }
-                ],
-                weather_summary: "Soirée douce à Madrid (16°C, vent faible 7 km/h).",
-                home_absents: ["Dani Carvajal (genou)", "David Alaba (reprise)"],
-                away_absents: ["Marc-André ter Stegen (genou)", "Ronald Araújo (ischios)"],
-                tactical_context: "Ligne défensive haute du Barça face à la vitesse des attaquants madrilènes : fortes occasions franches attendues de part et d'autre.",
-                secondary_markets: {
-                    double_chance: {
-                        "1X": { prob: 71, odd: 1.34 },
-                        "12": { prob: 74, odd: 1.27 },
-                        "X2": { prob: 55, odd: 1.68 }
-                    },
-                    goals_25: {
-                        over: { prob: 65, odd: 1.70 },
-                        under: { prob: 35, odd: 2.15 }
-                    },
-                    btts: {
-                        yes: { prob: 68, odd: 1.65 },
-                        no: { prob: 32, odd: 2.20 }
-                    }
-                },
-                goalscorers_list: [
-                    { player: "Vinícius Júnior", team: "Real Madrid", odd: 2.40, prob: 39 },
-                    { player: "Robert Lewandowski", team: "FC Barcelone", odd: 2.30, prob: 41 }
-                ],
-                ai_reasoning: "Clásico à fort potentiel offensif avec des titulaires clés absents derrière dans chaque camp."
-            },
-            {
                 fixture_id: 1004,
                 locked: false,
                 league: "Bundesliga • Allemagne",
@@ -906,16 +861,16 @@
                 goals_home: 0,
                 goals_away: 0,
                 confidence_grade: "A+",
-                confidence_score: 79,
-                stars: 4,
+                confidence_score: 81,
+                stars: 5,
                 recommended_pick: "Victoire Bayern Munich",
                 bookmaker_odd: 1.48,
-                final_probabilities: { "1": "65%", "N": "19%", "2": "16%" },
+                final_probabilities: { "1": "69.0%", "N": "17.5%", "2": "13.5%" },
                 bookmaker_odds: { home: 1.48, draw: 4.30, away: 5.80 },
                 top_3_safe_bets: [
-                    { market: "Double Chance", selection: "Double Chance Bayern Munich ou Nul (1X)", probability_pct: 84.0, odd: 1.15, stars: 5 },
-                    { market: "Nombre de buts (FT)", selection: "Plus de 2.5 buts", probability_pct: 69.0, odd: 1.55, stars: 4 },
-                    { market: "Issue du match (1N2)", selection: "Victoire Bayern Munich", probability_pct: 65.0, odd: 1.48, stars: 3 }
+                    { market: "Double Chance", selection: "Double Chance Bayern Munich ou Nul (1X)", probability_pct: 86.5, odd: 1.15, stars: 5 },
+                    { market: "Nombre de buts (FT)", selection: "Plus de 2.5 buts", probability_pct: 70.0, odd: 1.55, stars: 4 },
+                    { market: "Issue du match (1N2)", selection: "Victoire Bayern Munich", probability_pct: 69.0, odd: 1.48, stars: 4 }
                 ],
                 weather_summary: "Frais à Munich (9°C, pelouse hybride parfaite).",
                 home_absents: ["Hiroki Ito (pied)"],
@@ -923,13 +878,13 @@
                 tactical_context: "Domination territoriale constante du Bayern à l'Allianz Arena face à un Borussia moins solide à l'extérieur.",
                 secondary_markets: {
                     double_chance: {
-                        "1X": { prob: 84, odd: 1.15 },
-                        "12": { prob: 81, odd: 1.20 },
-                        "X2": { prob: 35, odd: 2.35 }
+                        "1X": { prob: 86.5, odd: 1.15 },
+                        "12": { prob: 82.5, odd: 1.20 },
+                        "X2": { prob: 31.0, odd: 2.35 }
                     },
                     goals_25: {
-                        over: { prob: 69, odd: 1.55 },
-                        under: { prob: 31, odd: 2.35 }
+                        over: { prob: 70, odd: 1.55 },
+                        under: { prob: 30, odd: 2.35 }
                     },
                     btts: {
                         yes: { prob: 62, odd: 1.68 },
@@ -960,31 +915,9 @@
                 recommended_pick: "Victoire Inter Milan",
                 bookmaker_odd: 1.45,
                 pick_result: "WON",
-                final_probabilities: { "1": "66%", "N": "20%", "2": "14%" },
+                final_probabilities: { "1": "68%", "N": "19%", "2": "13%" },
                 bookmaker_odds: { home: 1.45, draw: 4.40, away: 6.20 },
                 ai_reasoning: "Succès maîtrisé à San Siro."
-            },
-            {
-                fixture_id: 9002,
-                locked: false,
-                league: "Serie A • Italie",
-                home_team: "AC Milan",
-                away_team: "Atalanta",
-                kickoff: new Date(Date.now() - 22 * 3600 * 1000).toISOString(),
-                venue: "San Siro",
-                status_short: "FT",
-                elapsed: 90,
-                goals_home: 2,
-                goals_away: 2,
-                confidence_grade: "A",
-                confidence_score: 66,
-                stars: 3,
-                recommended_pick: "Les 2 équipes marquent : Oui",
-                bookmaker_odd: 1.62,
-                pick_result: "WON",
-                final_probabilities: { "1": "41%", "N": "28%", "2": "31%" },
-                bookmaker_odds: { home: 2.30, draw: 3.40, away: 2.95 },
-                ai_reasoning: "Rencontre très ouverte avec des buts dans chaque camp."
             }
         ];
 
@@ -1049,6 +982,7 @@
                 renderVipTab();
             } else if (resolvedTab === "admin") {
                 loadAdminUsers();
+                renderAdminTab();
             }
         }
 
@@ -1129,7 +1063,10 @@
                 document.getElementById("mnav-admin")?.classList.toggle("hidden", !isAdmin);
                 startPresenceTracking();
                 renderVipTab();
-                if (isAdmin) loadAdminUsers();
+                if (isAdmin) {
+                    loadAdminUsers();
+                    renderAdminTab();
+                }
                 if (notify) showToast("Connexion réussie.");
             } else {
                 safeSetStorage("pp_session_user", "");
@@ -2389,7 +2326,7 @@
         // ==================== [FIN SOUS-BLOC 10D : BILAN & VIP] ====================
 
 
-        // ==================== [DEBUT SOUS-BLOC 10E : ADMINISTRATION & CHARGEMENT DONNEES] ====================
+        // ==================== [DEBUT SOUS-BLOC 10E : ADMINISTRATION, QUOTAS API & CHARGEMENT DONNEES] ====================
         async function loadAdminUsers() {
             if (sbClient && !isSandboxedPreview()) {
                 try {
@@ -2452,7 +2389,79 @@
             showToast(`Compte ${targetEmail} retiré.`);
         }
 
+        function renderAdminQuotaPanel() {
+            const panel = document.getElementById("admin-quota-panel");
+            if (!panel) return;
+
+            const q = SYSTEM_QUOTA_TELEMETRY || {};
+            const oddsLimit = Number(q.odds_monthly_limit || 20000);
+            const oddsRemStr = String(q.odds_requests_remaining || "N/A");
+            const oddsRemNum = /^\d+$/.test(oddsRemStr) ? parseInt(oddsRemStr, 10) : null;
+            const oddsUsedMonth = oddsRemNum !== null
+                ? Math.max(0, oddsLimit - oddsRemNum)
+                : Number(q.odds_calls_month || 0);
+            const oddsPct = Math.min(100, Math.round((oddsUsedMonth / oddsLimit) * 100));
+
+            const geminiFreeLimit = Number(q.gemini_free_search_limit || 5000);
+            const geminiCallsMonth = Number(q.gemini_calls_month || 0);
+            const geminiPct = Math.min(100, Math.round((geminiCallsMonth / geminiFreeLimit) * 100));
+            const geminiExhausted = Boolean(q.gemini_quota_exhausted);
+
+            const alerts = Array.isArray(q.alerts) ? q.alerts : [];
+            const lastRunStr = q.last_run_utc
+                ? new Date(q.last_run_utc).toLocaleString("fr-FR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })
+                : "En attente du prochain cron";
+
+            const alertBannerHtml = alerts.length > 0
+                ? `<div class="bg-rose-500/15 border border-rose-500/50 rounded-xl p-3 text-rose-200 space-y-1">
+                    <p class="font-black text-rose-300">🚨 ALERTE QUOTA API DÉTECTÉE</p>
+                    <ul class="list-disc pl-4 space-y-0.5">
+                        ${alerts.map(a => `<li>${escapeHtml(a)}</li>`).join("")}
+                    </ul>
+                   </div>`
+                : `<div class="bg-emerald-500/10 border border-emerald-500/30 rounded-xl px-3 py-2 text-emerald-300 font-semibold flex items-center justify-between gap-2">
+                    <span>✅ Quotas API nominaux (Caches actifs : Odds 60 min • Gemini 6h)</span>
+                    <span class="text-[11px] text-slate-400">Dernier cron : ${escapeHtml(lastRunStr)}</span>
+                   </div>`;
+
+            panel.innerHTML = `
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <h3 class="font-extrabold text-sm text-white">📡 Suivi &amp; Alertes Quotas API (Mensuel)</h3>
+                    <span class="text-[11px] text-slate-400">Cadence GitHub Actions : toutes les 30 min</span>
+                </div>
+                ${alertBannerHtml}
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+                    <div class="bg-slate-900/90 border border-slate-800 rounded-xl p-3.5 space-y-2">
+                        <div class="flex items-center justify-between">
+                            <span class="font-extrabold text-sky-300">📊 The Odds API (Forfait 20 000 crédits)</span>
+                            <span class="font-black text-white">${oddsRemNum !== null ? oddsRemNum.toLocaleString("fr-FR") + " restants" : oddsUsedMonth + " utilisés"}</span>
+                        </div>
+                        <div class="w-full h-2 bg-slate-800 rounded-full overflow-hidden">
+                            <div style="width:${oddsPct}%" class="h-full ${oddsPct >= 85 ? 'bg-rose-500' : (oddsPct >= 65 ? 'bg-amber-400' : 'bg-sky-400')}"></div>
+                        </div>
+                        <p class="text-[11px] text-slate-400">
+                            Consommation : <strong class="text-slate-200">${oddsUsedMonth.toLocaleString("fr-FR")} / ${oddsLimit.toLocaleString("fr-FR")}</strong> (${oddsPct}%) • Dernier run : ${Number(q.odds_calls_last_run || 0)} req (cache hits : ${Number(q.odds_cache_hits || 0)})
+                        </p>
+                    </div>
+
+                    <div class="bg-slate-900/90 border border-slate-800 rounded-xl p-3.5 space-y-2">
+                        <div class="flex items-center justify-between">
+                            <span class="font-extrabold text-emerald-300">🧠 Gemini API (Budget 15 €/mois + 5 000 Search)</span>
+                            <span class="font-black ${geminiExhausted ? 'text-rose-400' : 'text-white'}">${geminiExhausted ? 'ÉPUISÉ (429)' : geminiCallsMonth.toLocaleString("fr-FR") + ' / ' + geminiFreeLimit.toLocaleString("fr-FR")}</span>
+                        </div>
+                        <div class="w-full h-2 bg-slate-800 rounded-full overflow-hidden">
+                            <div style="width:${geminiPct}%" class="h-full ${geminiExhausted || geminiPct >= 90 ? 'bg-rose-500' : (geminiPct >= 70 ? 'bg-amber-400' : 'bg-emerald-400')}"></div>
+                        </div>
+                        <p class="text-[11px] text-slate-400">
+                            Recherches Search gratuites : <strong class="text-slate-200">${geminiPct}%</strong> utilisées • Dernier run : ${Number(q.gemini_calls_last_run || 0)} appel(s) (cache hits : ${Number(q.gemini_cache_hits || 0)})
+                        </p>
+                    </div>
+                </div>
+            `;
+        }
+
         function renderAdminTab() {
+            renderAdminQuotaPanel();
             const box = document.getElementById("admin-users-list");
             const kpiBox = document.getElementById("admin-kpi-cards");
             const search = (document.getElementById("admin-search-user")?.value || "").trim().toLowerCase();
@@ -2529,7 +2538,12 @@
                         .order("updated_at", { ascending: false })
                         .limit(400);
                     if (!error && Array.isArray(data) && data.length > 0) {
+                        const sysRow = data.find(r => Number(r.fixture_id) === -999999);
+                        if (sysRow && sysRow.payload) {
+                            SYSTEM_QUOTA_TELEMETRY = sysRow.payload;
+                        }
                         const parsedRows = data
+                            .filter(r => Number(r.fixture_id) !== -999999)
                             .map(row => ({
                                 fixture_id: row.fixture_id,
                                 match_label: row.match_label,
@@ -2560,6 +2574,7 @@
             renderMatches();
             renderSelectionsTab(false);
             renderHistoryTab();
+            renderAdminTab();
         }
 
         window.addEventListener("DOMContentLoaded", () => {
@@ -2572,7 +2587,7 @@
             loadMatchesData();
             renderVipTab();
         });
-        // ==================== [FIN SOUS-BLOC 10E : ADMINISTRATION & CHARGEMENT DONNEES] ====================
+        // ==================== [FIN SOUS-BLOC 10E : ADMINISTRATION, QUOTAS API & CHARGEMENT DONNEES] ====================
     </script>
 </body>
 </html>
