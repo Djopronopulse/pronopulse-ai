@@ -90,107 +90,132 @@ CUP_TO_DOMESTIC_SLUGS: Dict[str, List[str]] = {
 
 _GEO_CACHE: Dict[str, Optional[Tuple[float, float]]] = {}
 _ROSTER_CACHE: Dict[str, Dict] = {}
+_ODDS_API_CACHE: Dict[str, List[Dict]] = {}
 _GEMINI_SEM = Semaphore(3)
 _RESOLVED_GEMINI_MODEL: Optional[str] = None
 
+# Correspondance optionnelle vers les clés sport de The Odds API
+ESPN_TO_ODDS_SPORT_KEY: Dict[str, str] = {
+    "fra.1": "soccer_france_ligue_one",
+    "fra.2": "soccer_france_ligue_two",
+    "eng.1": "soccer_epl",
+    "eng.2": "soccer_efl_champ",
+    "eng.fa": "soccer_fa_cup",
+    "eng.league_cup": "soccer_england_efl_cup",
+    "esp.1": "soccer_spain_la_liga",
+    "esp.2": "soccer_spain_segunda_division",
+    "esp.copa_del_rey": "soccer_spain_copa_del_rey",
+    "ita.1": "soccer_italy_serie_a",
+    "ita.2": "soccer_italy_serie_b",
+    "ita.coppa_italia": "soccer_italy_coppa_italia",
+    "ger.1": "soccer_germany_bundesliga",
+    "ger.2": "soccer_germany_bundesliga2",
+    "ger.dfb_pokal": "soccer_germany_dfb_pokal",
+    "por.1": "soccer_portugal_primeira_liga",
+    "ned.1": "soccer_netherlands_eredivisie",
+    "bel.1": "soccer_belgium_first_div",
+    "tur.1": "soccer_turkey_super_league",
+    "gre.1": "soccer_greece_super_league",
+    "bra.1": "soccer_brazil_campeonato",
+    "usa.1": "soccer_usa_mls",
+    "mex.1": "soccer_mexico_ligamx",
+    "uefa.champions": "soccer_uefa_champs_league",
+    "uefa.europa": "soccer_uefa_europa_league",
+    "uefa.europa.conf": "soccer_uefa_europa_conference_league",
+}
+
+
+def _norm_team(name: str) -> str:
+    """Normalise un nom d'équipe pour faciliter les correspondances entre sources."""
+    txt = (name or "").lower()
+    for token in (
+        "fc ", "cf ", "sc ", "ac ", "as ", "rc ", "cd ", "ud ", "sd ", "bv ",
+        "afc ", "bfc ", "vfb ", "vfl ", "rb ", "1. ", "real ", "club ",
+        "united", "city", "athletic", "atletico", "atlético", "deportivo",
+        "olympique", "sporting", "inter", "saint-germain", "saint etienne",
+        "saint-étienne", "borussia", " eintracht", "fk ", "sk ", "nk "
+    ):
+        txt = txt.replace(token, " ")
+    return re.sub(r"[^a-z0-9]+", "", txt)
+
+
+def _geocode_city(city: str) -> Optional[Tuple[float, float]]:
+    """Géocode une ville via Open-Meteo avec mise en cache mémoire."""
+    key = city.strip().lower()
+    if key in _GEO_CACHE:
+        return _GEO_CACHE[key]
+    try:
+        r = requests.get(
+            "https://geocoding-api.open-meteo.com/v1/search",
+            params={"name": city, "count": 1, "language": "fr"},
+            timeout=3,
+        )
+        results = (r.json() or {}).get("results") or []
+        if results:
+            coords = (float(results[0]["latitude"]), float(results[0]["longitude"]))
+            _GEO_CACHE[key] = coords
+            return coords
+    except Exception:
+        pass
+    _GEO_CACHE[key] = None
+    return None
+
+
+def compute_travel_distance_km(away_team: str, destination_city: str) -> int:
+    """Estime la distance de déplacement du club visiteur vers la ville du match."""
+    away_coords = _geocode_city(re.sub(r"\b(FC|CF|SC|AC|AS|CD|UD|AFC|RB|1\. FC|VfB|VfL)\b", "", away_team or "", flags=re.I).strip())
+    dest_coords = _geocode_city(destination_city or "")
+    if not away_coords or not dest_coords:
+        return 0
+    lat1, lon1 = away_coords
+    lat2, lon2 = dest_coords
+    r_earth = 6371.0
+    p1, p2 = math.radians(lat1), math.radians(lat2)
+    dp = math.radians(lat2 - lat1)
+    dl = math.radians(lon2 - lon1)
+    a = math.sin(dp / 2) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(dl / 2) ** 2
+    return int(round(2 * r_earth * math.atan2(math.sqrt(a), math.sqrt(max(0.0, 1.0 - a)))))
+
 
 def resolve_available_gemini_model() -> Optional[str]:
-    """Détecte automatiquement le modèle Gemini actif et compatible generateContent sur la clé API."""
+    """Résout dynamiquement un modèle Gemini compatible avec la clé et l'API."""
     global _RESOLVED_GEMINI_MODEL
     if _RESOLVED_GEMINI_MODEL:
         return _RESOLVED_GEMINI_MODEL
     if not GEMINI_API_KEY or not HAS_GENAI_SDK:
         return None
+    preferred = [
+        "gemini-2.5-flash",
+        "gemini-2.0-flash",
+        "gemini-flash-latest",
+        "gemini-3-flash-preview",
+    ]
     try:
         client = genai.Client(api_key=GEMINI_API_KEY, http_options=types.HttpOptions(api_version="v1beta"))
-        available_names: List[str] = []
-        for mod in client.models.list():
-            m_name = getattr(mod, "name", "") or ""
-            methods = getattr(mod, "supported_generation_methods", None) or getattr(mod, "supported_actions", None) or []
-            if "generateContent" in methods or not methods:
-                short = m_name.replace("models/", "")
-                if "gemini" in short and "embedding" not in short and "imagen" not in short and "veo" not in short:
-                    available_names.append(short)
-        for preferred in (
-            "gemini-3-flash-preview",
-            "gemini-3.1-flash-lite-preview",
-            "gemini-2.5-flash",
-            "gemini-2.5-pro",
-            "gemini-3.1-pro-preview",
-        ):
-            if preferred in available_names:
-                _RESOLVED_GEMINI_MODEL = preferred
-                return preferred
-        flash_any = next((n for n in available_names if "flash" in n), None)
-        if flash_any:
-            _RESOLVED_GEMINI_MODEL = flash_any
-            return flash_any
-        if available_names:
-            _RESOLVED_GEMINI_MODEL = available_names[0]
-            return available_names[0]
-    except Exception as exc:
-        print(f"[Gemini List Info] {str(exc)[:140]}", flush=True)
-    _RESOLVED_GEMINI_MODEL = "gemini-3-flash-preview"
+        available = []
+        for m in client.models.list():
+            m_name = (getattr(m, "name", "") or "").replace("models/", "")
+            if m_name and "flash" in m_name.lower() and "image" not in m_name.lower() and "audio" not in m_name.lower():
+                available.append(m_name)
+        for pref in preferred:
+            if pref in available:
+                _RESOLVED_GEMINI_MODEL = pref
+                return _RESOLVED_GEMINI_MODEL
+        if available:
+            _RESOLVED_GEMINI_MODEL = available[0]
+            return _RESOLVED_GEMINI_MODEL
+    except Exception:
+        pass
+    _RESOLVED_GEMINI_MODEL = "gemini-2.5-flash"
     return _RESOLVED_GEMINI_MODEL
 
-def _geocode_city(city_name: str) -> Optional[Tuple[float, float]]:
-    """Résout les coordonnées géographiques (latitude, longitude) d'une ville via Open-Meteo."""
-    clean_city = re.sub(r"\(.*?\)", "", (city_name or "")).split(",")[-1].strip()
-    if not clean_city or len(clean_city) < 3:
-        return None
-    if clean_city not in _GEO_CACHE:
-        try:
-            geo_r = requests.get(
-                "https://geocoding-api.open-meteo.com/v1/search",
-                params={"name": clean_city, "count": 1, "language": "fr", "format": "json"},
-                timeout=4,
-            )
-            results = (geo_r.json() or {}).get("results") or []
-            if results:
-                _GEO_CACHE[clean_city] = (float(results[0]["latitude"]), float(results[0]["longitude"]))
-            else:
-                _GEO_CACHE[clean_city] = None
-        except Exception:
-            _GEO_CACHE[clean_city] = None
-    return _GEO_CACHE.get(clean_city)
 
-
-def compute_travel_distance_km(away_team: str, stadium_city: str) -> int:
-    """Calcule la distance approximative à vol d'oiseau (en km) entre la ville visiteuse et le stade."""
-    try:
-        c_away = _geocode_city(away_team)
-        c_dest = _geocode_city(stadium_city)
-        if not c_away or not c_dest:
-            return 0
-        lat1, lon1 = math.radians(c_away[0]), math.radians(c_away[1])
-        lat2, lon2 = math.radians(c_dest[0]), math.radians(c_dest[1])
-        dlat, dlon = lat2 - lat1, lon2 - lon1
-        a = math.sin(dlat / 2) ** 2 + math.cos(lat1) * math.cos(lat2) * (math.sin(dlon / 2) ** 2)
-        return int(round(6371.0 * 2 * math.asin(min(1.0, math.sqrt(a)))))
-    except Exception:
-        return 0
-
-
-def _norm_team(name: str) -> str:
-    cleaned = (name or "").lower()
-    for prefix in ("fc ", "cf ", "ac ", "as ", "sc ", "rc ", "ogc ", "olympique ", "real ", "sporting ", "athletic ", "inter ", "rb ", "bayer ", "borussia ", "vfb ", "sv "):
-        if cleaned.startswith(prefix):
-            cleaned = cleaned[len(prefix):]
-    return re.sub(r"[^a-z0-9]", "", cleaned)
-
-
-def fetch_team_roster_and_injuries(slug: str, team_name: str, is_home: bool) -> Dict:
-    """Récupère les attaquants/milieux ET les joueurs blessés/suspendus depuis l'effectif officiel ESPN."""
-    cache_key = f"{slug}:{team_name.lower()}:{is_home}"
+def fetch_team_roster_and_injuries(slug: str, team_name: str, is_home: bool = True) -> Dict:
+    """Récupère les joueurs offensifs/buteurs et d'éventuelles blessures depuis l'effectif ESPN."""
+    cache_key = f"{slug}::{team_name.lower().strip()}"
     if cache_key in _ROSTER_CACHE:
         return _ROSTER_CACHE[cache_key]
-
-    fallback_scorers = [
-        {"player": f"{team_name} — Attaquant 1", "team": team_name, "odd": 2.45 if is_home else 2.75, "prob": 38 if is_home else 34},
-        {"player": f"{team_name} — Attaquant 2", "team": team_name, "odd": 3.10 if is_home else 3.45, "prob": 30 if is_home else 27},
-        {"player": f"{team_name} — Milieu offensif", "team": team_name, "odd": 3.85 if is_home else 4.20, "prob": 22 if is_home else 19},
-    ]
-    out_data = {"scorers": fallback_scorers, "absents": [], "squad_names": []}
+    out_data = {"scorers": [], "absents": [], "squad_names": []}
     if not slug or not team_name:
         return out_data
 
@@ -281,7 +306,7 @@ def fetch_team_roster_and_injuries(slug: str, team_name: str, is_home: bool) -> 
 
 
 def fetch_event_injuries_and_lineups(slug: str, event_id: str, home_team: str, away_team: str) -> Dict:
-    """Récupère les joueurs blessés/absents et les feuilles de match (compositions officielles) via ESPN summary."""
+    """Récupère les joueurs blessés/absents, les feuilles de match ET les cotes éventuelles via ESPN summary."""
     result = {
         "home_absents": [],
         "away_absents": [],
@@ -290,6 +315,7 @@ def fetch_event_injuries_and_lineups(slug: str, event_id: str, home_team: str, a
         "home_squad_sheet": [],
         "away_squad_sheet": [],
         "lineups_confirmed": False,
+        "espn_odds": None,
     }
     if not slug or not event_id:
         return result
@@ -299,6 +325,38 @@ def fetch_event_injuries_and_lineups(slug: str, event_id: str, home_team: str, a
         if r.status_code != 200:
             return result
         data = r.json() or {}
+
+        # Extraction éventuelle des cotes (pickcenter / odds) présentes sur l'événement ESPN
+        pickcenter = data.get("pickcenter") or []
+        if pickcenter and isinstance(pickcenter, list):
+            pc = pickcenter[0] or {}
+            h_odds = (((pc.get("homeTeamOdds") or {}).get("moneyLine")) or ((pc.get("homeTeamOdds") or {}).get("odds")))
+            a_odds = (((pc.get("awayTeamOdds") or {}).get("moneyLine")) or ((pc.get("awayTeamOdds") or {}).get("odds")))
+            d_odds = (((pc.get("drawOdds") or {}).get("moneyLine")) or ((pc.get("drawOdds") or {}).get("odds")))
+
+            def _to_decimal_odd(val) -> Optional[float]:
+                try:
+                    f = float(val)
+                    if f >= 1.01 and f <= 50.0:
+                        return round(f, 2)
+                    # Conversion cote américaine (ex: -220 ou +420) en cote décimale
+                    if f <= -100:
+                        return round(1.0 + (100.0 / abs(f)), 2)
+                    if f >= 100:
+                        return round(1.0 + (f / 100.0), 2)
+                except Exception:
+                    return None
+                return None
+
+            oh_d = _to_decimal_odd(h_odds)
+            oa_d = _to_decimal_odd(a_odds)
+            od_d = _to_decimal_odd(d_odds)
+            if oh_d and oa_d:
+                if not od_d:
+                    imp_h, imp_a = 1.0 / oh_d, 1.0 / oa_d
+                    rem = max(0.08, 1.04 - (imp_h + imp_a))
+                    od_d = round(max(2.60, 1.0 / rem), 2)
+                result["espn_odds"] = {"home": oh_d, "draw": od_d, "away": oa_d}
 
         h_norm = _norm_team(home_team)
         a_norm = _norm_team(away_team)
@@ -657,32 +715,124 @@ def fetch_all_matches(max_matches: int = 250) -> List[Dict]:
         m["home_lineup"] = summary_info["home_lineup"]
         m["away_lineup"] = summary_info["away_lineup"]
         m["lineups_confirmed"] = summary_info["lineups_confirmed"]
+        if summary_info.get("espn_odds"):
+            m["bookmaker_odds_real"] = summary_info["espn_odds"]
         return m
 
     with ThreadPoolExecutor(max_workers=10) as pool:
         ordered = list(pool.map(_attach_details, ordered))
 
+    # Enrichissement optionnel via The Odds API si ODDS_API_KEY est configurée
+    real_odds_applied = 0
+    if ODDS_API_KEY:
+        active_sports = sorted({
+            ESPN_TO_ODDS_SPORT_KEY[m["espn_slug"]]
+            for m in ordered
+            if m.get("espn_slug") in ESPN_TO_ODDS_SPORT_KEY
+        })
+        for sp_key in active_sports[:12]:
+            try:
+                API_USAGE_STATS["odds_api_calls"] += 1
+                resp = requests.get(
+                    f"https://api.the-odds-api.com/v4/sports/{sp_key}/odds",
+                    params={
+                        "apiKey": ODDS_API_KEY,
+                        "regions": "eu,uk",
+                        "markets": "h2h",
+                        "oddsFormat": "decimal",
+                    },
+                    timeout=6,
+                )
+                rem_hdr = resp.headers.get("x-requests-remaining")
+                if rem_hdr:
+                    API_USAGE_STATS["odds_requests_remaining"] = rem_hdr
+                if resp.status_code == 200 and isinstance(resp.json(), list):
+                    _ODDS_API_CACHE[sp_key] = resp.json()
+                else:
+                    print(f"[Odds API Info:{sp_key}] HTTP {resp.status_code} : {(resp.text or '')[:100]}", flush=True)
+            except Exception as exc:
+                print(f"[Odds API Err:{sp_key}] {str(exc)[:100]}", flush=True)
+                continue
+
+        for m in ordered:
+            sp_key = ESPN_TO_ODDS_SPORT_KEY.get(m.get("espn_slug") or "")
+            events_odds = _ODDS_API_CACHE.get(sp_key) or []
+            h_full = (m.get("home_team") or "").lower().strip()
+            a_full = (m.get("away_team") or "").lower().strip()
+            h_n = _norm_team(m.get("home_team") or "")
+            a_n = _norm_team(m.get("away_team") or "")
+            for ev_o in events_odds:
+                o_h_full = (ev_o.get("home_team") or "").lower().strip()
+                o_a_full = (ev_o.get("away_team") or "").lower().strip()
+                o_h = _norm_team(ev_o.get("home_team") or "")
+                o_a = _norm_team(ev_o.get("away_team") or "")
+                match_h = (h_full and o_h_full and (h_full in o_h_full or o_h_full in h_full)) or (len(h_n) >= 3 and (h_n in o_h or o_h in h_n))
+                match_a = (a_full and o_a_full and (a_full in o_a_full or o_a_full in a_full)) or (len(a_n) >= 3 and (a_n in o_a or o_a in a_n))
+                if match_h and match_a:
+                    h_list, d_list, a_list = [], [], []
+                    for bm in ev_o.get("bookmakers") or []:
+                        for mkt in bm.get("markets") or []:
+                            if mkt.get("key") != "h2h":
+                                continue
+                            for oc in mkt.get("outcomes") or []:
+                                oc_raw = (oc.get("name") or "").lower().strip()
+                                oc_norm = _norm_team(oc.get("name") or "")
+                                price = oc.get("price")
+                                if not isinstance(price, (int, float)) or price <= 1.01:
+                                    continue
+                                if oc_norm == "draw" or "nul" in oc_raw or "draw" in oc_raw:
+                                    d_list.append(float(price))
+                                elif (h_full and (h_full in oc_raw or oc_raw in h_full)) or (len(h_n) >= 3 and (oc_norm in h_n or h_n in oc_norm)):
+                                    h_list.append(float(price))
+                                elif (a_full and (a_full in oc_raw or oc_raw in a_full)) or (len(a_n) >= 3 and (oc_norm in a_n or a_n in oc_norm)):
+                                    a_list.append(float(price))
+                    if h_list and a_list:
+                        m["bookmaker_odds_real"] = {
+                            "home": round(sum(h_list) / len(h_list), 2),
+                            "draw": round(sum(d_list) / len(d_list), 2) if d_list else 3.50,
+                            "away": round(sum(a_list) / len(a_list), 2),
+                        }
+                        real_odds_applied += 1
+                    break
+
+    print(
+        f"[Odds API Résumé] {real_odds_applied} match(s) enrichi(s) | "
+        f"Requêtes utilisées: {API_USAGE_STATS['odds_api_calls']} | Restantes: {API_USAGE_STATS['odds_requests_remaining']}",
+        flush=True,
+    )
     return ordered
 
 
 def compute_basic_payload(m: Dict) -> Dict:
-    """Calcule un payload complet avec probabilités 1N2, analyse détaillée, absents, compositions et marchés."""
+    """Calcule un payload complet en priorisant les vraies cotes bookmakers (The Odds API / ESPN) puis le classement."""
     home = m["home_team"]
     away = m["away_team"]
     h_st = m.get("home_standing") or {}
     a_st = m.get("away_standing") or {}
     h_rank = int(h_st.get("rank") or 10)
     a_rank = int(a_st.get("rank") or 10)
-    diff = (a_rank - h_rank) * 0.015 + 0.08
-    p1 = max(0.15, min(0.80, 0.45 + diff))
-    p2 = max(0.10, min(0.75, 0.30 - diff * 0.8))
-    pn = max(0.12, 1.0 - p1 - p2)
-    tot = p1 + pn + p2
-    p1, pn, p2 = p1 / tot, pn / tot, p2 / tot
 
-    oh = round(max(1.18, min(7.50, 0.94 / p1)), 2)
-    od = round(max(2.70, min(6.50, 0.94 / pn)), 2)
-    oa = round(max(1.20, min(8.50, 0.94 / p2)), 2)
+    real_odds = m.get("bookmaker_odds_real")
+    if real_odds and real_odds.get("home") and real_odds.get("away"):
+        oh = round(float(real_odds["home"]), 2)
+        oa = round(float(real_odds["away"]), 2)
+        od = round(float(real_odds.get("draw") or 3.50), 2)
+        raw_p1 = 1.0 / oh
+        raw_pn = 1.0 / od
+        raw_p2 = 1.0 / oa
+        tot = raw_p1 + raw_pn + raw_p2
+        p1, pn, p2 = raw_p1 / tot, raw_pn / tot, raw_p2 / tot
+    else:
+        diff = (a_rank - h_rank) * 0.015 + 0.08
+        p1 = max(0.15, min(0.80, 0.45 + diff))
+        p2 = max(0.10, min(0.75, 0.30 - diff * 0.8))
+        pn = max(0.12, 1.0 - p1 - p2)
+        tot = p1 + pn + p2
+        p1, pn, p2 = p1 / tot, pn / tot, p2 / tot
+
+        oh = round(max(1.18, min(7.50, 0.94 / p1)), 2)
+        od = round(max(2.70, min(6.50, 0.94 / pn)), 2)
+        oa = round(max(1.20, min(8.50, 0.94 / p2)), 2)
 
     if p1 >= p2 and p1 >= pn:
         pick, odd, prob_best = f"Victoire {home}", oh, p1
@@ -693,7 +843,7 @@ def compute_basic_payload(m: Dict) -> Dict:
 
     if prob_best >= 0.62 and odd <= 1.65:
         conf_grade = "A+"
-    elif prob_best >= 0.55 and odd <= 1.82:
+    elif prob_best >= 0.55 and odd <= 1.85:
         conf_grade = "A"
     else:
         conf_grade = "B"
@@ -833,6 +983,7 @@ def main():
     detected_model = resolve_available_gemini_model()
     print(
         f"[Démarrage] GEMINI_API_KEY={'OK' if GEMINI_API_KEY else 'ABSENTE'} | "
+        f"ODDS_API_KEY={'OK' if ODDS_API_KEY else 'ABSENTE'} | "
         f"MODEL={detected_model} | HAS_GENAI_SDK={HAS_GENAI_SDK} | SUPABASE={'OK' if SUPABASE_URL else 'ABSENT'}",
         flush=True,
     )
