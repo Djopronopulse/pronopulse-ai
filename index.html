@@ -339,6 +339,10 @@
                             <option value="LIVE">🔴 En direct uniquement</option>
                             <option value="NS">🕒 À venir uniquement</option>
                         </select>
+                        <select id="filter-horizon" onchange="renderMatches()" class="bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs font-semibold text-emerald-300 focus:outline-none focus:border-emerald-500">
+                            <option value="24H">📅 Prochaines 24h</option>
+                            <option value="48H">🗓️ Prochaines 48h (Week-end)</option>
+                        </select>
                         <select id="sort-matches" onchange="renderMatches()" class="bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs font-semibold text-sky-300 focus:outline-none focus:border-emerald-500">
                             <option value="KICKOFF_ASC">🕒 Début : Plus proche → Plus éloigné</option>
                             <option value="KICKOFF_DESC">⏳ Début : Plus éloigné → Plus proche</option>
@@ -1745,14 +1749,19 @@
 
             const leagueFilter = document.getElementById("filter-league")?.value || "ALL";
             const statusFilter = document.getElementById("filter-status")?.value || "ALL";
+            const horizonFilter = document.getElementById("filter-horizon")?.value || "24H";
             const sortOrder = document.getElementById("sort-matches")?.value || "KICKOFF_ASC";
             const search = (document.getElementById("search-team")?.value || "").trim().toLowerCase();
             const selectedLeagues = getSelectedLeagues();
             const favs = getUserFavorites();
+            const nowMs = Date.now();
+            const maxHorizonMs = horizonFilter === "24H" ? (nowMs + 26 * 3600 * 1000) : (nowMs + 50 * 3600 * 1000);
 
             const filtered = ALL_MATCHES.filter(m => {
                 const eff = getEffectiveMatchStatus(m);
                 if (eff.status === "FT") return false;
+                const koMs = m.kickoff ? Date.parse(m.kickoff) : NaN;
+                if (eff.status !== "LIVE" && !isNaN(koMs) && koMs > maxHorizonMs) return false;
                 if (leagueFilter !== "ALL" && m.league !== leagueFilter) return false;
                 if (selectedLeagues.length > 0 && !selectedLeagues.includes(m.league)) return false;
                 if (statusFilter === "LIVE" && eff.status !== "LIVE") return false;
@@ -1801,7 +1810,13 @@
                 const eff = getEffectiveMatchStatus(m);
                 const isLive = eff.status === "LIVE";
                 const isFav = favs.includes(m.fixture_id);
-                const koDate = m.kickoff ? new Date(m.kickoff).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }) : "--:--";
+                const koObj = m.kickoff ? new Date(m.kickoff) : null;
+                const isTomorrowOrLater = koObj && (koObj.toDateString() !== new Date().toDateString());
+                const koDate = koObj
+                    ? (isTomorrowOrLater
+                        ? koObj.toLocaleDateString("fr-FR", { weekday: "short", day: "2-digit", month: "2-digit" }) + " " + koObj.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })
+                        : koObj.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }))
+                    : "--:--";
                 const locked = Boolean(m.locked);
                 const gradeColor = m.confidence_grade === "A+" ? "bg-emerald-500 text-slate-950" : (m.confidence_grade === "A" ? "bg-sky-500/20 text-sky-300 border border-sky-500/40" : "bg-slate-800 text-slate-300");
 
@@ -2210,9 +2225,11 @@
         function resetAllMatchFilters() {
             const sel = document.getElementById("filter-league");
             const st = document.getElementById("filter-status");
+            const hz = document.getElementById("filter-horizon");
             const srch = document.getElementById("search-team");
             if (sel) sel.value = "ALL";
             if (st) st.value = "ALL";
+            if (hz) hz.value = "24H";
             if (srch) srch.value = "";
             clearSelectedLeagues();
             setQuickChip("ALL");
