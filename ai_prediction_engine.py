@@ -128,6 +128,69 @@ def compute_travel_distance_km(away_team: str, stadium_city: str) -> int:
         return 0
 
 
+def fetch_event_injuries_and_lineups(slug: str, event_id: str, home_team: str, away_team: str) -> Dict:
+    """Récupère les joueurs blessés/absents et les feuilles de match (compositions) via l'endpoint ESPN summary."""
+    result = {
+        "home_absents": [],
+        "away_absents": [],
+        "home_lineup": [],
+        "away_lineup": [],
+        "lineups_confirmed": False,
+    }
+    if not slug or not event_id:
+        return result
+    try:
+        url = f"https://site.api.espn.com/apis/site/v2/sports/soccer/{slug}/summary"
+        r = requests.get(url, params={"event": event_id}, headers=BROWSER_HEADERS, timeout=5)
+        if r.status_code != 200:
+            return result
+        data = r.json() or {}
+
+        # 1. Extraction des blessés / absents (injuries)
+        h_norm = _norm_team(home_team)
+        a_norm = _norm_team(away_team)
+        for inj_group in data.get("injuries") or []:
+            t_obj = inj_group.get("team") or {}
+            t_name = (t_obj.get("displayName") or "").strip()
+            t_norm = _norm_team(t_name)
+            is_home_grp = (t_name.lower() == home_team.lower()) or (h_norm and h_norm in t_norm)
+            is_away_grp = (t_name.lower() == away_team.lower()) or (a_norm and a_norm in t_norm)
+            parsed_players: List[str] = []
+            for item in inj_group.get("injuries") or []:
+                ath = item.get("athlete") or {}
+                p_name = (ath.get("displayName") or ath.get("fullName") or "").strip()
+                if not p_name:
+                    continue
+                status_txt = (item.get("status") or ((item.get("type") or {}).get("description")) or "Absent").strip()
+                detail_txt = ((item.get("details") or {}).get("detail") or (item.get("details") or {}).get("type") or "").strip()
+                label = f"{p_name} ({detail_txt} - {status_txt})" if detail_txt else f"{p_name} ({status_txt})"
+                parsed_players.append(label)
+            if is_home_grp:
+                result["home_absents"].extend(parsed_players)
+            elif is_away_grp:
+                result["away_absents"].extend(parsed_players)
+
+        # 2. Extraction des feuilles de match / titulaires (rosters)
+        for roster_grp in data.get("rosters") or []:
+            ha = (roster_grp.get("homeAway") or "").lower()
+            starters: List[str] = []
+            for entry in roster_grp.get("roster") or []:
+                if entry.get("starter"):
+                    ath = entry.get("athlete") or {}
+                    p_name = (ath.get("displayName") or ath.get("fullName") or "").strip()
+                    if p_name:
+                        starters.append(p_name)
+            if starters:
+                result["lineups_confirmed"] = True
+                if ha == "home":
+                    result["home_lineup"] = starters[:11]
+                elif ha == "away":
+                    result["away_lineup"] = starters[:11]
+    except Exception:
+        pass
+    return result
+
+
 def fetch_stadium_weather(city_or_venue: str, kickoff_iso: str) -> Dict:
     """Récupère les conditions météo actuelles/prévues autour du stade via Open-Meteo."""
     default_weather = {
@@ -378,6 +441,17 @@ def fetch_all_matches(max_matches: int = 250) -> List[Dict]:
         dest = m.get("city") or m.get("venue") or ""
         m["weather_details"] = fetch_stadium_weather(dest, m.get("kickoff") or "")
         m["travel_distance_km"] = compute_travel_distance_km(m.get("away_team") or "", dest)
+        extra = fetch_event_injuries_and_lineups(
+            m.get("espn_slug") or "",
+            m.get("espn_event_id") or "",
+            m.get("home_team") or "",
+            m.get("away_team") or "",
+        )
+        m["home_absents"] = extra["home_absents"]
+        m["away_absents"] = extra["away_absents"]
+        m["home_lineup"] = extra["home_lineup"]
+        m["away_lineup"] = extra["away_lineup"]
+        m["lineups_confirmed"] = extra["lineups_confirmed"]
         return m
 
     with ThreadPoolExecutor(max_workers=10) as pool:
@@ -484,6 +558,9 @@ def compute_basic_payload(m: Dict) -> Dict:
         "weather_summary": weather_txt,
         "home_absents": m.get("home_absents") or [],
         "away_absents": m.get("away_absents") or [],
+        "home_lineup": m.get("home_lineup") or [],
+        "away_lineup": m.get("away_lineup") or [],
+        "lineups_confirmed": bool(m.get("lineups_confirmed")),
         "tactical_context": tactical_txt,
         "ai_reasoning": detailed_reasoning,
     }
