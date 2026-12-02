@@ -52,7 +52,7 @@
                             <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-ping"></span> LIVE IA
                         </span>
                     </div>
-                    <p class="text-[11px] text-slate-400 hidden sm:block">+25 Ligues &amp; Coupes Mondiales • Compatible Offre France</p>
+                    <p class="text-[11px] text-slate-400 hidden sm:block">+20 Ligues &amp; Coupes Mondiales • Compatible Offre France</p>
                 </div>
             </div>
 
@@ -2055,6 +2055,9 @@
             "eredivisie • pays-bas",
             "jupiler pro league • belgique",
             "süper lig • turquie",
+            "brasileirão série a • brésil",
+            "mls • états-unis & canada",
+            "liga mx • mexique",
             "ligue des champions • uefa",
             "europa league • uefa",
             "conference league • uefa"
@@ -2526,11 +2529,13 @@
                         .order("updated_at", { ascending: false })
                         .limit(400);
                     if (!error && Array.isArray(data) && data.length > 0) {
-                        const parsedRows = data.map(row => ({
-                            fixture_id: row.fixture_id,
-                            match_label: row.match_label,
-                            ...(row.payload || {})
-                        }));
+                        const parsedRows = data
+                            .map(row => ({
+                                fixture_id: row.fixture_id,
+                                match_label: row.match_label,
+                                ...(row.payload || {})
+                            }))
+                            .filter(m => isOfficialSupportedLeague(m.league));
                         const activeRows = parsedRows.filter(m => m.status_short !== "FT");
                         if (activeRows.length > 0) {
                             ALL_MATCHES = parsedRows;
