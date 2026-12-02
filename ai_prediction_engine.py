@@ -475,8 +475,6 @@ def fetch_all_matches(max_matches: int = 250) -> List[Dict]:
                             continue
                         h_st = _lookup_team_standing("gre.greek_cup", home_name)
                         a_st = _lookup_team_standing("gre.greek_cup", away_name)
-                        if not (bool(h_st) or bool(a_st)):
-                            continue
                         raw_id = str(ev.get("id") or f"{home_name}_{away_name}_{kickoff_raw[:10]}")
                         fid = (abs(hash(raw_id)) % 1500000000) + 400000000
                         all_raw.append({
@@ -504,6 +502,71 @@ def fetch_all_matches(max_matches: int = 250) -> List[Dict]:
                             "injuries_raw": [],
                             "lineups": {},
                         })
+        except Exception:
+            pass
+
+    # Complément direct FotMob (couvre 100 % des matchs de Coupe de Grèce / Greek Cup)
+    for d_str in (today_str, tomorrow_str):
+        try:
+            fm_res = requests.get(
+                "https://www.fotmob.com/api/matches",
+                params={"date": d_str, "timezone": "Europe/Paris", "ccode3": "FRA"},
+                headers=BROWSER_HEADERS,
+                timeout=6,
+            )
+            if fm_res.status_code != 200:
+                continue
+            for lg in (fm_res.json() or {}).get("leagues") or []:
+                lg_name = str(lg.get("name") or "")
+                ccode = str(lg.get("ccode") or "").upper()
+                is_greek_cup = (ccode == "GRE" and "cup" in lg_name.lower()) or ("greek cup" in lg_name.lower()) or ("kypello" in lg_name.lower())
+                if not is_greek_cup:
+                    continue
+                for m_fm in lg.get("matches") or []:
+                    st_fm = m_fm.get("status") or {}
+                    if st_fm.get("finished") or st_fm.get("cancelled"):
+                        continue
+                    home_name = ((m_fm.get("home") or {}).get("name") or "").strip()
+                    away_name = ((m_fm.get("away") or {}).get("name") or "").strip()
+                    if not home_name or not away_name:
+                        continue
+                    kickoff_raw = str(st_fm.get("utcTime") or "")
+                    try:
+                        ko_dt = datetime.fromisoformat(kickoff_raw.replace("Z", "+00:00"))
+                        if not st_fm.get("started") and ko_dt > horizon_utc:
+                            continue
+                    except Exception:
+                        pass
+                    is_live = bool(st_fm.get("started")) and not bool(st_fm.get("finished"))
+                    h_st = _lookup_team_standing("gre.greek_cup", home_name)
+                    a_st = _lookup_team_standing("gre.greek_cup", away_name)
+                    fm_id = int(m_fm.get("id") or 0)
+                    fid = (fm_id % 1500000000) + 450000000 if fm_id else ((abs(hash(f"{home_name}_{away_name}_{d_str}")) % 1500000000) + 450000000)
+                    all_raw.append({
+                        "fixture_id": fid,
+                        "espn_event_id": str(fm_id or fid),
+                        "espn_slug": "gre.greek_cup",
+                        "league": "Coupe de Grèce • Grèce",
+                        "home_team": home_name,
+                        "away_team": away_name,
+                        "kickoff": kickoff_raw,
+                        "venue": "Stade officiel • Grèce",
+                        "city": home_name,
+                        "status_short": "LIVE" if is_live else "NS",
+                        "elapsed": 45 if is_live else 0,
+                        "goals_home": int((m_fm.get("home") or {}).get("score") or 0),
+                        "goals_away": int((m_fm.get("away") or {}).get("score") or 0),
+                        "home_record": h_st.get("record") or "",
+                        "home_venue_record": h_st.get("record") or "",
+                        "away_record": a_st.get("record") or "",
+                        "away_venue_record": a_st.get("record") or "",
+                        "home_standing": h_st,
+                        "away_standing": a_st,
+                        "live_telemetry": {},
+                        "referee_name": "",
+                        "injuries_raw": [],
+                        "lineups": {},
+                    })
         except Exception:
             pass
 
