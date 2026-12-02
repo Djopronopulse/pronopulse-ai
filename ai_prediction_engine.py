@@ -344,7 +344,7 @@ def enrich_match_with_gemini_search(m: Dict) -> Dict:
             prompt = (
                 f"Match de football ({m.get('league')}) : {m.get('home_team')} vs {m.get('away_team')} "
                 f"(date : {m.get('kickoff')}). "
-                "Recherche les joueurs absents, blesses, malades ou suspendus (carton rouge) pour chaque equipe "
+                "Liste les joueurs absents, blesses, malades ou suspendus (carton rouge) pour chaque equipe "
                 "comme affiche sur Flashscore / L'Equipe / Kicker. "
                 "Reponds uniquement par un JSON valide avec ces 4 cles : "
                 '{"home_absents": ["Nom (motif exact, ex: Blessure au mollet, Carton rouge, Malade)"], '
@@ -356,7 +356,7 @@ def enrich_match_with_gemini_search(m: Dict) -> Dict:
                 model="gemini-2.5-flash",
                 contents=prompt,
                 config=types.GenerateContentConfig(
-                    tools=[{"google_search": {}}],
+                    tools=[types.Tool(google_search=types.GoogleSearch())],
                     temperature=0.1,
                 ),
             )
@@ -368,7 +368,9 @@ def enrich_match_with_gemini_search(m: Dict) -> Dict:
             parsed = json.loads(json_match.group(0))
             return parsed if isinstance(parsed, dict) else {}
         except Exception as exc:
-            if "429" in str(exc) or "quota" in str(exc).lower():
+            err_msg = str(exc)
+            print(f"[Gemini Search Info] {m.get('home_team')} vs {m.get('away_team')} : {err_msg[:140]}", flush=True)
+            if "429" in err_msg or "quota" in err_msg.lower():
                 GEMINI_QUOTA_EXHAUSTED = True
             return {}
 
@@ -784,6 +786,11 @@ def cleanup_unsupported_leagues_from_supabase() -> int:
 
 def main():
     t0 = time.time()
+    print(
+        f"[Démarrage] GEMINI_API_KEY={'OK' if GEMINI_API_KEY else 'ABSENTE'} | "
+        f"HAS_GENAI_SDK={HAS_GENAI_SDK} | SUPABASE={'OK' if SUPABASE_URL else 'ABSENT'}",
+        flush=True,
+    )
     removed = cleanup_unsupported_leagues_from_supabase()
     if removed:
         print(f"[Nettoyage] {removed} ancien(s) match(s) hors compétitions officielles supprimé(s).", flush=True)
