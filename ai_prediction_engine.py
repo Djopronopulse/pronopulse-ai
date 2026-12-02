@@ -1,8 +1,8 @@
 """
 PronoPulse AI - Moteur Backend IA (ESPN Parallèle + Météo Open-Meteo + Absents & Stars + Gemini Search + Modèle Poisson HT/FT)
 Calcule les espérances de buts (lambda_home, lambda_away), les probabilités d'issue (1/N/2),
-les lignes de buts & BTTS, les résultats à la mi-temps (HT), un score de confiance sur 100,
-une analyse détaillée et les 3 paris les plus sûrs par match.
+les lignes de buts & BTTS, les résultats à la mi-temps (HT), un score de confiance sur 100
+et une note en étoiles (1 à 5), une analyse détaillée et les 3 paris les plus sûrs par match.
 Fige strictement les pronostics d'avant-match dès le coup d'envoi (LIVE / FT).
 """
 
@@ -106,6 +106,20 @@ ESPN_TO_ODDS_SPORT_KEY: Dict[str, str] = {
     "uefa.europa": "soccer_uefa_europa_league",
     "uefa.europa.conf": "soccer_uefa_europa_conference_league",
 }
+
+
+def stars_from_confidence(score: float) -> int:
+    """Convertit un score de confiance (0-100) ou une probabilité en note de 1 à 5 étoiles."""
+    val = float(score or 0.0)
+    if val >= 80.0:
+        return 5
+    if val >= 68.0:
+        return 4
+    if val >= 56.0:
+        return 3
+    if val >= 45.0:
+        return 2
+    return 1
 
 
 def is_bettable_in_france(slug: str, league_label: str, event_name: str = "", stage_text: str = "") -> bool:
@@ -486,7 +500,7 @@ def enrich_match_with_gemini_search(m: Dict) -> Dict:
                     "1) les joueurs absents, blesses, malades ou suspendus (carton rouge) pour chaque equipe ; "
                     "2) d'eventuelles tensions dans les vestiaires, conflit joueur/entraineur, mise a l'ecart ou crise interne ; "
                     "3) une note tactique et une info sur les compositions. "
-                    "Reponds uniquement par un JSON valide avec ces 6 cles : "
+                    "Reponds uniquement par un JSON valide avec ces 7 cles : "
                     '{"home_absents": ["Nom (motif exact)"], '
                     '"away_absents": ["Nom (motif exact)"], '
                     '"home_morale_delta": 0, '
@@ -937,7 +951,7 @@ def _compute_absent_penalty(absents: List[str], scorers: List[Dict], lineup: Lis
         "haaland", "mbappe", "mbappé", "salah", "bellingham", "vinicius", "vinícius",
         "lewandowski", "kane", "saka", "palmer", "yamal", "foden", "odegaard", "ødegård",
         "dembele", "dembélé", "barcola", "martinez", "lautaro", "osimhen", "gyokeres",
-        "gyökeres", "wirtz", "musiala", "ison", "isak", "rodri", "valverde", "griezmann",
+        "gyökeres", "wirtz", "musiala", "isak", "rodri", "valverde", "griezmann",
     )
 
     total_drop = 0.0
@@ -953,23 +967,18 @@ def _compute_absent_penalty(absents: List[str], scorers: List[Dict], lineup: Lis
         is_starter = bool(p_norm and p_norm in starter_norms)
 
         if is_top_star:
-            # Star / buteur majeur : impact fort (-12 % sur l'espérance offensive, plafonné)
             drop = 0.12
             flagged_stars.append(f"{txt} [Star/Buteur clé]")
         elif is_key_scorer:
-            # Joueur offensif / buteur régulier : impact élevé (-8 %)
             drop = 0.08
             flagged_stars.append(f"{txt} [Attaquant/Buteur]")
         elif is_starter:
-            # Titulaire confirmé : impact modéré (-4 %)
             drop = 0.04
         else:
-            # Joueur lambda / rotation : impact léger (-1.5 %)
             drop = 0.015
 
         total_drop += drop
 
-    # Plafonnement global pour éviter de réduire l'équipe à zéro but
     capped_drop = min(0.32, total_drop)
     return round(1.0 - capped_drop, 4), flagged_stars
 
@@ -978,7 +987,8 @@ def compute_basic_payload(m: Dict) -> Dict:
     """
     Calcule les espérances de buts (lambda_home, lambda_away) à partir des cotes ou du classement,
     des profils offensifs/défensifs, des stars absentes, de la météo, de la distance et des tensions presse,
-    puis déduit les probabilités FT, buts, BTTS, mi-temps (HT), le score de confiance et le Top 3 paris sûrs.
+    puis déduit les probabilités FT, buts, BTTS, mi-temps (HT), le score de confiance (0-100 et 1-5 étoiles)
+    et le Top 3 paris les plus sûrs.
     """
     home = m["home_team"]
     away = m["away_team"]
@@ -1031,7 +1041,6 @@ def compute_basic_payload(m: Dict) -> Dict:
     h_abs_mult, h_star_flags = _compute_absent_penalty(h_abs, home_scorers, m.get("home_lineup") or [])
     a_abs_mult, a_star_flags = _compute_absent_penalty(a_abs, away_scorers, m.get("away_lineup") or [])
 
-    # Si l'attaquant star adverse est absent, la défense locale respire un peu plus (+4% de solidité)
     if a_star_flags:
         lam_h *= 1.04
     if h_star_flags:
@@ -1097,7 +1106,6 @@ def compute_basic_payload(m: Dict) -> Dict:
                     p_over[line] += prob_ij
 
     if has_real_odds:
-        # Mélange pondéré entre modèle statistique ajusté (absents/météo/tensions) et marché bookmaker
         p1 = 0.55 * p1 + 0.45 * base_p1
         pn = 0.55 * pn + 0.45 * base_pn
         p2 = 0.55 * p2 + 0.45 * base_p2
@@ -1163,7 +1171,7 @@ def compute_basic_payload(m: Dict) -> Dict:
     else:
         pick, odd, prob_best = "Match Nul", od, pn
 
-    # Score de confiance sur 100 directement lié à la probabilité estimée et à la cohérence des signaux
+    # Score de confiance sur 100 et étoiles (1 à 5)
     signal_bonus = 0.0
     if (h_star_flags and pick == f"Victoire {away}") or (a_star_flags and pick == f"Victoire {home}"):
         signal_bonus += 4.0
@@ -1173,6 +1181,7 @@ def compute_basic_payload(m: Dict) -> Dict:
         signal_bonus -= 3.0
 
     confidence_score = int(max(35, min(96, round(prob_best * 100 + signal_bonus))))
+    match_stars = stars_from_confidence(confidence_score)
 
     if confidence_score >= 70:
         conf_grade = "A+"
@@ -1181,7 +1190,7 @@ def compute_basic_payload(m: Dict) -> Dict:
     else:
         conf_grade = "B"
 
-    # Construction des marchés secondaires et sélection des 3 paris les plus sûrs
+    # Construction des marchés secondaires et sélection des 3 paris les plus sûrs (avec étoiles 1 à 5)
     dc_1x_prob = round(min(97.0, (p1 + pn) * 100), 1)
     dc_x2_prob = round(min(97.0, (pn + p2) * 100), 1)
     dc_12_prob = round(min(97.0, (p1 + p2) * 100), 1)
@@ -1202,6 +1211,11 @@ def compute_basic_payload(m: Dict) -> Dict:
     btts_odd_yes = round(max(1.10, 0.93 / p_btts_yes), 2)
     btts_odd_no = round(max(1.10, 0.93 / p_btts_no), 2)
 
+    dc_best_prob = max(dc_1x_prob, dc_x2_prob)
+    goals_best_prob = g15_entry["over_prob"] if g15_entry["over_prob"] >= 62.0 else max(g25_entry["over_prob"], g25_entry["under_prob"])
+    btts_best_prob = round(max(p_btts_yes, p_btts_no) * 100, 1)
+    ht_best_pct = round(ht_best_prob * 100, 1)
+
     candidate_bets = [
         {
             "market": "Issue du match (1N2)",
@@ -1209,38 +1223,42 @@ def compute_basic_payload(m: Dict) -> Dict:
             "probability_pct": round(prob_best * 100, 1),
             "odd": odd,
             "confidence_score": confidence_score,
+            "stars": match_stars,
         },
         {
             "market": "Double Chance",
             "selection": f"Double Chance {home} ou Nul (1X)" if dc_1x_prob >= dc_x2_prob else f"Double Chance Nul ou {away} (X2)",
-            "probability_pct": max(dc_1x_prob, dc_x2_prob),
-            "odd": round(max(1.05, 0.93 / max(0.10, max(dc_1x_prob, dc_x2_prob) / 100.0)), 2),
-            "confidence_score": int(max(40, min(97, round(max(dc_1x_prob, dc_x2_prob))))),
+            "probability_pct": dc_best_prob,
+            "odd": round(max(1.05, 0.93 / max(0.10, dc_best_prob / 100.0)), 2),
+            "confidence_score": int(max(40, min(97, round(dc_best_prob)))),
+            "stars": stars_from_confidence(dc_best_prob),
         },
         {
             "market": "Nombre de buts (FT)",
             "selection": "Plus de 1.5 buts" if g15_entry["over_prob"] >= 62.0 else ("Plus de 2.5 buts" if g25_entry["over_prob"] >= g25_entry["under_prob"] else "Moins de 3.5 buts"),
-            "probability_pct": g15_entry["over_prob"] if g15_entry["over_prob"] >= 62.0 else max(g25_entry["over_prob"], g25_entry["under_prob"]),
+            "probability_pct": goals_best_prob,
             "odd": g15_entry["over"] if g15_entry["over_prob"] >= 62.0 else (g25_entry["over"] if g25_entry["over_prob"] >= g25_entry["under_prob"] else goals_lines_payload["3.5"]["under"]),
-            "confidence_score": int(max(40, min(95, round(g15_entry["over_prob"] if g15_entry["over_prob"] >= 62.0 else max(g25_entry["over_prob"], g25_entry["under_prob"]))))),
+            "confidence_score": int(max(40, min(95, round(goals_best_prob)))),
+            "stars": stars_from_confidence(goals_best_prob),
         },
         {
             "market": "Les 2 équipes marquent (BTTS)",
             "selection": "Les 2 équipes marquent : Oui" if p_btts_yes >= p_btts_no else "Les 2 équipes marquent : Non",
-            "probability_pct": round(max(p_btts_yes, p_btts_no) * 100, 1),
+            "probability_pct": btts_best_prob,
             "odd": btts_odd_yes if p_btts_yes >= p_btts_no else btts_odd_no,
-            "confidence_score": int(max(40, min(95, round(max(p_btts_yes, p_btts_no) * 100)))),
+            "confidence_score": int(max(40, min(95, round(btts_best_prob)))),
+            "stars": stars_from_confidence(btts_best_prob),
         },
         {
             "market": "Résultat Mi-Temps (HT)",
             "selection": ht_pick,
-            "probability_pct": round(ht_best_prob * 100, 1),
+            "probability_pct": ht_best_pct,
             "odd": round(max(1.25, 0.90 / max(0.12, ht_best_prob)), 2),
-            "confidence_score": int(max(38, min(92, round(ht_best_prob * 100)))),
+            "confidence_score": int(max(38, min(92, round(ht_best_pct)))),
+            "stars": stars_from_confidence(ht_best_pct),
         },
     ]
 
-    # Déduplication par sélection et classement des 3 paris les plus sûrs (probabilité la plus élevée)
     seen_sels = set()
     unique_bets = []
     for cb in sorted(candidate_bets, key=lambda x: x["probability_pct"], reverse=True):
@@ -1272,7 +1290,7 @@ def compute_basic_payload(m: Dict) -> Dict:
         f"En {m['league']}, {home} ({h_rank_txt}) reçoit {away} ({a_rank_txt}) au {m['venue']}. "
         f"L'espérance de buts ajustée est de {lam_h:.2f} pour {home} et {lam_a:.2f} pour {away}, "
         f"soit {round(p1*100, 1)}% (1), {round(pn*100, 1)}% (N) et {round(p2*100, 1)}% (2). "
-        f"Pronostic principal : {pick} (@{odd}, score de confiance {confidence_score}/100, note {conf_grade}).{stars_note}{press_note}"
+        f"Pronostic principal : {pick} (@{odd}, confiance {match_stars}/5 étoiles [{confidence_score}/100], note {conf_grade}).{stars_note}{press_note}"
     )
     tactical_txt = (
         f"Mi-temps (HT) : {ht_pick} ({round(ht_best_prob*100, 1)}%), +0.5 but MT à {round(ht_over_05*100, 1)}%. "
@@ -1315,6 +1333,7 @@ def compute_basic_payload(m: Dict) -> Dict:
             "2": f"{round(p2*100, 1)}%",
         },
         "confidence_score": confidence_score,
+        "stars": match_stars,
         "confidence_grade": conf_grade,
         "top_3_safe_bets": top_3_safe_bets,
         "detailed_breakdown": {
@@ -1396,6 +1415,7 @@ def build_frozen_live_or_ft_payload(m: Dict, prev_payload: Optional[Dict]) -> Di
         "recommended_pick": None,
         "bookmaker_odd": None,
         "confidence_score": None,
+        "stars": None,
         "top_3_safe_bets": [],
         "final_probabilities": None,
         "confidence_grade": None,
