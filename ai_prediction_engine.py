@@ -10,9 +10,9 @@ import math
 import os
 import re
 import time
-from concurrent.futures import ThreadPoolExecutor, as_completed
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
-from typing import Dict, List, Optional, Set, Tuple
+from typing import Dict, List, Optional, Tuple
 
 import requests
 
@@ -272,21 +272,6 @@ def fetch_team_scorers(slug: str, team_name: str, is_home: bool) -> List[Dict]:
         return fallback
 
 
-def _clean_json_payload(raw_text: str) -> Dict:
-    """Extrait et parse proprement un objet JSON depuis une réponse texte LLM."""
-    if not raw_text:
-        return {}
-    cleaned = re.sub(r"^```(?:json)?\s*|\s*```$", "", raw_text.strip(), flags=re.IGNORECASE | re.MULTILINE).strip()
-    start = cleaned.find("{")
-    end = cleaned.rfind("}")
-    if start != -1 and end != -1 and end > start:
-        cleaned = cleaned[start : end + 1]
-    try:
-        return json.loads(cleaned)
-    except Exception:
-        return {}
-
-
 def fetch_all_matches(max_matches: int = 250) -> List[Dict]:
     """Récupère en parallèle tous les matchs en direct et à venir sous 48h depuis ESPN."""
     now_utc = datetime.now(timezone.utc)
@@ -402,7 +387,7 @@ def fetch_all_matches(max_matches: int = 250) -> List[Dict]:
 
 
 def compute_basic_payload(m: Dict) -> Dict:
-    """Calcule un payload complet de secours avec probabilités 1N2, marchés secondaires et buteurs."""
+    """Calcule un payload complet avec probabilités 1N2, analyse détaillée, marchés secondaires et buteurs."""
     home = m["home_team"]
     away = m["away_team"]
     h_st = m.get("home_standing") or {}
@@ -427,7 +412,6 @@ def compute_basic_payload(m: Dict) -> Dict:
     else:
         pick, odd, prob_best = "Match Nul", od, pn
 
-    # Une note de confiance A / A+ exige une probabilité élevée et une cote maîtrisée
     if prob_best >= 0.62 and odd <= 1.65:
         conf_grade = "A+"
     elif prob_best >= 0.55 and odd <= 1.82:
@@ -438,19 +422,23 @@ def compute_basic_payload(m: Dict) -> Dict:
     home_scorers = fetch_team_scorers(m.get("espn_slug") or "", home, True)
     away_scorers = fetch_team_scorers(m.get("espn_slug") or "", away, False)
 
-    h_rank_txt = f"{h_rank}e ({h_st.get('points', '--')} pts)" if h_st.get("rank") else "classement intermédiaire"
-    a_rank_txt = f"{a_rank}e ({a_st.get('points', '--')} pts)" if a_st.get("rank") else "classement intermédiaire"
+    is_cup = any(k in (m.get("espn_slug") or "").lower() for k in ("coupe", "cup", "pokal", "copa", "coppa"))
+    h_div = f" [{h_st['division']}]" if h_st.get("division") else ""
+    a_div = f" [{a_st['division']}]" if a_st.get("division") else ""
+    h_rank_txt = f"{h_rank}e{h_div} ({h_st.get('points', '--')} pts)" if h_st.get("rank") else ("division inférieure" if is_cup else "classement intermédiaire")
+    a_rank_txt = f"{a_rank}e{a_div} ({a_st.get('points', '--')} pts)" if a_st.get("rank") else ("division inférieure" if is_cup else "classement intermédiaire")
     weather_txt = (m.get("weather_details") or {}).get("summary") or "Conditions standards."
     travel_km = int(m.get("travel_distance_km") or 0)
     travel_txt = f" Déplacement visiteur estimé à ~{travel_km} km." if travel_km >= 150 else ""
+    cup_note = " Match à élimination directe : attention aux rotations d'effectif habituelles en coupe." if is_cup else ""
 
     detailed_reasoning = (
         f"En {m['league']}, {home} ({h_rank_txt}) reçoit {away} ({a_rank_txt}). "
-        f"Le modèle probabiliste évalue l'issue à {round(p1*100, 1)}% pour {home}, {round(pn*100, 1)}% pour le nul et {round(p2*100, 1)}% pour {away}. "
+        f"Le modèle probabiliste évalue l'issue sur 90 minutes à {round(p1*100, 1)}% pour {home}, {round(pn*100, 1)}% pour le nul et {round(p2*100, 1)}% pour {away}. "
         f"Sélection privilégiée : {pick} (cote indicative @{odd}, indice {conf_grade})."
     )
     tactical_txt = (
-        f"Lecture tactique & forme : {home} bénéficie de l'avantage du terrain au {m['venue']} face à {away}.{travel_txt} "
+        f"Lecture tactique & forme : {home} évolue à domicile au {m['venue']} face à {away}.{travel_txt}{cup_note} "
         f"La projection buts estime à 55% la probabilité de dépasser 2.5 buts et à 56% celle de voir les deux équipes marquer. {weather_txt}"
     )
 
