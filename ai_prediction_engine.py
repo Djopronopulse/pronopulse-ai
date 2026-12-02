@@ -371,12 +371,6 @@ def enrich_match_with_gemini_search(m: Dict) -> Dict:
             if "429" in str(exc) or "quota" in str(exc).lower():
                 GEMINI_QUOTA_EXHAUSTED = True
             return {}
-        parsed = json.loads(json_match.group(0))
-        return parsed if isinstance(parsed, dict) else {}
-    except Exception as exc:
-        if "429" in str(exc) or "quota" in str(exc).lower():
-            GEMINI_QUOTA_EXHAUSTED = True
-        return {}
 
 
 def fetch_stadium_weather(city_or_venue: str, kickoff_iso: str) -> Dict:
@@ -570,6 +564,12 @@ def fetch_all_matches(max_matches: int = 250) -> List[Dict]:
             m.get("espn_slug") or "",
             m.get("espn_event_id") or "",
             m.get("home_team") or "",
+            m.get("away_team") or "",
+        )
+
+        h_abs = list(dict.fromkeys(home_roster_info["absents"] + summary_info["home_absents"]))
+        a_abs = list(dict.fromkeys(away_roster_info["absents"] + summary_info["away_absents"]))
+
         # Enrichissement via Gemini + Google Search (prioritaire sur les matchs du jour / sous 24h)
         is_within_24h = True
         try:
