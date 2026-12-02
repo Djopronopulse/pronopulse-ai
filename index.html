@@ -60,6 +60,9 @@
                 <button id="nav-home" onclick="switchTab('home')" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-500 text-slate-950 transition cursor-pointer">
                     🏠 Accueil
                 </button>
+                <button id="nav-selections" onclick="switchTab('selections')" class="px-3 py-1.5 rounded-lg text-xs font-semibold text-emerald-300 hover:bg-emerald-500/10 transition cursor-pointer">
+                    🎯 Sélections &amp; Combinés
+                </button>
                 <button id="nav-matches" onclick="switchTab('matches')" class="px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-300 hover:text-white transition cursor-pointer">
                     ⚽ Matchs du Jour
                 </button>
@@ -101,14 +104,15 @@
         </div>
 
         <!-- NAVIGATION MOBILE -->
-        <div class="flex md:hidden items-center justify-around border-t border-slate-800/80 bg-slate-950/90 px-1 py-1.5 text-[10px]">
-            <button id="mnav-home" onclick="switchTab('home')" class="px-2 py-1.5 rounded-lg font-bold bg-emerald-500 text-slate-950">🏠 Accueil</button>
-            <button id="mnav-matches" onclick="switchTab('matches')" class="px-2 py-1.5 rounded-lg font-semibold text-slate-300">⚽ Matchs</button>
-            <button id="mnav-live" onclick="switchTab('live')" class="px-2 py-1.5 rounded-lg font-semibold text-rose-300">🔴 Live (<span id="mlive-nav-count">0</span>)</button>
-            <button id="mnav-tipsters" onclick="switchTab('tipsters')" class="px-2 py-1.5 rounded-lg font-semibold text-sky-300">🏆 Tipsters</button>
-            <button id="mnav-history" onclick="switchTab('history')" class="px-2 py-1.5 rounded-lg font-semibold text-slate-300">📈 Bilan</button>
-            <button id="mnav-vip" onclick="switchTab('vip')" class="px-2 py-1.5 rounded-lg font-semibold text-amber-300">👑 VIP</button>
-            <button id="mnav-admin" onclick="switchTab('admin')" class="hidden px-2 py-1.5 rounded-lg font-semibold text-rose-300">🛡️ Admin</button>
+        <div class="flex md:hidden items-center justify-around border-t border-slate-800/80 bg-slate-950/90 px-1 py-1.5 text-[10px] overflow-x-auto">
+            <button id="mnav-home" onclick="switchTab('home')" class="px-2 py-1.5 rounded-lg font-bold bg-emerald-500 text-slate-950 shrink-0">🏠 Accueil</button>
+            <button id="mnav-selections" onclick="switchTab('selections')" class="px-2 py-1.5 rounded-lg font-semibold text-emerald-300 shrink-0">🎯 Combinés</button>
+            <button id="mnav-matches" onclick="switchTab('matches')" class="px-2 py-1.5 rounded-lg font-semibold text-slate-300 shrink-0">⚽ Matchs</button>
+            <button id="mnav-live" onclick="switchTab('live')" class="px-2 py-1.5 rounded-lg font-semibold text-rose-300 shrink-0">🔴 Live (<span id="mlive-nav-count">0</span>)</button>
+            <button id="mnav-tipsters" onclick="switchTab('tipsters')" class="px-2 py-1.5 rounded-lg font-semibold text-sky-300 shrink-0">🏆 Tipsters</button>
+            <button id="mnav-history" onclick="switchTab('history')" class="px-2 py-1.5 rounded-lg font-semibold text-slate-300 shrink-0">📈 Bilan</button>
+            <button id="mnav-vip" onclick="switchTab('vip')" class="px-2 py-1.5 rounded-lg font-semibold text-amber-300 shrink-0">👑 VIP</button>
+            <button id="mnav-admin" onclick="switchTab('admin')" class="hidden px-2 py-1.5 rounded-lg font-semibold text-rose-300 shrink-0">🛡️ Admin</button>
         </div>
     </header>
 
@@ -120,49 +124,49 @@
             <div class="glass-panel rounded-3xl p-6 sm:p-10 border-emerald-500/30 relative overflow-hidden">
                 <div class="max-w-3xl space-y-5">
                     <div class="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-xs font-bold">
-                        ⚡ Plateforme d’Intelligence Prédictive Football • 100 % Compatible Bookmakers France
+                        🇫🇷 Plateforme conçue &amp; basée en France • Dédiée au marché français
                     </div>
                     <h1 class="text-3xl sm:text-5xl font-black tracking-tight text-white leading-tight">
-                        L’analyse sportive augmentée par l’IA pour des <span class="text-transparent bg-clip-text bg-gradient-to-r from-emerald-400 via-teal-300 to-sky-400">décisions plus lucides</span>.
+                        L’intelligence artificielle la plus complète pour vos <span class="text-transparent bg-clip-text bg-gradient-to-r from-emerald-400 via-teal-300 to-sky-400">analyses football</span>.
                     </h1>
                     <p class="text-sm sm:text-base text-slate-300 leading-relaxed">
-                        PronoPulse AI scanne en continu plus de 25 championnats et coupes internationales autorisés en France (Winamax, Betclic, Unibet, ParionsSport). Notre moteur croise les Expected Goals (xG), les absences confirmées, la météo au stade, la fatigue calendrier et les mouvements de cotes pour isoler les meilleures opportunités chaque jour.
+                        Contrairement aux sites opaques basés à l’étranger, <strong>PronoPulse AI</strong> est une plateforme française conçue spécifiquement pour les parieurs en France. Notre moteur IA recoupes en continu une multitude d’informations en temps réel — état de forme, absences, actualité des vestiaires, enjeux sportifs, contexte local et mouvements du marché — pour vous livrer des analyses d’une richesse inégalée et un bilan 100 % transparent.
                     </p>
                     <div class="flex flex-wrap items-center gap-3 pt-2">
-                        <button onclick="switchTab('matches')" class="px-6 py-3.5 rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-sm shadow-xl shadow-emerald-500/20 transition cursor-pointer">
+                        <button onclick="switchTab('selections')" class="px-6 py-3.5 rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-sm shadow-xl shadow-emerald-500/20 transition cursor-pointer">
+                            🎯 Voir les Sélections &amp; Combinés
+                        </button>
+                        <button onclick="switchTab('matches')" class="px-5 py-3.5 rounded-2xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-white font-bold text-sm transition cursor-pointer">
                             ⚽ Explorer les Matchs du Jour
                         </button>
-                        <button onclick="switchTab('tipsters')" class="px-5 py-3.5 rounded-2xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-white font-bold text-sm transition cursor-pointer">
-                            🏆 Espace Tipsters &amp; Classement
-                        </button>
-                        <button onclick="switchTab('vip')" class="px-5 py-3.5 rounded-2xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/40 text-amber-300 font-extrabold text-sm transition cursor-pointer">
-                            👑 Découvrir l'Accès VIP
+                        <button onclick="switchTab('history')" class="px-5 py-3.5 rounded-2xl bg-sky-500/15 hover:bg-sky-500/25 border border-sky-500/40 text-sky-300 font-extrabold text-sm transition cursor-pointer">
+                            📈 Consulter notre Bilan Transparent
                         </button>
                     </div>
                 </div>
             </div>
 
-            <!-- 4 PILIERS DE NOTRE TECHNOLOGIE -->
+            <!-- 4 ENGAGEMENTS FORTS -->
             <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
                 <div class="glass-panel rounded-2xl p-5 space-y-2.5 border-emerald-500/20">
                     <div class="w-10 h-10 rounded-xl bg-emerald-500/15 text-emerald-300 flex items-center justify-center text-xl">🧠</div>
-                    <h3 class="font-extrabold text-sm text-white">Modèle Dixon-Coles &amp; xG</h3>
-                    <p class="text-xs text-slate-300 leading-relaxed">Calcul matriciel des probabilités exactes (1N2, Double Chance, Over/Under 2.5, BTTS et Top 3 Scores Exacts) pondéré par la forme domicile/extérieur.</p>
+                    <h3 class="font-extrabold text-sm text-white">Moteur IA Ultra-Complet</h3>
+                    <p class="text-xs text-slate-300 leading-relaxed">Recoupement permanent de dizaines de sources en temps réel : forme récente, infirmerie, déclarations d’avant-match, calendrier et dynamique du marché.</p>
                 </div>
                 <div class="glass-panel rounded-2xl p-5 space-y-2.5 border-sky-500/20">
-                    <div class="w-10 h-10 rounded-xl bg-sky-500/15 text-sky-300 flex items-center justify-center text-xl">📰</div>
-                    <h3 class="font-extrabold text-sm text-white">Veille Presse &amp; Infirmerie Live</h3>
-                    <p class="text-xs text-slate-300 leading-relaxed">Détection en temps réel des blessés majeurs, suspensions, rotations avant coupe d’Europe, tensions vestiaire et conditions météo au coup d’envoi.</p>
+                    <div class="w-10 h-10 rounded-xl bg-sky-500/15 text-sky-300 flex items-center justify-center text-xl">🇫🇷</div>
+                    <h3 class="font-extrabold text-sm text-white">Basé &amp; Pensé en France</h3>
+                    <p class="text-xs text-slate-300 leading-relaxed">Une équipe et une infrastructure ancrées en France, loin des sites anonymes basés à l’étranger. Uniquement des compétitions autorisées et jouables en France.</p>
                 </div>
                 <div class="glass-panel rounded-2xl p-5 space-y-2.5 border-amber-500/20">
-                    <div class="w-10 h-10 rounded-xl bg-amber-500/15 text-amber-300 flex items-center justify-center text-xl">📉</div>
-                    <h3 class="font-extrabold text-sm text-white">Détection Value Bets &amp; Kelly</h3>
-                    <p class="text-xs text-slate-300 leading-relaxed">Comparaison directe avec les cotes françaises pour identifier les cotes sous-évaluées et calculer votre mise optimale selon votre bankroll.</p>
+                    <div class="w-10 h-10 rounded-xl bg-amber-500/15 text-amber-300 flex items-center justify-center text-xl">📊</div>
+                    <h3 class="font-extrabold text-sm text-white">Transparence Totale</h3>
+                    <p class="text-xs text-slate-300 leading-relaxed">Chaque pronostic publié est suivi automatiquement jusqu’au coup de sifflet final. Gains comme pertes sont archivés publiquement sans aucune retouche.</p>
                 </div>
                 <div class="glass-panel rounded-2xl p-5 space-y-2.5 border-purple-500/20">
                     <div class="w-10 h-10 rounded-xl bg-purple-500/15 text-purple-300 flex items-center justify-center text-xl">🏆</div>
                     <h3 class="font-extrabold text-sm text-white">Communauté Tipsters</h3>
-                    <p class="text-xs text-slate-300 leading-relaxed">Publiez vos pronostics simples ou combinés, suivez les meilleurs parieurs de la plateforme et grimpez dans le classement officiel.</p>
+                    <p class="text-xs text-slate-300 leading-relaxed">Publiez vos pronostics simples ou combinés, comparez vos performances et suivez les meilleurs pronostiqueurs de la communauté.</p>
                 </div>
             </div>
 
@@ -170,8 +174,8 @@
             <div class="glass-panel rounded-3xl p-6 sm:p-8 space-y-6">
                 <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                     <div>
-                        <h2 class="text-xl font-black text-white">🚀 Comment démarrer en moins d’une minute ?</h2>
-                        <p class="text-xs text-slate-400">Une expérience fluide pensée pour les parieurs exigeants.</p>
+                        <h2 class="text-xl font-black text-white">🚀 Comment profiter pleinement de PronoPulse AI ?</h2>
+                        <p class="text-xs text-slate-400">Une prise en main immédiate, claire et sans engagement caché.</p>
                     </div>
                     <button onclick="openAuthModal()" class="px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-xs cursor-pointer self-start">
                         Créer mon compte gratuit
@@ -181,46 +185,45 @@
                     <div class="bg-slate-950/80 border border-slate-800 rounded-2xl p-4 space-y-1.5">
                         <span class="text-emerald-400 font-black">ÉTAPE 01</span>
                         <h4 class="font-extrabold text-white text-sm">Testez gratuitement chaque jour</h4>
-                        <p class="text-slate-300 leading-relaxed">Inscrivez-vous gratuitement en 10 secondes et débloquez chaque jour 1 fiche d’analyse complète de votre choix.</p>
+                        <p class="text-slate-300 leading-relaxed">Inscrivez-vous gratuitement et débloquez chaque jour 1 fiche d’analyse complète de votre choix pour juger par vous-même la précision de l’IA.</p>
                     </div>
                     <div class="bg-slate-950/80 border border-slate-800 rounded-2xl p-4 space-y-1.5">
                         <span class="text-sky-400 font-black">ÉTAPE 02</span>
-                        <h4 class="font-extrabold text-white text-sm">Consultez les Combinés &amp; Value Bets</h4>
-                        <p class="text-slate-300 leading-relaxed">Accédez aux sélections Haute Confiance (+80%), aux Combinés Confiance et Combinés Mixtes générés sur les affiches du jour.</p>
+                        <h4 class="font-extrabold text-white text-sm">Accédez aux Sélections &amp; Combinés</h4>
+                        <p class="text-slate-300 leading-relaxed">Retrouvez dans l’onglet dédié nos Paris Confiance, Value Bets, Combinés Confiance et Combinés Mixtes prêts à jouer.</p>
                     </div>
                     <div class="bg-slate-950/80 border border-slate-800 rounded-2xl p-4 space-y-1.5">
                         <span class="text-amber-400 font-black">ÉTAPE 03</span>
                         <h4 class="font-extrabold text-white text-sm">Partagez vos tickets Tipster</h4>
-                        <p class="text-slate-300 leading-relaxed">Postez vos propres paris simples ou combinés dans l'onglet Tipsters et mesurez vos performances face à la communauté.</p>
+                        <p class="text-slate-300 leading-relaxed">Postez vos propres paris simples ou combinés dans l'onglet Tipsters et mesurez vos résultats face à la communauté.</p>
                     </div>
                 </div>
             </div>
         </section>
 
-        <!-- ONGLET 1 : MATCHS DU JOUR & ANALYSES IA -->
-        <section id="tab-matches" class="hidden space-y-6">
-            <!-- BANDEAU QUOTA GRATUIT & BANKROLL -->
-            <div class="glass-panel rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-slate-800">
-                <div class="flex items-center gap-2.5 text-xs">
-                    <span class="text-base">🎁</span>
-                    <div>
-                        <p class="font-bold text-white">Analyse Gratuite du Jour : <span id="free-quota-status" class="text-emerald-400">Connectez-vous pour débloquer 1 match/jour</span></p>
-                        <p class="text-[11px] text-slate-400">Les membres VIP ont un accès illimité à toutes les fiches, cotes FR et combinés.</p>
-                    </div>
+        <!-- NOUVEL ONGLET DÉDIÉ : SÉLECTIONS IA & COMBINÉS DU JOUR -->
+        <section id="tab-selections" class="hidden space-y-6">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div>
+                    <h2 class="text-xl font-black text-white">🎯 Sélections IA &amp; Combinés du Jour</h2>
+                    <p class="text-xs text-slate-400">Cliquez sur n’importe quel encart pour ouvrir la vue détaillée en grand format.</p>
                 </div>
                 <div class="flex items-center gap-2 text-xs">
-                    <label for="bankroll-input" class="text-slate-400 font-semibold">Ma Bankroll (€) :</label>
-                    <input id="bankroll-input" type="number" min="10" step="10" value="200" onchange="updateBankroll(this.value)" class="w-24 bg-slate-950 border border-slate-700 rounded-xl px-2.5 py-1.5 text-white font-bold focus:outline-none focus:border-emerald-500">
+                    <label for="bankroll-input-sel" class="text-slate-400 font-semibold">Ma Bankroll (€) :</label>
+                    <input id="bankroll-input-sel" type="number" min="10" step="10" value="200" onchange="updateBankroll(this.value)" class="w-24 bg-slate-950 border border-slate-700 rounded-xl px-2.5 py-1.5 text-white font-bold focus:outline-none focus:border-emerald-500">
                 </div>
             </div>
 
-            <!-- ENCARTS SÉLECTIONS IA & COMBINÉS DU JOUR -->
-            <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
+            <!-- ENCARTS CLIQUABLES POUR AGRANDIR -->
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
                 <!-- Paris Confiance -->
-                <div class="glass-panel rounded-2xl p-4 space-y-3 border-emerald-500/25">
+                <div onclick="openSectionDetailModal('confidence')" class="glass-panel rounded-2xl p-5 space-y-3 border-emerald-500/30 hover:border-emerald-400/60 transition cursor-pointer group">
                     <div class="flex items-center justify-between gap-2">
-                        <h2 class="text-sm font-extrabold text-emerald-200">🎯 Paris Confiance</h2>
-                        <span class="text-[10px] font-black px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300">Note A / A+</span>
+                        <h3 class="text-base font-extrabold text-emerald-200 flex items-center gap-2">🎯 Paris Confiance</h3>
+                        <div class="flex items-center gap-2">
+                            <span class="text-[10px] font-black px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300">Note A / A+</span>
+                            <span class="text-[11px] font-bold text-slate-400 group-hover:text-white">🔍 Agrandir</span>
+                        </div>
                     </div>
                     <div id="high-prob-list" class="space-y-2 text-xs">
                         <p class="text-slate-400 italic">Chargement des sélections...</p>
@@ -228,59 +231,78 @@
                 </div>
 
                 <!-- Value Bets -->
-                <div class="glass-panel rounded-2xl p-4 space-y-3 border-sky-500/25">
+                <div onclick="openSectionDetailModal('value')" class="glass-panel rounded-2xl p-5 space-y-3 border-sky-500/30 hover:border-sky-400/60 transition cursor-pointer group">
                     <div class="flex items-center justify-between gap-2">
-                        <h2 class="text-sm font-extrabold text-sky-200">💎 Value Bets FR</h2>
-                        <span class="text-[10px] font-black px-2 py-0.5 rounded-full bg-sky-500/20 text-sky-300">Edge Positif</span>
+                        <h3 class="text-base font-extrabold text-sky-200 flex items-center gap-2">💎 Value Bets</h3>
+                        <div class="flex items-center gap-2">
+                            <span class="text-[10px] font-black px-2.5 py-0.5 rounded-full bg-sky-500/20 text-sky-300">Cotes Sous-Évaluées</span>
+                            <span class="text-[11px] font-bold text-slate-400 group-hover:text-white">🔍 Agrandir</span>
+                        </div>
                     </div>
                     <div id="value-bets-list" class="space-y-2 text-xs">
-                        <p class="text-slate-400 italic">Scan des cotes FR...</p>
+                        <p class="text-slate-400 italic">Scan des opportunités en cours...</p>
                     </div>
                 </div>
 
                 <!-- Combiné Confiance -->
-                <div class="glass-panel rounded-2xl p-4 space-y-3 border-emerald-500/35 bg-gradient-to-br from-slate-900/90 to-emerald-950/25">
+                <div onclick="openSectionDetailModal('combo_conf')" class="glass-panel rounded-2xl p-5 space-y-3 border-emerald-500/40 hover:border-emerald-400 transition cursor-pointer group bg-gradient-to-br from-slate-900/90 to-emerald-950/25">
                     <div class="flex items-center justify-between gap-2">
-                        <h2 class="text-sm font-extrabold text-emerald-200 flex items-center gap-1.5">
-                            🛡️ Combiné Confiance
-                        </h2>
-                        <span id="conf-combo-odd" class="text-xs font-black px-2.5 py-0.5 rounded-full bg-emerald-500 text-slate-950">
-                            Cote --
-                        </span>
+                        <h3 class="text-base font-extrabold text-emerald-200 flex items-center gap-2">🛡️ Combiné Confiance</h3>
+                        <div class="flex items-center gap-2">
+                            <span id="conf-combo-odd" class="text-xs font-black px-2.5 py-0.5 rounded-full bg-emerald-500 text-slate-950">Cote --</span>
+                            <span class="text-[11px] font-bold text-slate-300 group-hover:text-white">🔍 Agrandir</span>
+                        </div>
                     </div>
-                    <p class="text-[10px] text-emerald-300/80 font-semibold">🕒 Sélection sécurisée du jour • Multi-tickets si forte affiche</p>
+                    <p class="text-[11px] text-emerald-300/80 font-semibold">Cliquez pour afficher tous les matchs et paris en grand format</p>
                     <div id="conf-combo-list" class="space-y-2.5 text-xs">
                         <p class="text-slate-400 italic">Construction des combinés confiance...</p>
                     </div>
                 </div>
 
                 <!-- Combiné Mixte -->
-                <div class="glass-panel rounded-2xl p-4 space-y-3 border-amber-500/30 bg-gradient-to-br from-slate-900/90 to-amber-950/20">
+                <div onclick="openSectionDetailModal('combo_mix')" class="glass-panel rounded-2xl p-5 space-y-3 border-amber-500/35 hover:border-amber-400 transition cursor-pointer group bg-gradient-to-br from-slate-900/90 to-amber-950/20">
                     <div class="flex items-center justify-between gap-2">
-                        <h2 class="text-sm font-extrabold text-amber-200 flex items-center gap-1.5">
-                            🔥 Combiné Mixte
-                        </h2>
-                        <span id="mixed-combo-odd" class="text-xs font-black px-2.5 py-0.5 rounded-full bg-amber-500 text-slate-950">
-                            Cote --
-                        </span>
+                        <h3 class="text-base font-extrabold text-amber-200 flex items-center gap-2">🔥 Combiné Mixte</h3>
+                        <div class="flex items-center gap-2">
+                            <span id="mixed-combo-odd" class="text-xs font-black px-2.5 py-0.5 rounded-full bg-amber-500 text-slate-950">Cote --</span>
+                            <span class="text-[11px] font-bold text-slate-300 group-hover:text-white">🔍 Agrandir</span>
+                        </div>
                     </div>
-                    <p class="text-[10px] text-amber-300/80 font-semibold">🕒 Sélection dynamique du jour • Multi-tickets disponibles</p>
+                    <p class="text-[11px] text-amber-300/80 font-semibold">Cliquez pour afficher tous les matchs et paris en grand format</p>
                     <div id="mixed-combo-list" class="space-y-2.5 text-xs">
                         <p class="text-slate-400 italic">Construction des combinés mixtes...</p>
                     </div>
                 </div>
             </div>
 
-            <!-- ENCART BUTEURS DU JOUR & SCORES EXACTS -->
+            <!-- ENCART BUTEURS DU JOUR -->
             <div id="scorers-banner" class="glass-panel rounded-2xl p-4 border-slate-800 flex flex-col md:flex-row md:items-center justify-between gap-3">
                 <div class="flex items-center gap-2.5">
-                    <span class="text-lg">🎯</span>
+                    <span class="text-lg">⚽</span>
                     <div>
-                        <p class="text-xs font-extrabold text-white">Buteurs en Feu &amp; Scores Exacts du Jour</p>
-                        <p class="text-[11px] text-slate-400">Sélections offensives et projections de score les plus probables</p>
+                        <p class="text-xs font-extrabold text-white">Buteurs en Feu du Jour</p>
+                        <p class="text-[11px] text-slate-400">Sélections offensives les plus probables du jour</p>
                     </div>
                 </div>
                 <div id="top-scorers-pills" class="flex flex-wrap gap-2 text-[11px]"></div>
+            </div>
+        </section>
+
+        <!-- ONGLET 1 : MATCHS DU JOUR & MATCHS LIVE -->
+        <section id="tab-matches" class="hidden space-y-6">
+            <!-- BANDEAU QUOTA GRATUIT & BANKROLL -->
+            <div class="glass-panel rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-slate-800">
+                <div class="flex items-center gap-2.5 text-xs">
+                    <span class="text-base">🎁</span>
+                    <div>
+                        <p class="font-bold text-white">Analyse Gratuite du Jour : <span id="free-quota-status" class="text-emerald-400">Connectez-vous pour débloquer 1 match/jour</span></p>
+                        <p class="text-[11px] text-slate-400">Les membres VIP ont un accès illimité à toutes les fiches et aux Sélections &amp; Combinés.</p>
+                    </div>
+                </div>
+                <div class="flex items-center gap-2 text-xs">
+                    <label for="bankroll-input" class="text-slate-400 font-semibold">Ma Bankroll (€) :</label>
+                    <input id="bankroll-input" type="number" min="10" step="10" value="200" onchange="updateBankroll(this.value)" class="w-24 bg-slate-950 border border-slate-700 rounded-xl px-2.5 py-1.5 text-white font-bold focus:outline-none focus:border-emerald-500">
+                </div>
             </div>
 
             <!-- BARRE DE FILTRES RAPIDES & RECHERCHE -->
@@ -343,12 +365,11 @@
                         </div>
                         <input id="tipster-title" type="text" placeholder="Titre du ticket (ex: Le Safe Ligue 1 du soir)" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-white focus:outline-none focus:border-sky-500">
 
-                        <!-- Ajout rapide depuis les matchs du jour -->
-                        <div class="bg-slate-950/90 border border-slate-800 rounded-xl p-3 space-y-2">
-                            <p class="text-[11px] font-bold text-slate-300">Ajouter une sélection :</p>
-                            <select id="tipster-match-select" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white">
-                                <option value="">-- Choisir un match du jour (optionnel) --</option>
-                            </select>
+                        <!-- Recherche rapide d'un match du jour -->
+                        <div class="bg-slate-950/90 border border-slate-800 rounded-xl p-3 space-y-2 relative">
+                            <p class="text-[11px] font-bold text-slate-300">Rechercher et ajouter une sélection :</p>
+                            <input id="tipster-match-search" type="text" autocomplete="off" oninput="filterTipsterMatchSuggestions()" onfocus="filterTipsterMatchSuggestions()" placeholder="🔍 Taper une équipe (ex: PSG, Arsenal, Real...)" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white focus:outline-none focus:border-sky-500">
+                            <div id="tipster-match-suggestions" class="hidden max-h-40 overflow-y-auto bg-slate-900 border border-slate-700 rounded-lg divide-y divide-slate-800 text-[11px]"></div>
                             <div class="grid grid-cols-3 gap-2">
                                 <input id="tipster-pick-input" type="text" placeholder="Prono (ex: PSG gagnant)" class="col-span-2 bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white">
                                 <input id="tipster-odd-input" type="number" step="0.01" min="1.05" placeholder="Cote (1.75)" class="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white">
@@ -626,6 +647,20 @@
         </div>
     </div>
 
+    <!-- MODALE GRAND FORMAT : SÉLECTIONS & COMBINÉS -->
+    <div id="section-detail-modal" onclick="if (event.target === this) closeSectionDetailModal()" class="hidden fixed inset-0 z-50 bg-slate-950/90 backdrop-blur-sm flex items-start sm:items-center justify-center p-3 sm:p-4 overflow-y-auto">
+        <div class="glass-panel rounded-2xl max-w-3xl w-full max-h-[90vh] overflow-y-auto p-5 sm:p-6 space-y-5 border-slate-700 my-auto relative shadow-2xl">
+            <div class="sticky top-0 z-20 flex items-center justify-between pb-3 border-b border-slate-800/90 bg-slate-950/95 backdrop-blur-md -mx-5 -mt-5 px-5 pt-4 sm:-mx-6 sm:-mt-6 sm:px-6 sm:pt-5 rounded-t-2xl">
+                <span id="section-modal-title" class="text-xs font-extrabold uppercase tracking-wider text-emerald-400">🎯 Détail Complet de la Sélection</span>
+                <button type="button" onclick="closeSectionDetailModal()" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-rose-500/20 hover:bg-rose-500/35 text-rose-200 border border-rose-500/40 font-extrabold text-xs transition cursor-pointer">
+                    <span>✕</span>
+                    <span>Fermer</span>
+                </button>
+            </div>
+            <div id="section-modal-body" class="space-y-4 text-xs"></div>
+        </div>
+    </div>
+
     <!-- MODALE CONNEXION / INSCRIPTION -->
     <div id="auth-modal" onclick="if (event.target === this) closeAuthModal()" class="hidden fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-4">
         <div class="glass-panel rounded-2xl max-w-md w-full p-6 space-y-4 border-slate-700 relative">
@@ -734,7 +769,7 @@
 
         function switchTab(tabName) {
             if (tabName === "live") {
-                ["home", "matches", "tipsters", "history", "vip", "admin"].forEach(t => {
+                ["home", "selections", "matches", "tipsters", "history", "vip", "admin"].forEach(t => {
                     document.getElementById("tab-" + t)?.classList.toggle("hidden", t !== "matches");
                 });
                 const stSelect = document.getElementById("filter-status");
@@ -748,13 +783,15 @@
                 const stSelect = document.getElementById("filter-status");
                 if (stSelect && stSelect.value === "LIVE") stSelect.value = "ALL";
             }
-            ["home", "matches", "tipsters", "history", "vip", "admin"].forEach(t => {
+            ["home", "selections", "matches", "tipsters", "history", "vip", "admin"].forEach(t => {
                 const sec = document.getElementById("tab-" + t);
                 if (sec) sec.classList.toggle("hidden", t !== tabName);
             });
             updateNavActiveStyles(tabName);
+            if (tabName === "selections") {
+                renderHighProbAndComboSections();
+            }
             if (tabName === "tipsters") {
-                populateTipsterMatchDropdown();
                 loadTipsterPosts();
             }
             if (tabName === "history") renderHistoryTab();
@@ -762,7 +799,7 @@
         }
 
         function updateNavActiveStyles(activeTab) {
-            ["home", "matches", "live", "tipsters", "history", "vip", "admin"].forEach(t => {
+            ["home", "selections", "matches", "live", "tipsters", "history", "vip", "admin"].forEach(t => {
                 const nav = document.getElementById("nav-" + t);
                 const mnav = document.getElementById("mnav-" + t);
                 if (nav) {
@@ -775,28 +812,32 @@
                             ? "px-3 py-1.5 rounded-lg text-xs font-semibold text-amber-300 hover:bg-amber-500/10 transition cursor-pointer"
                             : (t === "live"
                                 ? "px-3 py-1.5 rounded-lg text-xs font-semibold text-rose-300 hover:bg-rose-500/10 transition cursor-pointer flex items-center gap-1.5"
-                                : (t === "tipsters"
-                                    ? "px-3 py-1.5 rounded-lg text-xs font-semibold text-sky-300 hover:bg-sky-500/10 transition cursor-pointer"
-                                    : (t === "admin"
-                                        ? `${CURRENT_USER?.role === "admin" ? "" : "hidden "}px-3 py-1.5 rounded-lg text-xs font-semibold text-rose-300 hover:bg-rose-500/10 transition cursor-pointer`
-                                        : "px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-300 hover:text-white transition cursor-pointer")));
+                                : (t === "selections"
+                                    ? "px-3 py-1.5 rounded-lg text-xs font-semibold text-emerald-300 hover:bg-emerald-500/10 transition cursor-pointer"
+                                    : (t === "tipsters"
+                                        ? "px-3 py-1.5 rounded-lg text-xs font-semibold text-sky-300 hover:bg-sky-500/10 transition cursor-pointer"
+                                        : (t === "admin"
+                                            ? `${CURRENT_USER?.role === "admin" ? "" : "hidden "}px-3 py-1.5 rounded-lg text-xs font-semibold text-rose-300 hover:bg-rose-500/10 transition cursor-pointer`
+                                            : "px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-300 hover:text-white transition cursor-pointer"))));
                     }
                 }
                 if (mnav) {
                     if (t === activeTab) {
                         mnav.className = t === "live"
-                            ? "px-2 py-1.5 rounded-lg font-bold bg-rose-500 text-white"
-                            : "px-2 py-1.5 rounded-lg font-bold bg-emerald-500 text-slate-950";
+                            ? "px-2 py-1.5 rounded-lg font-bold bg-rose-500 text-white shrink-0"
+                            : "px-2 py-1.5 rounded-lg font-bold bg-emerald-500 text-slate-950 shrink-0";
                     } else {
                         mnav.className = t === "vip"
-                            ? "px-2 py-1.5 rounded-lg font-semibold text-amber-300"
+                            ? "px-2 py-1.5 rounded-lg font-semibold text-amber-300 shrink-0"
                             : (t === "live"
-                                ? "px-2 py-1.5 rounded-lg font-semibold text-rose-300"
-                                : (t === "tipsters"
-                                    ? "px-2 py-1.5 rounded-lg font-semibold text-sky-300"
-                                    : (t === "admin"
-                                        ? `${CURRENT_USER?.role === "admin" ? "" : "hidden "}px-2 py-1.5 rounded-lg font-semibold text-rose-300`
-                                        : "px-2 py-1.5 rounded-lg font-semibold text-slate-300")));
+                                ? "px-2 py-1.5 rounded-lg font-semibold text-rose-300 shrink-0"
+                                : (t === "selections"
+                                    ? "px-2 py-1.5 rounded-lg font-semibold text-emerald-300 shrink-0"
+                                    : (t === "tipsters"
+                                        ? "px-2 py-1.5 rounded-lg font-semibold text-sky-300 shrink-0"
+                                        : (t === "admin"
+                                            ? `${CURRENT_USER?.role === "admin" ? "" : "hidden "}px-2 py-1.5 rounded-lg font-semibold text-rose-300 shrink-0`
+                                            : "px-2 py-1.5 rounded-lg font-semibold text-slate-300 shrink-0"))));
                     }
                 }
             });
@@ -1282,14 +1323,14 @@
             const activePool = ALL_MATCHES.filter(m => !m.locked && m.status_short !== "FT" && m.recommended_pick);
 
             // 1) Paris Confiance (+80% ou Grade A+)
-            const highProb = activePool.filter(m => m.confidence_grade === "A+" || m.confidence_grade === "A").slice(0, 3);
+            const highProb = activePool.filter(m => m.confidence_grade === "A+" || m.confidence_grade === "A").slice(0, 4);
             if (hpBox) {
                 hpBox.innerHTML = highProb.length
                     ? highProb.map(m => `
-                        <div onclick="openMatchDetailModal(${m.fixture_id})" class="bg-slate-950/80 hover:bg-slate-900 border border-slate-800 rounded-xl p-2.5 cursor-pointer transition flex items-center justify-between gap-2">
-                            <div class="truncate">
+                        <div class="bg-slate-950/80 border border-slate-800 rounded-xl p-2.5 flex items-center justify-between gap-2">
+                            <div class="min-w-0">
                                 <p class="font-bold text-white truncate">${m.home_team} - ${m.away_team}</p>
-                                <p class="text-[11px] text-emerald-400 truncate">${m.recommended_pick}</p>
+                                <p class="text-[11px] text-emerald-400 font-semibold">${m.recommended_pick}</p>
                             </div>
                             <span class="px-2 py-0.5 rounded-lg bg-emerald-500/15 text-emerald-300 font-black shrink-0">${Number(m.bookmaker_odd || 1.5).toFixed(2)}</span>
                         </div>`).join("")
@@ -1297,18 +1338,18 @@
             }
 
             // 2) Value Bets
-            const valueBets = activePool.filter(m => parseFloat(String(m.value_edge_pct || "0").replace("%", "")) > 0 && Number(m.bookmaker_odd) >= 1.75).slice(0, 3);
+            const valueBets = activePool.filter(m => parseFloat(String(m.value_edge_pct || "0").replace("%", "")) > 0 && Number(m.bookmaker_odd) >= 1.75).slice(0, 4);
             if (vbBox) {
                 vbBox.innerHTML = valueBets.length
                     ? valueBets.map(m => `
-                        <div onclick="openMatchDetailModal(${m.fixture_id})" class="bg-slate-950/80 hover:bg-slate-900 border border-slate-800 rounded-xl p-2.5 cursor-pointer transition flex items-center justify-between gap-2">
-                            <div class="truncate">
+                        <div class="bg-slate-950/80 border border-slate-800 rounded-xl p-2.5 flex items-center justify-between gap-2">
+                            <div class="min-w-0">
                                 <p class="font-bold text-white truncate">${m.home_team} - ${m.away_team}</p>
-                                <p class="text-[11px] text-sky-400 truncate">${m.recommended_pick} (${m.value_edge_pct})</p>
+                                <p class="text-[11px] text-sky-400 font-semibold">${m.recommended_pick} (${m.value_edge_pct})</p>
                             </div>
                             <span class="px-2 py-0.5 rounded-lg bg-sky-500/15 text-sky-300 font-black shrink-0">${Number(m.bookmaker_odd).toFixed(2)}</span>
                         </div>`).join("")
-                    : `<p class="text-slate-400 italic">Scan des cotes bookmakers FR en cours...</p>`;
+                    : `<p class="text-slate-400 italic">Scan des opportunités en cours...</p>`;
             }
 
             // 3) Multi-Combinés Confiance du Jour
@@ -1346,13 +1387,13 @@
                         return `
                         <div class="bg-slate-950/80 border border-emerald-500/25 rounded-xl p-2.5 space-y-1.5">
                             <div class="flex items-center justify-between text-[11px]">
-                                <span class="font-extrabold text-emerald-300">Ticket Confiance #${tIdx + 1}</span>
+                                <span class="font-extrabold text-emerald-300">Ticket Confiance #${tIdx + 1} (${ticket.length} matchs)</span>
                                 <div class="flex items-center gap-1.5">
-                                    <button onclick="copyDailyComboTicket('confidence', ${tIdx})" class="px-1.5 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 text-[10px] font-bold cursor-pointer">📋 Copier</button>
+                                    <button onclick="event.stopPropagation(); copyDailyComboTicket('confidence', ${tIdx})" class="px-1.5 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 text-[10px] font-bold cursor-pointer">📋 Copier</button>
                                     <span class="px-2 py-0.5 rounded-full bg-emerald-500 text-slate-950 font-black text-[10px]">${tOdd.toFixed(2)}</span>
                                 </div>
                             </div>
-                            ${ticket.map(l => `<div class="flex justify-between gap-2 text-[11px] px-1 py-0.5"><span class="truncate text-slate-200">${l.match} : <strong class="text-emerald-300">${l.pick}</strong></span><span class="font-bold text-white shrink-0">${l.odd.toFixed(2)}</span></div>`).join("")}
+                            ${ticket.map(l => `<div class="flex items-start justify-between gap-2 text-[11px] px-1 py-0.5 border-b border-slate-900/80 last:border-0"><div class="min-w-0"><p class="text-slate-300 font-semibold leading-snug">${l.match}</p><p class="text-emerald-300 font-bold leading-snug">➜ ${l.pick}</p></div><span class="font-black text-white shrink-0">@${l.odd.toFixed(2)}</span></div>`).join("")}
                             <div class="pt-1 border-t border-slate-800/80 flex justify-between text-[10px] text-slate-400">
                                 <span>Mise (2% BK) : <strong class="text-white">${confStake.toFixed(2)} €</strong></span>
                                 <span>Gain : <strong class="text-emerald-400">${(confStake * tOdd).toFixed(2)} €</strong></span>
@@ -1394,29 +1435,114 @@
                         return `
                         <div class="bg-slate-950/80 border border-amber-500/25 rounded-xl p-2.5 space-y-1.5">
                             <div class="flex items-center justify-between text-[11px]">
-                                <span class="font-extrabold text-amber-300">Ticket Mixte #${tIdx + 1}</span>
+                                <span class="font-extrabold text-amber-300">Ticket Mixte #${tIdx + 1} (${ticket.length} matchs)</span>
                                 <div class="flex items-center gap-1.5">
-                                    <button onclick="copyDailyComboTicket('mixed', ${tIdx})" class="px-1.5 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 text-[10px] font-bold cursor-pointer">📋 Copier</button>
+                                    <button onclick="event.stopPropagation(); copyDailyComboTicket('mixed', ${tIdx})" class="px-1.5 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 text-[10px] font-bold cursor-pointer">📋 Copier</button>
                                     <span class="px-2 py-0.5 rounded-full bg-amber-500 text-slate-950 font-black text-[10px]">${tOdd.toFixed(2)}</span>
                                 </div>
                             </div>
-                            ${ticket.map(l => `<div class="flex justify-between gap-2 text-[11px] px-1 py-0.5"><span class="truncate text-slate-200">${l.match} : <strong class="text-amber-300">${l.pick}</strong></span><span class="font-bold text-white shrink-0">${l.odd.toFixed(2)}</span></div>`).join("")}
+                            ${ticket.map(l => `<div class="flex items-start justify-between gap-2 text-[11px] px-1 py-0.5 border-b border-slate-900/80 last:border-0"><div class="min-w-0"><p class="text-slate-300 font-semibold leading-snug">${l.match}</p><p class="text-amber-300 font-bold leading-snug">➜ ${l.pick}</p></div><span class="font-black text-white shrink-0">@${l.odd.toFixed(2)}</span></div>`).join("")}
                             <div class="pt-1 border-t border-slate-800/80 flex justify-between text-[10px] text-slate-400">
                                 <span>Mise (1% BK) : <strong class="text-white">${mixStake.toFixed(2)} €</strong></span>
-                                <span>Gain : <strong class="text-emerald-400">${(mixStake * tOdd).toFixed(2)} €</strong></span>
+                                <span>Gain : <strong class="text-amber-400">${(mixStake * tOdd).toFixed(2)} €</strong></span>
                             </div>
                         </div>`;
                     }).join("")
                     : `<p class="text-slate-400 italic">En attente de matchs éligibles...</p>`;
             }
 
-            // 5) Buteurs & Scores Exacts
-            const scorers = activePool.filter(m => m.top_scorer_pick && m.top_scorer_pick.player).slice(0, 4);
+            // 5) Buteurs en Feu du Jour
             if (scorersBox) {
+                const scorers = activePool
+                    .filter(m => m.top_scorer_pick && m.top_scorer_pick.player)
+                    .slice(0, 5);
                 scorersBox.innerHTML = scorers.length
-                    ? scorers.map(m => `<span onclick="openMatchDetailModal(${m.fixture_id})" class="cursor-pointer px-2.5 py-1 rounded-lg bg-slate-950 border border-slate-800 hover:border-emerald-500/40 text-slate-200">⚽ <strong>${m.top_scorer_pick.player}</strong> (${m.top_scorer_pick.team}) • <span class="text-emerald-400 font-bold">${Number(m.top_scorer_pick.odd || 2.4).toFixed(2)}</span></span>`).join("")
-                    : `<span class="text-slate-400 italic">Calcul des meilleurs buteurs en cours...</span>`;
+                    ? scorers.map(m => `
+                        <span onclick="openMatchDetailModal(${m.fixture_id})" class="px-3 py-1 rounded-full bg-slate-950 border border-slate-700 hover:border-emerald-500/40 text-slate-200 font-semibold cursor-pointer">
+                            ⚽ <strong>${m.top_scorer_pick.player}</strong> (${m.top_scorer_pick.team || m.home_team}) • @${Number(m.top_scorer_pick.odd || 2.3).toFixed(2)}
+                        </span>`).join("")
+                    : `<span class="text-slate-400 italic">Buteurs en cours d'analyse...</span>`;
             }
+        }
+
+        function openSectionDetailModal(sectionType) {
+            if (!isUserVip()) {
+                switchTab("vip");
+                showToast("👑 Réservé aux membres VIP.");
+                return;
+            }
+            const titleEl = document.getElementById("section-modal-title");
+            const bodyEl = document.getElementById("section-modal-body");
+            if (!titleEl || !bodyEl) return;
+
+            const activePool = ALL_MATCHES.filter(m => !m.locked && m.status_short !== "FT" && m.recommended_pick);
+
+            if (sectionType === "confidence") {
+                titleEl.textContent = "🎯 Tous les Paris Confiance du Jour (Grand Format)";
+                const list = activePool.filter(m => m.confidence_grade === "A+" || m.confidence_grade === "A");
+                bodyEl.innerHTML = list.length ? list.map(m => `
+                    <div onclick="closeSectionDetailModal(); openMatchDetailModal(${m.fixture_id})" class="bg-slate-950/90 hover:bg-slate-900 border border-emerald-500/30 rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 cursor-pointer">
+                        <div class="space-y-1">
+                            <p class="text-[11px] text-slate-400 font-semibold">${m.league}</p>
+                            <p class="text-sm font-black text-white">${m.home_team} vs ${m.away_team}</p>
+                            <p class="text-xs font-extrabold text-emerald-400">➜ Pari recommandé : ${m.recommended_pick}</p>
+                        </div>
+                        <div class="flex items-center gap-2 shrink-0">
+                            <span class="px-2.5 py-1 rounded-lg bg-emerald-500/15 text-emerald-300 font-bold">Note ${m.confidence_grade}</span>
+                            <span class="px-3 py-1.5 rounded-xl bg-emerald-500 text-slate-950 font-black text-sm">@${Number(m.bookmaker_odd || 1.5).toFixed(2)}</span>
+                        </div>
+                    </div>`).join("") : `<p class="text-slate-400 italic">Aucune sélection confiance disponible actuellement.</p>`;
+            } else if (sectionType === "value") {
+                titleEl.textContent = "💎 Tous les Value Bets Détectés (Grand Format)";
+                const list = activePool.filter(m => parseFloat(String(m.value_edge_pct || "0").replace("%", "")) > 0 && Number(m.bookmaker_odd) >= 1.75);
+                bodyEl.innerHTML = list.length ? list.map(m => `
+                    <div onclick="closeSectionDetailModal(); openMatchDetailModal(${m.fixture_id})" class="bg-slate-950/90 hover:bg-slate-900 border border-sky-500/30 rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 cursor-pointer">
+                        <div class="space-y-1">
+                            <p class="text-[11px] text-slate-400 font-semibold">${m.league}</p>
+                            <p class="text-sm font-black text-white">${m.home_team} vs ${m.away_team}</p>
+                            <p class="text-xs font-extrabold text-sky-400">➜ Pari recommandé : ${m.recommended_pick} (Avantage mathématique : ${m.value_edge_pct})</p>
+                        </div>
+                        <span class="px-3 py-1.5 rounded-xl bg-sky-500 text-slate-950 font-black text-sm shrink-0">@${Number(m.bookmaker_odd).toFixed(2)}</span>
+                    </div>`).join("") : `<p class="text-slate-400 italic">Aucun Value Bet détecté pour le moment.</p>`;
+            } else if (sectionType === "combo_conf" || sectionType === "combo_mix") {
+                const isConf = sectionType === "combo_conf";
+                const tickets = isConf ? ALL_CONF_COMBOS : ALL_MIXED_COMBOS;
+                titleEl.textContent = isConf ? "🛡️ Combinés Confiance — Détail Complet" : "🔥 Combinés Mixtes — Détail Complet";
+                const stake = Math.max(1, USER_BANKROLL * (isConf ? 0.02 : 0.01));
+                bodyEl.innerHTML = tickets.length ? tickets.map((ticket, idx) => {
+                    const tOdd = ticket.reduce((a, b) => a * b.odd, 1.0);
+                    return `
+                    <div class="bg-slate-950/90 border ${isConf ? 'border-emerald-500/35' : 'border-amber-500/35'} rounded-2xl p-4 space-y-3">
+                        <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-2.5">
+                            <span class="text-sm font-black ${isConf ? 'text-emerald-300' : 'text-amber-300'}">Ticket #${idx + 1} (${ticket.length} sélections)</span>
+                            <div class="flex items-center gap-2">
+                                <button onclick="copyDailyComboTicket('${isConf ? 'confidence' : 'mixed'}', ${idx})" class="px-3 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-white font-bold cursor-pointer">📋 Copier le ticket</button>
+                                <span class="px-3 py-1 rounded-xl ${isConf ? 'bg-emerald-500' : 'bg-amber-500'} text-slate-950 font-black text-sm">Cote ${tOdd.toFixed(2)}</span>
+                            </div>
+                        </div>
+                        <div class="space-y-2">
+                            ${ticket.map((l, i) => `
+                            <div onclick="closeSectionDetailModal(); openMatchDetailModal(${l.fixture_id})" class="bg-slate-900/90 hover:bg-slate-800/90 border border-slate-800 rounded-xl p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 cursor-pointer">
+                                <div>
+                                    <p class="text-xs font-extrabold text-white">${i + 1}. ${l.match}</p>
+                                    <p class="text-xs font-bold ${isConf ? 'text-emerald-400' : 'text-amber-400'} mt-0.5">🎯 Pronostic : ${l.pick}</p>
+                                </div>
+                                <span class="px-2.5 py-1 rounded-lg bg-slate-950 border border-slate-700 font-black text-white self-start sm:self-center">@${l.odd.toFixed(2)}</span>
+                            </div>`).join("")}
+                        </div>
+                        <div class="pt-2 border-t border-slate-800 flex items-center justify-between text-xs text-slate-300">
+                            <span>Mise conseillée : <strong class="text-white">${stake.toFixed(2)} €</strong></span>
+                            <span>Gain potentiel : <strong class="text-emerald-400 text-sm">${(stake * tOdd).toFixed(2)} €</strong></span>
+                        </div>
+                    </div>`;
+                }).join("") : `<p class="text-slate-400 italic">Aucun combiné disponible pour le moment.</p>`;
+            }
+
+            document.getElementById("section-detail-modal")?.classList.remove("hidden");
+        }
+
+        function closeSectionDetailModal() {
+            document.getElementById("section-detail-modal")?.classList.add("hidden");
         }
 
         function copyDailyComboTicket(type, idx = 0) {
@@ -1640,7 +1766,15 @@
         function renderHistoryTab() {
             const listBox = document.getElementById("history-list");
             if (!listBox) return;
-            const settled = ALL_MATCHES.filter(m => m.settlement_status === "won" || m.settlement_status === "lost");
+            // Exclusion des matchs antérieurs au 1er décembre 2026 (mise en service complète de l'IA)
+            const MIN_VALID_HISTORY_MS = Date.parse("2026-12-01T00:00:00Z");
+            const settled = ALL_MATCHES.filter(m => {
+                if (m.settlement_status !== "won" && m.settlement_status !== "lost") return false;
+                const refDateStr = m.kickoff || m.updated_at || "";
+                const ts = refDateStr ? Date.parse(refDateStr) : NaN;
+                if (!isNaN(ts) && ts < MIN_VALID_HISTORY_MS) return false;
+                return true;
+            });
             const won = settled.filter(m => m.settlement_status === "won");
             const winrate = settled.length ? Math.round((won.length / settled.length) * 100) : 0;
             const avgOdd = won.length ? (won.reduce((a, b) => a + Number(b.bookmaker_odd || 1.5), 0) / won.length).toFixed(2) : "--";
@@ -1895,19 +2029,25 @@
                     new_plan: `VIP Offert (${days}j)`
                 });
             }
-            copyTextFallback(`Accès PronoPulse AI\nSite : ${window.location.origin}\nEmail : ${email}\nMot de passe : ${password}`, "✅ Compte ami créé et identifiants copiés !");
+            copyTextFallback(
+                `Accès PronoPulse AI\nSite : ${window.location.origin}\nEmail : ${email}\nMot de passe : ${password}`,
+                `✅ Compte créé pour ${username} et identifiants copiés !`
+            );
+            document.getElementById("admin-friend-username").value = "";
+            document.getElementById("admin-friend-email").value = "";
+            document.getElementById("admin-friend-password").value = "";
             await renderAdminTab();
         }
 
         function setTipsterBetType(type) {
             TIPSTER_BET_TYPE = type;
-            const bSimple = document.getElementById("tip-type-simple");
-            const bCombo = document.getElementById("tip-type-combo");
-            if (bSimple && bCombo) {
-                bSimple.className = type === "Simple"
+            const btnSimple = document.getElementById("tip-type-simple");
+            const btnCombo = document.getElementById("tip-type-combo");
+            if (btnSimple && btnCombo) {
+                btnSimple.className = type === "Simple"
                     ? "flex-1 py-1.5 rounded-lg font-bold bg-sky-500 text-slate-950 cursor-pointer"
                     : "flex-1 py-1.5 rounded-lg font-bold text-slate-300 cursor-pointer";
-                bCombo.className = type === "Combiné"
+                btnCombo.className = type === "Combiné"
                     ? "flex-1 py-1.5 rounded-lg font-bold bg-sky-500 text-slate-950 cursor-pointer"
                     : "flex-1 py-1.5 rounded-lg font-bold text-slate-300 cursor-pointer";
             }
@@ -1917,16 +2057,37 @@
             }
         }
 
-        function populateTipsterMatchDropdown() {
-            const sel = document.getElementById("tipster-match-select");
-            if (!sel) return;
-            const upcoming = ALL_MATCHES.filter(m => m.status_short !== "FT");
-            sel.innerHTML = `<option value="">-- Choisir un match du jour (optionnel) --</option>` +
-                upcoming.map(m => `<option value="${m.home_team} vs ${m.away_team}">${m.home_team} vs ${m.away_team} (${m.league})</option>`).join("");
+        function filterTipsterMatchSuggestions() {
+            const input = document.getElementById("tipster-match-search");
+            const box = document.getElementById("tipster-match-suggestions");
+            if (!input || !box) return;
+            const q = input.value.trim().toLowerCase();
+            const upcoming = ALL_MATCHES.filter(m => getEffectiveMatchStatus(m).status !== "FT");
+            const matches = q
+                ? upcoming.filter(m => `${m.home_team} ${m.away_team} ${m.league}`.toLowerCase().includes(q)).slice(0, 10)
+                : upcoming.slice(0, 8);
+
+            if (!matches.length) {
+                box.classList.add("hidden");
+                return;
+            }
+            box.innerHTML = matches.map(m => `
+                <button type="button" onclick="selectTipsterSuggestedMatch('${(m.home_team + ' vs ' + m.away_team).replace(/'/g, "\\'")}')" class="w-full text-left px-3 py-2 hover:bg-slate-800 text-slate-200 flex items-center justify-between gap-2 cursor-pointer">
+                    <span class="font-bold truncate">${m.home_team} vs ${m.away_team}</span>
+                    <span class="text-[10px] text-slate-400 shrink-0">${m.league}</span>
+                </button>`).join("");
+            box.classList.remove("hidden");
+        }
+
+        function selectTipsterSuggestedMatch(matchLabel) {
+            const input = document.getElementById("tipster-match-search");
+            const box = document.getElementById("tipster-match-suggestions");
+            if (input) input.value = matchLabel;
+            if (box) box.classList.add("hidden");
         }
 
         function addSelectionToTipsterDraft() {
-            const matchLabel = (document.getElementById("tipster-match-select")?.value || "").trim() || "Sélection libre";
+            const matchLabel = (document.getElementById("tipster-match-search")?.value || "").trim() || "Sélection libre";
             const pick = (document.getElementById("tipster-pick-input")?.value || "").trim();
             const odd = parseFloat(document.getElementById("tipster-odd-input")?.value || "0");
             if (!pick || isNaN(odd) || odd < 1.05) {
@@ -1938,8 +2099,10 @@
             } else {
                 TIPSTER_DRAFT_SELECTIONS.push({ match: matchLabel, pick, odd: Number(odd.toFixed(2)) });
             }
+            document.getElementById("tipster-match-search").value = "";
             document.getElementById("tipster-pick-input").value = "";
             document.getElementById("tipster-odd-input").value = "";
+            document.getElementById("tipster-match-suggestions")?.classList.add("hidden");
             renderTipsterDraftSelections();
         }
 
@@ -2172,6 +2335,10 @@
         function updateBankroll(val) {
             USER_BANKROLL = Math.max(10, parseFloat(val) || 200);
             localStorage.setItem("pp_bankroll", String(USER_BANKROLL));
+            const b1 = document.getElementById("bankroll-input");
+            const b2 = document.getElementById("bankroll-input-sel");
+            if (b1) b1.value = String(USER_BANKROLL);
+            if (b2) b2.value = String(USER_BANKROLL);
             renderHighProbAndComboSections();
             renderMatches();
         }
@@ -2199,6 +2366,8 @@
         window.addEventListener("DOMContentLoaded", async () => {
             const bkInput = document.getElementById("bankroll-input");
             if (bkInput) bkInput.value = String(USER_BANKROLL);
+            const bkInputSel = document.getElementById("bankroll-input-sel");
+            if (bkInputSel) bkInputSel.value = String(USER_BANKROLL);
             const favBadge = document.getElementById("fav-count-badge");
             if (favBadge) favBadge.textContent = String(getUserFavorites().length);
             const searchEl = document.getElementById("search-team");
