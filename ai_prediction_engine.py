@@ -1,7 +1,8 @@
 """
 PronoPulse AI - Moteur Backend IA Ultra-Rapide (ESPN Parallèle + Météo Open-Meteo + Extraction Absents & Compositions + Gemini 3 Flash)
 Analyse en parallèle les matchs à venir sous 48h, fige strictement les pronostics et cotes d'avant-match
-dès le coup d'envoi (LIVE / FT) pour garantir l'intégrité du Bilan, puis synchronise dans Supabase.
+dès le coup d'envoi (LIVE / FT) pour garantir l'intégrité du Bilan, filtre les compétitions/tours
+ouverts aux paris en France (Copa del Rey à partir des 16es de finale), puis synchronise dans Supabase.
 """
 
 import json
@@ -44,33 +45,23 @@ BROWSER_HEADERS = {
     "Accept-Language": "fr-FR,fr;q=0.9,en;q=0.8",
 }
 
-# Liste des compétitions suivies via l'API publique ESPN
+# Liste des compétitions suivies via l'API publique ESPN (filtrées pour le marché français)
 ESPN_LEAGUES: List[Tuple[str, str]] = [
     ("fra.1", "Ligue 1 • France"),
-    ("fra.2", "Ligue 2 • France"),
     ("fra.coupe_de_france", "Coupe de France • France"),
     ("eng.1", "Premier League • Angleterre"),
-    ("eng.2", "Championship • Angleterre"),
     ("eng.fa", "FA Cup • Angleterre"),
     ("eng.league_cup", "EFL Cup • Angleterre"),
     ("esp.1", "LaLiga • Espagne"),
-    ("esp.2", "LaLiga 2 • Espagne"),
     ("esp.copa_del_rey", "Copa del Rey • Espagne"),
     ("ita.1", "Serie A • Italie"),
-    ("ita.2", "Serie B • Italie"),
     ("ita.coppa_italia", "Coppa Italia • Italie"),
     ("ger.1", "Bundesliga • Allemagne"),
-    ("ger.2", "2. Bundesliga • Allemagne"),
     ("ger.dfb_pokal", "DFB-Pokal • Allemagne"),
     ("por.1", "Liga Portugal • Portugal"),
     ("ned.1", "Eredivisie • Pays-Bas"),
     ("bel.1", "Jupiler Pro League • Belgique"),
     ("tur.1", "Süper Lig • Turquie"),
-    ("gre.1", "Super League • Grèce"),
-    ("bra.1", "Brasileirão Série A • Brésil"),
-    ("usa.1", "MLS • États-Unis & Canada"),
-    ("mex.1", "Liga MX • Mexique"),
-    ("ksa.1", "Saudi Pro League • Arabie Saoudite"),
     ("uefa.champions", "Ligue des Champions • UEFA"),
     ("uefa.europa", "Europa League • UEFA"),
     ("uefa.europa.conf", "Conference League • UEFA"),
@@ -84,7 +75,6 @@ CUP_TO_DOMESTIC_SLUGS: Dict[str, List[str]] = {
     "esp.copa_del_rey": ["esp.1", "esp.2"],
     "ita.coppa_italia": ["ita.1", "ita.2"],
     "ger.dfb_pokal": ["ger.1", "ger.2"],
-    "gre.greek_cup": ["gre.1"],
 }
 
 _GEO_CACHE: Dict[str, Optional[Tuple[float, float]]] = {}
@@ -97,32 +87,54 @@ _FAILED_GEMINI_MODELS: set = set()
 # Correspondance optionnelle vers les clés sport de The Odds API
 ESPN_TO_ODDS_SPORT_KEY: Dict[str, str] = {
     "fra.1": "soccer_france_ligue_one",
-    "fra.2": "soccer_france_ligue_two",
+    "fra.coupe_de_france": "soccer_france_coupe_de_france",
     "eng.1": "soccer_epl",
-    "eng.2": "soccer_efl_champ",
     "eng.fa": "soccer_fa_cup",
     "eng.league_cup": "soccer_england_efl_cup",
     "esp.1": "soccer_spain_la_liga",
-    "esp.2": "soccer_spain_segunda_division",
     "esp.copa_del_rey": "soccer_spain_copa_del_rey",
     "ita.1": "soccer_italy_serie_a",
-    "ita.2": "soccer_italy_serie_b",
     "ita.coppa_italia": "soccer_italy_coppa_italia",
     "ger.1": "soccer_germany_bundesliga",
-    "ger.2": "soccer_germany_bundesliga2",
     "ger.dfb_pokal": "soccer_germany_dfb_pokal",
     "por.1": "soccer_portugal_primeira_liga",
     "ned.1": "soccer_netherlands_eredivisie",
     "bel.1": "soccer_belgium_first_div",
     "tur.1": "soccer_turkey_super_league",
-    "gre.1": "soccer_greece_super_league",
-    "bra.1": "soccer_brazil_campeonato",
-    "usa.1": "soccer_usa_mls",
-    "mex.1": "soccer_mexico_ligamx",
     "uefa.champions": "soccer_uefa_champs_league",
     "uefa.europa": "soccer_uefa_europa_league",
     "uefa.europa.conf": "soccer_uefa_europa_conference_league",
 }
+
+
+def is_bettable_in_france(slug: str, league_label: str, event_name: str = "", stage_text: str = "") -> bool:
+    """
+    Vérifie si la compétition / phase est ouverte aux paris sportifs en France.
+    Pour la Coupe du Roi (esp.copa_del_rey), seules les phases à partir des 16es de finale
+    (Round of 32 et tours suivants) sont acceptées.
+    """
+    if slug == "esp.copa_del_rey" or "copa del rey" in str(league_label or "").lower():
+        combined = f"{event_name} {stage_text}".lower()
+        excluded_phases = (
+            "preliminary", "préliminaire",
+            "qualifying", "qualification",
+            "1st round", "first round", "1er tour", "premier tour",
+            "2nd round", "second round", "2e tour", "deuxième tour",
+            "3rd round", "third round", "3e tour", "troisième tour",
+        )
+        if any(ex in combined for ex in excluded_phases):
+            return False
+
+        allowed_phases = (
+            "round of 32", "16e", "16èmes", "seizième",
+            "round of 16", "8e", "8èmes", "huitième",
+            "quarter", "quart",
+            "semi", "demi",
+            "final", "finale",
+        )
+        return any(p in combined for p in allowed_phases)
+
+    return True
 
 
 def _norm_team(name: str) -> str:
@@ -635,7 +647,21 @@ def fetch_all_matches(max_matches: int = 350) -> List[Dict]:
                     except Exception:
                         if state == "post":
                             continue
+
                     comp = (ev.get("competitions") or [{}])[0]
+                    ev_name = str(ev.get("name") or comp.get("name") or "")
+                    notes_txt = " ".join(
+                        str((n or {}).get("headline") or (n or {}).get("text") or "")
+                        for n in (comp.get("notes") or [])
+                    )
+                    week_obj = ev.get("week") or comp.get("week") or {}
+                    week_txt = str(week_obj.get("text") or week_obj.get("label") or week_obj.get("number") or "")
+                    comp_type_txt = str(((comp.get("type") or {}).get("text")) or "")
+                    stage_info = f"{comp_type_txt} {week_txt} {notes_txt}".strip()
+
+                    if not is_bettable_in_france(slug, league_label, ev_name, stage_info):
+                        continue
+
                     comps = comp.get("competitors") or []
                     hc = next((c for c in comps if c.get("homeAway") == "home"), {})
                     ac = next((c for c in comps if c.get("homeAway") == "away"), {})
@@ -653,6 +679,7 @@ def fetch_all_matches(max_matches: int = 350) -> List[Dict]:
                         "espn_event_id": ev_id,
                         "espn_slug": slug,
                         "league": league_label,
+                        "stage_info": stage_info,
                         "home_team": home_name,
                         "away_team": away_name,
                         "kickoff": kickoff_raw,
@@ -988,7 +1015,6 @@ def build_frozen_live_or_ft_payload(m: Dict, prev_payload: Optional[Dict]) -> Di
         frozen["prediction_frozen"] = True
         return frozen
 
-    # Cas où le match est déjà LIVE ou FT sans historique d'avant-match : pas de recalcul prédictif
     return {
         "engine_v4": True,
         "prematch_locked": True,
@@ -1065,7 +1091,7 @@ def upsert_prediction_to_supabase(fixture_id: int, match_label: str, payload: Di
 
 
 def cleanup_unsupported_leagues_from_supabase() -> int:
-    """Supprime de Supabase les anciens matchs issus de compétitions retirées (ex: League One, League Two)."""
+    """Supprime de Supabase les anciens matchs issus de compétitions ou tours non éligibles en France."""
     if not SUPABASE_URL or not SUPABASE_SERVICE_KEY:
         return 0
     allowed_labels = {label.strip().lower() for _, label in ESPN_LEAGUES}
@@ -1082,11 +1108,18 @@ def cleanup_unsupported_leagues_from_supabase() -> int:
         to_delete: List[int] = []
         for row in r.json() or []:
             fid = row.get("fixture_id")
-            league_name = str(((row.get("payload") or {}).get("league")) or "").strip().lower()
-            if fid is not None and league_name and league_name not in allowed_labels:
+            pl = row.get("payload") or {}
+            league_name = str(pl.get("league") or "").strip().lower()
+            if fid is None or not league_name:
+                continue
+            if league_name not in allowed_labels:
                 to_delete.append(int(fid))
+            elif "copa del rey" in league_name:
+                stage_txt = str(pl.get("stage_info") or pl.get("match_label") or "")
+                if not is_bettable_in_france("esp.copa_del_rey", league_name, stage_txt, stage_txt):
+                    to_delete.append(int(fid))
         deleted = 0
-        for fid in to_delete:
+        for fid in set(to_delete):
             dr = requests.delete(endpoint, headers=headers, params={"fixture_id": f"eq.{fid}"}, timeout=8)
             if dr.status_code in (200, 204):
                 deleted += 1
