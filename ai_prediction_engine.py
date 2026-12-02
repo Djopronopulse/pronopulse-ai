@@ -639,6 +639,79 @@ def fetch_all_matches(max_matches: int = 250) -> List[Dict]:
     if greek_cup_added:
         print(f"[Coupe de Grèce] {greek_cup_added} match(s) récupéré(s).", flush=True)
 
+    # Complément ultime via Gemini + Google Search temps réel pour la Coupe de Grèce (si non trouvée via APIs)
+    if greek_cup_added == 0 and GEMINI_API_KEY and HAS_GENAI_SDK and not GEMINI_QUOTA_EXHAUSTED:
+        try:
+            today_iso = now_utc.strftime("%Y-%m-%d")
+            tom_iso = (now_utc + timedelta(days=1)).strftime("%Y-%m-%d")
+            g_client = genai.Client(api_key=GEMINI_API_KEY)
+            g_prompt = f"""
+            Recherche sur Google le calendrier officiel de la Coupe de Grèce de football (Greek Cup / Kypello Elladas) pour les dates {today_iso} et {tom_iso}.
+            Renvoie STRICTEMENT un objet JSON valide (sans texte autour) au format :
+            {{
+              "matches": [
+                {{"home_team": "Nom exact équipe domicile", "away_team": "Nom exact équipe extérieur", "kickoff_utc": "{today_iso}T17:30:00Z", "venue": "Stade"}}
+              ]
+            }}
+            Si aucun match de Coupe de Grèce n'est programmé sur ces 2 dates, renvoie {{"matches": []}}.
+            """
+            g_resp = g_client.models.generate_content(
+                model="gemini-3.8-flash",
+                contents=g_prompt,
+                config=types.GenerateContentConfig(
+                    tools=[types.Tool(google_search=types.GoogleSearch())],
+                    temperature=0.1,
+                ),
+            )
+            API_USAGE_STATS["gemini_calls"] += 1
+            g_data = _clean_json_payload(g_resp.text)
+            for gm in (g_data.get("matches") or []):
+                h_name = str(gm.get("home_team") or "").strip()
+                a_name = str(gm.get("away_team") or "").strip()
+                ko_raw = str(gm.get("kickoff_utc") or f"{today_iso}T17:30:00Z").strip()
+                if not h_name or not a_name:
+                    continue
+                try:
+                    ko_dt = datetime.fromisoformat(ko_raw.replace("Z", "+00:00"))
+                    if ko_dt < (now_utc - timedelta(hours=3)) or ko_dt > horizon_utc:
+                        continue
+                    is_live = ko_dt <= now_utc
+                except Exception:
+                    is_live = False
+                h_st = _lookup_team_standing("gre.greek_cup", h_name)
+                a_st = _lookup_team_standing("gre.greek_cup", a_name)
+                fid = (abs(hash(f"gre_cup_{h_name}_{a_name}_{ko_raw[:10]}")) % 1500000000) + 470000000
+                all_raw.append({
+                    "fixture_id": fid,
+                    "espn_event_id": str(fid),
+                    "espn_slug": "gre.greek_cup",
+                    "league": "Coupe de Grèce • Grèce",
+                    "home_team": h_name,
+                    "away_team": a_name,
+                    "kickoff": ko_raw,
+                    "venue": str(gm.get("venue") or "Stade officiel • Grèce"),
+                    "city": h_name,
+                    "status_short": "LIVE" if is_live else "NS",
+                    "elapsed": max(1, int((now_utc - ko_dt).total_seconds() // 60)) if is_live else 0,
+                    "goals_home": 0,
+                    "goals_away": 0,
+                    "home_record": h_st.get("record") or "",
+                    "home_venue_record": h_st.get("record") or "",
+                    "away_record": a_st.get("record") or "",
+                    "away_venue_record": a_st.get("record") or "",
+                    "home_standing": h_st,
+                    "away_standing": a_st,
+                    "live_telemetry": {},
+                    "referee_name": "",
+                    "injuries_raw": [],
+                    "lineups": {},
+                })
+                greek_cup_added += 1
+            if greek_cup_added:
+                print(f"[Coupe de Grèce • Google Search] {greek_cup_added} match(s) trouvé(s) !", flush=True)
+        except Exception as e_gcup:
+            print(f"[Info Coupe de Grèce Google Search] {e_gcup}", flush=True)
+
     dedup: Dict[int, Dict] = {}
     for m in all_raw:
         dedup[m["fixture_id"]] = m
