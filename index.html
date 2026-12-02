@@ -34,7 +34,7 @@
 
     <!-- Bannière d'information en mode aperçu -->
     <div id="demo-banner" class="hidden bg-amber-500/15 border-b border-amber-500/30 text-amber-200 text-xs py-2 px-4 text-center">
-        Mode Aperçu actif — Données d'exemple affichées pour garantir l'affichage des matchs.
+        Mode Aperçu actif — Données d'exemple affichées lorsque la base en direct est isolée.
     </div>
 
     <!-- Barre de navigation principale -->
@@ -117,7 +117,7 @@
     <!-- Contenu principal -->
     <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-8">
 
-        <!-- Onglet Accueil -->
+        <!-- ================= ONGLET ACCUEIL ================= -->
         <section id="tab-home" class="space-y-8">
             <div class="glass-panel rounded-3xl p-6 sm:p-10 border-emerald-500/30 space-y-5">
                 <div class="max-w-3xl space-y-4">
@@ -156,11 +156,6 @@
                     <h3 class="font-extrabold text-sm text-white">Analyse Multi-Critères</h3>
                     <p class="text-xs text-slate-300 leading-relaxed">Classements, dynamiques, conditions météo au stade, cotes et probabilités réunies sur une même fiche.</p>
                 </div>
-                <div class="glass-panel rounded-2xl p-5 space-y-2 border-sky-500/20">
-                    <div class="w-10 h-10 rounded-xl bg-sky-500/15 text-sky-300 flex items-center justify-center text-xl">🎯</div>
-                    <h3 class="font-extrabold text-sm text-white">Sélections &amp; Combinés</h3>
-                    <p class="text-xs text-slate-300 leading-relaxed">Visualisez les combinés confiance et mixtes avec calcul automatique de mise selon votre bankroll.</p>
-                </div>
                 <div class="glass-panel rounded-2xl p-5 space-y-2 border-amber-500/20">
                     <div class="w-10 h-10 rounded-xl bg-amber-500/15 text-amber-300 flex items-center justify-center text-xl">👟</div>
                     <h3 class="font-extrabold text-sm text-white">Marchés &amp; Buteurs</h3>
@@ -168,8 +163,8 @@
                 </div>
                 <div class="glass-panel rounded-2xl p-5 space-y-2 border-purple-500/20">
                     <div class="w-10 h-10 rounded-xl bg-purple-500/15 text-purple-300 flex items-center justify-center text-xl">🏆</div>
-                    <h3 class="font-extrabold text-sm text-white">Tickets Tipsters</h3>
-                    <p class="text-xs text-slate-300 leading-relaxed">Composez vos sélections en un clic et modifiez ou retirez chaque ligne facilement avant validation.</p>
+                    <h3 class="font-extrabold text-sm text-white">Communauté Tipsters</h3>
+                    <p class="text-xs text-slate-300 leading-relaxed">Composez et publiez vos tickets simples ou combinés, modifiez chaque ligne avec ✕ et suivez les membres.</p>
                 </div>
             </div>
 
@@ -197,14 +192,14 @@
                     </div>
                     <div class="bg-slate-950/80 border border-slate-800 rounded-2xl p-4 space-y-1.5">
                         <span class="text-amber-400 font-black">ÉTAPE 03</span>
-                        <h4 class="font-extrabold text-white text-sm">Ajuster son ticket</h4>
-                        <p class="text-slate-300 leading-relaxed">Ajoutez des sélections à votre ticket et supprimez n'importe quelle ligne avec ✕ si vous souhaitez la changer.</p>
+                        <h4 class="font-extrabold text-white text-sm">Ajuster &amp; publier son ticket</h4>
+                        <p class="text-slate-300 leading-relaxed">Ajoutez des sélections, supprimez n'importe quelle ligne avec ✕ et publiez votre ticket dans l'espace Tipsters.</p>
                     </div>
                 </div>
             </div>
         </section>
 
-        <!-- Onglet Sélections & Combinés -->
+        <!-- ================= ONGLET SÉLECTIONS & COMBINÉS ================= -->
         <section id="tab-selections" class="hidden space-y-6">
             <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div>
@@ -243,7 +238,7 @@
             </div>
         </section>
 
-        <!-- Onglet Matchs -->
+        <!-- ================= ONGLET MATCHS DU JOUR ================= -->
         <section id="tab-matches" class="hidden space-y-6">
             <div class="flex flex-wrap items-center justify-between gap-2 bg-slate-950/70 border border-slate-800/90 rounded-2xl p-3">
                 <div class="flex flex-wrap items-center gap-2">
@@ -283,27 +278,74 @@
             <div id="quick-combo-box" class="glass-panel rounded-2xl p-4 border-emerald-500/30 space-y-2">
                 <div class="flex items-center justify-between">
                     <span class="text-xs font-black text-emerald-300">🎫 Ticket Combiné Rapide (<span id="quick-combo-count">0</span>)</span>
-                    <button type="button" onclick="clearTipsterPicks()" class="text-[11px] text-slate-400 hover:text-rose-400 font-bold cursor-pointer">Vider</button>
+                    <div class="flex items-center gap-3">
+                        <button type="button" onclick="switchTab('tipsters')" class="text-[11px] text-sky-300 hover:underline font-bold cursor-pointer">Publier dans Tipsters ➜</button>
+                        <button type="button" onclick="clearTipsterPicks()" class="text-[11px] text-slate-400 hover:text-rose-400 font-bold cursor-pointer">Vider</button>
+                    </div>
                 </div>
                 <div id="quick-combo-items" class="text-xs text-slate-400">Cliquez sur « + Ticket » ou choisissez un marché dans la fiche d'un match.</div>
             </div>
         </section>
 
-        <!-- Onglet Tipsters -->
-        <section id="tab-tipsters" class="hidden space-y-4">
-            <div class="glass-panel rounded-2xl p-6 space-y-4">
-                <div class="flex items-center justify-between">
-                    <h2 class="text-lg font-black text-white">🏆 Espace Tipsters</h2>
-                    <button type="button" onclick="clearTipsterPicks()" class="px-3 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-bold text-slate-300 cursor-pointer">Tout effacer</button>
+        <!-- ================= ONGLET TIPSTERS ================= -->
+        <section id="tab-tipsters" class="hidden space-y-6">
+            <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                <!-- Constructeur de ticket Tipster -->
+                <div class="glass-panel rounded-2xl p-6 space-y-4 border-sky-500/30 lg:col-span-1">
+                    <div class="flex items-center justify-between">
+                        <h2 class="text-base font-black text-white">✍️ Publier un Ticket</h2>
+                        <button type="button" onclick="clearTipsterPicks()" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-[11px] font-bold text-slate-300 cursor-pointer">Vider</button>
+                    </div>
+                    <p class="text-[11px] text-slate-400">Ajoutez vos sélections depuis « Matchs du Jour » (ou sa fiche détaillée), retirez une ligne avec ✕ si besoin, puis publiez votre pronostic.</p>
+
+                    <div class="space-y-3 text-xs">
+                        <div>
+                            <label for="tipster-post-title" class="block text-slate-300 font-semibold mb-1">Titre du ticket</label>
+                            <input id="tipster-post-title" type="text" placeholder="Ex : Combiné Ligue 1 & Premier League" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white">
+                        </div>
+                        <div class="grid grid-cols-2 gap-2">
+                            <div>
+                                <label for="tipster-stake-units" class="block text-slate-300 font-semibold mb-1">Confiance (Unités)</label>
+                                <input id="tipster-stake-units" type="number" min="0.5" max="10" step="0.5" value="2.0" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white font-bold">
+                            </div>
+                            <div class="bg-slate-950/90 border border-slate-800 rounded-xl p-2 flex flex-col justify-center">
+                                <span class="text-[10px] text-slate-400">Type détecté</span>
+                                <span id="tipster-detected-type" class="font-black text-sky-300">Simple</span>
+                            </div>
+                        </div>
+
+                        <div id="tipster-selection-preview" class="text-xs text-slate-400 bg-slate-950/70 border border-slate-800 rounded-xl p-3">
+                            Aucune sélection ajoutée pour le moment.
+                        </div>
+
+                        <div>
+                            <label for="tipster-post-analysis" class="block text-slate-300 font-semibold mb-1">Analyse / Argumentaire (optionnel)</label>
+                            <textarea id="tipster-post-analysis" rows="3" placeholder="Expliquez brièvement votre choix..." class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white"></textarea>
+                        </div>
+
+                        <button type="button" onclick="publishTipsterPost()" class="w-full py-2.5 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-black cursor-pointer">
+                            🚀 Publier mon pronostic
+                        </button>
+                    </div>
                 </div>
-                <p class="text-xs text-slate-300">Sélectionnez un match et une option dans la fiche détaillée pour composer un ticket. Vous pouvez retirer une ligne à tout moment avec ✕ pour la modifier.</p>
-                <div id="tipster-selection-preview" class="text-xs text-slate-400">Aucune sélection ajoutée pour le moment.</div>
+
+                <!-- Fil communautaire Tipsters -->
+                <div class="glass-panel rounded-2xl p-6 space-y-4 lg:col-span-2">
+                    <div class="flex items-center justify-between">
+                        <div>
+                            <h2 class="text-lg font-black text-white">🏆 Pronostics de la Communauté Tipsters</h2>
+                            <p class="text-xs text-slate-400">Tickets simples et combinés partagés par les membres.</p>
+                        </div>
+                        <button type="button" onclick="loadTipsterPosts()" class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-bold text-white cursor-pointer">🔄 Actualiser</button>
+                    </div>
+                    <div id="tipster-feed-list" class="space-y-3 text-xs"></div>
+                </div>
             </div>
         </section>
 
-        <!-- Onglet Bilan -->
+        <!-- ================= ONGLET BILAN ================= -->
         <section id="tab-history" class="hidden space-y-6">
-            <div class="glass-panel rounded-2xl p-6 space-y-4">
+            <div class="glass-panel rounded-2xl p-6 space-y-5">
                 <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                     <div>
                         <h2 class="text-xl font-black text-white">📈 Bilan &amp; Suivi des Performances</h2>
@@ -316,32 +358,85 @@
                         <option value="NS">🕒 À venir</option>
                     </select>
                 </div>
+
+                <!-- Cartes KPI Bilan -->
+                <div id="history-kpi-grid" class="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs"></div>
+
                 <div id="history-summary" class="text-xs text-emerald-300 font-bold bg-slate-950/80 border border-slate-800 rounded-xl p-3"></div>
                 <div id="history-list" class="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs"></div>
             </div>
         </section>
 
-        <!-- Onglet VIP -->
+        <!-- ================= ONGLET VIP ================= -->
         <section id="tab-vip" class="hidden space-y-6">
-            <div class="glass-panel rounded-2xl p-6 space-y-3 border-amber-500/30">
-                <h2 class="text-xl font-black text-amber-300">👑 Accès VIP &amp; Analyses Complètes</h2>
-                <p class="text-xs text-slate-300">Débloquez l'ensemble des marchés détaillés, buteurs et combinés en temps réel.</p>
+            <div class="glass-panel rounded-3xl p-6 sm:p-8 space-y-6 border-amber-500/30">
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div>
+                        <span class="px-3 py-1 rounded-full bg-amber-500/15 border border-amber-500/30 text-amber-300 text-[11px] font-extrabold">👑 ESPACE MEMBRE &amp; OFFRE VIP</span>
+                        <h2 class="text-2xl font-black text-white mt-2">Accès Complet aux Analyses, Marchés &amp; Combinés</h2>
+                        <p class="text-xs text-slate-300 mt-1">Comparez l'accès gratuit (1 analyse complète offerte par jour) et les pass VIP activables par l'administration.</p>
+                    </div>
+                    <div id="vip-current-status" class="bg-slate-950/90 border border-slate-800 rounded-2xl px-4 py-3 text-xs"></div>
+                </div>
+
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
+                    <div class="bg-slate-950/85 border border-slate-800 rounded-2xl p-5 space-y-3">
+                        <h3 class="font-extrabold text-sm text-white">🆓 Découverte Gratuite</h3>
+                        <p class="text-2xl font-black text-slate-200">0 €</p>
+                        <ul class="space-y-1.5 text-slate-300">
+                            <li>✓ Programme complet 24h / 48h</li>
+                            <li>✓ 1 match complet débloqué par jour</li>
+                            <li>✓ Accès à l'espace Tipsters</li>
+                        </ul>
+                    </div>
+                    <div class="bg-slate-950/85 border border-amber-500/40 rounded-2xl p-5 space-y-3">
+                        <h3 class="font-extrabold text-sm text-amber-300">⚡ Pass VIP 7 Jours</h3>
+                        <p class="text-2xl font-black text-white">Semaine</p>
+                        <ul class="space-y-1.5 text-slate-300">
+                            <li>✓ Tous les matchs &amp; cotes FR débloqués</li>
+                            <li>✓ Combinés Confiance &amp; Mixtes illimités</li>
+                            <li>✓ Tous les marchés secondaires &amp; buteurs</li>
+                        </ul>
+                        <button type="button" onclick="openAuthModal()" class="w-full py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black cursor-pointer">Activer via mon compte</button>
+                    </div>
+                    <div class="bg-slate-950/85 border border-emerald-500/40 rounded-2xl p-5 space-y-3">
+                        <h3 class="font-extrabold text-sm text-emerald-300">👑 Pass VIP 30 Jours</h3>
+                        <p class="text-2xl font-black text-white">Mensuel</p>
+                        <ul class="space-y-1.5 text-slate-300">
+                            <li>✓ Accès intégral 24h/24 &amp; alertes favoris</li>
+                            <li>✓ Suivi bankroll &amp; mises calculées</li>
+                            <li>✓ Priorité sur les analyses haute confiance</li>
+                        </ul>
+                        <button type="button" onclick="openAuthModal()" class="w-full py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black cursor-pointer">Activer via mon compte</button>
+                    </div>
+                </div>
             </div>
         </section>
 
-        <!-- Onglet Admin -->
+        <!-- ================= ONGLET ADMIN COMPLET ================= -->
         <section id="tab-admin" class="hidden space-y-6">
-            <div class="glass-panel rounded-2xl p-6 space-y-4 border-rose-500/30">
-                <div class="flex items-center justify-between gap-2">
-                    <h2 class="text-xl font-black text-rose-300">🛡️ Administration — Membres &amp; Accès</h2>
-                    <button type="button" onclick="loadAdminUsers()" class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-bold text-white cursor-pointer">🔄 Actualiser</button>
+            <div class="glass-panel rounded-2xl p-6 space-y-5 border-rose-500/30">
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div>
+                        <h2 class="text-xl font-black text-rose-300">🛡️ Tableau de Bord Administrateur</h2>
+                        <p class="text-xs text-slate-400">Supervision en temps réel des membres inscrits, présences en ligne, droits VIP et comptes.</p>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <input id="admin-search-user" type="text" oninput="renderAdminTab()" placeholder="🔍 Filtrer par email ou pseudo..." class="bg-slate-950 border border-slate-700 rounded-xl px-3 py-1.5 text-xs text-white placeholder-slate-400">
+                        <button type="button" onclick="loadAdminUsers()" class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-bold text-white cursor-pointer shrink-0">🔄 Actualiser</button>
+                    </div>
                 </div>
-                <div id="admin-users-list" class="space-y-2 text-xs"></div>
+
+                <!-- Compteurs KPI Admin -->
+                <div id="admin-kpi-cards" class="grid grid-cols-2 lg:grid-cols-4 gap-3 text-xs"></div>
+
+                <!-- Liste interactive des utilisateurs -->
+                <div id="admin-users-list" class="space-y-2.5 text-xs"></div>
             </div>
         </section>
     </main>
 
-    <!-- Modale Connexion -->
+    <!-- Modale Connexion / Inscription -->
     <div id="auth-modal" onclick="if (event.target === this) closeAuthModal()" class="hidden fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-4">
         <div class="glass-panel rounded-2xl max-w-md w-full p-6 space-y-4 border-slate-700 text-xs">
             <div class="flex items-center justify-between border-b border-slate-800 pb-3">
@@ -535,8 +630,25 @@
         let PRESENCE_CHANNEL = null;
         let ALL_MATCHES = [];
         let ADMIN_USERS = [
-            { email: "admin@pronopulse.ai", username: "admin", role: "admin", vip_plan: "Admin VIP" },
-            { email: "membre.demo@pronopulse.ai", username: "membre_demo", role: "member", vip_plan: "Gratuit" }
+            { id: "demo-admin", email: "admin@pronopulse.ai", username: "admin", role: "admin", is_vip: true, vip_plan: "Admin VIP", vip_expires_at: null },
+            { id: "demo-member", email: "membre.demo@pronopulse.ai", username: "membre_demo", role: "member", is_vip: false, vip_plan: "Gratuit", vip_expires_at: null }
+        ];
+        let TIPSTER_POSTS = [
+            {
+                id: "demo-post-1",
+                author_name: "PronoPulse_Scout",
+                bet_type: "Combiné",
+                title: "Combiné Sécurisé Soirée Européenne",
+                selections: [
+                    { match: "Paris Saint-Germain vs Olympique de Marseille", pick: "Victoire Paris Saint-Germain", odd: "1.55" },
+                    { match: "Arsenal vs Liverpool", pick: "Plus de 2.5 buts", odd: "1.76" }
+                ],
+                total_odd: 2.73,
+                stake_units: 2.5,
+                analysis: "Deux affiches portées vers l'offensive avec de solides indicateurs statistiques.",
+                status: "pending",
+                created_at: new Date().toISOString()
+            }
         ];
         let USER_BANKROLL = parseFloat(safeGetStorage("pp_bankroll") || "200") || 200;
         let TIPSTER_PICKS = [];
@@ -750,8 +862,11 @@
                 renderSelectionsTab();
             } else if (resolvedTab === "tipsters") {
                 renderTipstersTab();
+                loadTipsterPosts();
             } else if (resolvedTab === "history") {
                 renderHistoryTab();
+            } else if (resolvedTab === "vip") {
+                renderVipTab();
             } else if (resolvedTab === "admin") {
                 loadAdminUsers();
             }
@@ -833,6 +948,7 @@
                 document.getElementById("nav-admin")?.classList.toggle("hidden", !isAdmin);
                 document.getElementById("mnav-admin")?.classList.toggle("hidden", !isAdmin);
                 startPresenceTracking();
+                renderVipTab();
                 if (isAdmin) loadAdminUsers();
                 if (notify) showToast("Connexion réussie.");
             } else {
@@ -844,6 +960,7 @@
                 badge?.classList.remove("flex");
                 document.getElementById("nav-admin")?.classList.add("hidden");
                 document.getElementById("mnav-admin")?.classList.add("hidden");
+                renderVipTab();
             }
         }
 
@@ -858,7 +975,7 @@
                         try {
                             const { data: pData } = await sbClient
                                 .from("profiles")
-                                .select("username, role, vip_plan, is_vip")
+                                .select("username, role, vip_plan, is_vip, vip_expires_at")
                                 .eq("id", sUser.id)
                                 .maybeSingle();
                             prof = pData;
@@ -868,7 +985,9 @@
                             email: sUser.email,
                             username: (prof && prof.username) || sUser.email.split("@")[0],
                             role: (prof && prof.role) || (isAdmin ? "admin" : "member"),
-                            vip_plan: (prof && prof.vip_plan) || (isAdmin ? "Admin VIP" : "Gratuit")
+                            is_vip: Boolean((prof && prof.is_vip) || isAdmin),
+                            vip_plan: (prof && prof.vip_plan) || (isAdmin ? "Admin VIP" : "Gratuit"),
+                            vip_expires_at: prof ? prof.vip_expires_at : null
                         }, false);
                         return;
                     }
@@ -918,9 +1037,11 @@
                                 email,
                                 username: usernameInput || email.split("@")[0],
                                 role: isAdmin ? "admin" : "member",
+                                is_vip: isAdmin,
                                 vip_plan: isAdmin ? "Admin VIP" : "Gratuit"
                             }, true);
                             closeAuthModal();
+                            loadMatchesData();
                             return;
                         }
                     } else {
@@ -934,7 +1055,7 @@
                             try {
                                 const { data: pData } = await sbClient
                                     .from("profiles")
-                                    .select("username, role, vip_plan, is_vip")
+                                    .select("username, role, vip_plan, is_vip, vip_expires_at")
                                     .eq("id", data.user.id)
                                     .maybeSingle();
                                 prof = pData;
@@ -945,9 +1066,12 @@
                                 email: data.user.email,
                                 username: (prof && prof.username) || email.split("@")[0],
                                 role: isAdmin ? "admin" : "member",
-                                vip_plan: (prof && prof.vip_plan) || (isAdmin ? "Admin VIP" : "Gratuit")
+                                is_vip: Boolean((prof && prof.is_vip) || isAdmin),
+                                vip_plan: (prof && prof.vip_plan) || (isAdmin ? "Admin VIP" : "Gratuit"),
+                                vip_expires_at: prof ? prof.vip_expires_at : null
                             }, true);
                             closeAuthModal();
+                            loadMatchesData();
                             return;
                         }
                     }
@@ -959,6 +1083,7 @@
                 email,
                 username: usernameInput || email.split("@")[0],
                 role: isAdmin ? "admin" : "member",
+                is_vip: isAdmin,
                 vip_plan: isAdmin ? "Admin VIP" : "Membre"
             }, true);
             closeAuthModal();
@@ -1015,6 +1140,35 @@
             if (leagues.includes(cur)) select.value = cur;
         }
 
+        async function unlockFreeMatch(fixtureId) {
+            if (!CURRENT_USER) {
+                openAuthModal();
+                showToast("Connectez-vous pour débloquer votre analyse gratuite du jour.");
+                return;
+            }
+            if (sbClient && !isSandboxedPreview()) {
+                try {
+                    const { data, error } = await sbClient.rpc("unlock_free_match", { target_fixture_id: fixtureId });
+                    if (error) {
+                        showToast("Erreur : " + error.message);
+                        return;
+                    }
+                    if (data === false) {
+                        showToast("Vous avez déjà utilisé votre analyse gratuite aujourd'hui.");
+                        return;
+                    }
+                    showToast("Match débloqué !");
+                    await loadMatchesData();
+                    openMatchDetailModal(fixtureId);
+                    return;
+                } catch (e) {}
+            }
+            const m = ALL_MATCHES.find(x => x.fixture_id === fixtureId);
+            if (m) m.locked = false;
+            renderMatches();
+            openMatchDetailModal(fixtureId);
+        }
+
         function renderMatches() {
             const grid = document.getElementById("matches-grid");
             if (!grid) return;
@@ -1061,15 +1215,19 @@
             grid.innerHTML = list.map(m => {
                 const ko = m.kickoff ? new Date(m.kickoff).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }) : "--:--";
                 const stake = (USER_BANKROLL * 0.015).toFixed(2);
-                const pickLabel = m.recommended_pick || "Analyse disponible";
+                const isLocked = Boolean(m.locked);
+                const pickLabel = isLocked ? "Analyse verrouillée (VIP ou 1 gratuit/jour)" : (m.recommended_pick || "Analyse disponible");
                 const oddVal = Number(m.bookmaker_odd || (m.bookmaker_odds && m.bookmaker_odds.home) || 1.65).toFixed(2);
                 const isFav = favs.includes(m.fixture_id);
+                const gradeBadge = m.confidence_grade ? `<span class="px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 font-extrabold">${m.confidence_grade}</span>` : "";
+
                 return `
                 <article class="glass-panel rounded-2xl p-4 flex flex-col justify-between space-y-4">
                     <div class="space-y-2.5">
                         <div class="flex items-center justify-between gap-2 text-[11px]">
                             <span class="text-slate-400 font-semibold truncate">${m.league || "Compétition"}</span>
                             <div class="flex items-center gap-1.5 shrink-0">
+                                ${gradeBadge}
                                 <span class="px-2 py-0.5 rounded-full bg-slate-800 text-slate-300 font-bold">🕒 ${ko}</span>
                                 <button type="button" onclick="toggleFavorite(${m.fixture_id}, event)" class="text-sm cursor-pointer ${isFav ? 'text-amber-400' : 'text-slate-500 hover:text-amber-300'}" title="Favori">★</button>
                             </div>
@@ -1078,21 +1236,29 @@
                             <p class="font-extrabold text-sm text-white">${m.home_team}</p>
                             <p class="font-extrabold text-sm text-white mt-1">${m.away_team}</p>
                         </div>
+                        ${isLocked ? `
+                        <div class="bg-slate-950/90 border border-amber-500/30 rounded-xl p-3 space-y-2">
+                            <p class="text-xs font-bold text-amber-300">🔒 Analyse réservée VIP ou 1 match gratuit / jour</p>
+                            <button type="button" onclick="unlockFreeMatch(${m.fixture_id})" class="w-full py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs cursor-pointer">
+                                🎁 Débloquer mon match gratuit
+                            </button>
+                        </div>` : `
                         <div class="bg-slate-950/90 border border-emerald-500/30 rounded-xl p-3 space-y-1.5">
                             <div class="flex items-center justify-between gap-2">
                                 <span class="text-xs font-extrabold text-emerald-300 truncate">🎯 ${pickLabel}</span>
                                 <span class="px-2.5 py-0.5 rounded-lg bg-emerald-500 text-slate-950 font-black text-xs">@${oddVal}</span>
                             </div>
                             <p class="text-[11px] text-slate-400">Mise conseillée : <strong class="text-emerald-400">${stake} €</strong></p>
-                        </div>
+                        </div>`}
                     </div>
                     <div class="flex items-center gap-2">
                         <button type="button" onclick="openMatchDetailModal(${m.fixture_id})" class="flex-1 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-bold text-xs cursor-pointer">
                             📊 Marchés &amp; buteurs
                         </button>
+                        ${!isLocked ? `
                         <button type="button" onclick="addTipsterPick('${(m.home_team + ' vs ' + m.away_team).replace(/'/g, '')}', 'Sélection IA', '${pickLabel.replace(/'/g, '')}', ${oddVal})" class="px-3 py-2 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-500/40 text-emerald-300 font-extrabold text-xs cursor-pointer">
                             + Ticket
-                        </button>
+                        </button>` : ""}
                     </div>
                 </article>`;
             }).join("");
@@ -1274,7 +1440,7 @@
         }
 
         function renderSelectionsTab() {
-            const activePool = ALL_MATCHES.filter(m => m.status_short !== "FT");
+            const activePool = ALL_MATCHES.filter(m => m.status_short !== "FT" && !m.locked);
 
             const confLegs = activePool.slice(0, 2).map(m => ({
                 match: `${m.home_team} - ${m.away_team}`,
@@ -1312,7 +1478,9 @@
             const box = document.getElementById("tipster-selection-preview");
             const quickBox = document.getElementById("quick-combo-items");
             const quickCount = document.getElementById("quick-combo-count");
+            const typeEl = document.getElementById("tipster-detected-type");
             if (quickCount) quickCount.textContent = String(TIPSTER_PICKS.length);
+            if (typeEl) typeEl.textContent = TIPSTER_PICKS.length > 1 ? `Combiné (${TIPSTER_PICKS.length})` : "Simple";
 
             if (!TIPSTER_PICKS.length) {
                 if (box) box.textContent = "Aucune sélection ajoutée pour le moment.";
@@ -1336,15 +1504,151 @@
             if (quickBox) quickBox.innerHTML = rowsHtml;
         }
 
+        async function loadTipsterPosts() {
+            if (sbClient && !isSandboxedPreview()) {
+                try {
+                    const { data, error } = await sbClient
+                        .from("tipster_posts")
+                        .select("*")
+                        .order("created_at", { ascending: false })
+                        .limit(30);
+                    if (!error && Array.isArray(data) && data.length > 0) {
+                        TIPSTER_POSTS = data;
+                    }
+                } catch (e) {}
+            }
+            renderTipsterFeed();
+        }
+
+        function renderTipsterFeed() {
+            const feed = document.getElementById("tipster-feed-list");
+            if (!feed) return;
+            if (!TIPSTER_POSTS.length) {
+                feed.innerHTML = `<p class="text-slate-400">Aucun pronostic publié pour le moment.</p>`;
+                return;
+            }
+            feed.innerHTML = TIPSTER_POSTS.map(post => {
+                const sels = Array.isArray(post.selections) ? post.selections : [];
+                const statusColors = {
+                    pending: "bg-slate-800 text-slate-300",
+                    won: "bg-emerald-500/20 text-emerald-300 border border-emerald-500/40",
+                    lost: "bg-rose-500/20 text-rose-300 border border-rose-500/40"
+                };
+                const statusLabels = { pending: "⏳ En cours", won: "✅ Validé", lost: "❌ Perdu" };
+                return `
+                <div class="bg-slate-950/90 border border-slate-800 rounded-2xl p-4 space-y-2.5">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                            <span class="text-[11px] font-bold text-sky-300">👤 ${post.author_name || "Membre"} • ${post.bet_type || "Simple"}</span>
+                            <h4 class="font-extrabold text-sm text-white">${post.title || "Ticket Tipster"}</h4>
+                        </div>
+                        <div class="flex items-center gap-2">
+                            <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold ${statusColors[post.status] || statusColors.pending}">${statusLabels[post.status] || "⏳ En cours"}</span>
+                            <span class="px-2.5 py-1 rounded-lg bg-amber-500 text-slate-950 font-black">Cote ${Number(post.total_odd || 1.5).toFixed(2)}</span>
+                        </div>
+                    </div>
+                    <div class="space-y-1">
+                        ${sels.map(s => `<div class="text-slate-300 bg-slate-900/80 rounded-lg px-2.5 py-1.5 flex justify-between"><span>${s.match} — <strong class="text-emerald-300">${s.pick}</strong></span><span class="font-bold">@${Number(s.odd || 1.5).toFixed(2)}</span></div>`).join("")}
+                    </div>
+                    ${post.analysis ? `<p class="text-slate-400 italic">« ${post.analysis} »</p>` : ""}
+                    <p class="text-[11px] text-slate-500">Confiance : ${Number(post.stake_units || 1).toFixed(1)} U</p>
+                </div>`;
+            }).join("");
+        }
+
+        async function publishTipsterPost() {
+            if (!TIPSTER_PICKS.length) {
+                showToast("Ajoutez au moins une sélection avant de publier.");
+                return;
+            }
+            const title = (document.getElementById("tipster-post-title")?.value || "").trim() ||
+                (TIPSTER_PICKS.length > 1 ? `Combiné ${TIPSTER_PICKS.length} matchs` : TIPSTER_PICKS[0].match);
+            const stakeUnits = parseFloat(document.getElementById("tipster-stake-units")?.value || "2.0") || 2.0;
+            const analysis = (document.getElementById("tipster-post-analysis")?.value || "").trim();
+            const totalOdd = Number(TIPSTER_PICKS.reduce((acc, p) => acc * parseFloat(p.odd || 1), 1).toFixed(2));
+            const betType = TIPSTER_PICKS.length > 1 ? "Combiné" : "Simple";
+            const authorName = CURRENT_USER ? (CURRENT_USER.username || CURRENT_USER.email.split("@")[0]) : "Membre_Invité";
+
+            if (sbClient && !isSandboxedPreview() && CURRENT_USER && CURRENT_USER.id) {
+                try {
+                    const { error } = await sbClient.from("tipster_posts").insert({
+                        user_id: CURRENT_USER.id,
+                        author_name: authorName,
+                        bet_type: betType,
+                        title,
+                        selections: TIPSTER_PICKS,
+                        total_odd: totalOdd,
+                        stake_units: stakeUnits,
+                        analysis
+                    });
+                    if (error) {
+                        showToast("Erreur publication : " + error.message);
+                        return;
+                    }
+                    TIPSTER_PICKS = [];
+                    document.getElementById("tipster-post-title").value = "";
+                    document.getElementById("tipster-post-analysis").value = "";
+                    renderTipstersTab();
+                    await loadTipsterPosts();
+                    showToast("Votre pronostic a bien été publié !");
+                    return;
+                } catch (e) {}
+            }
+
+            TIPSTER_POSTS.unshift({
+                id: "local-" + Date.now(),
+                author_name: authorName,
+                bet_type: betType,
+                title,
+                selections: [...TIPSTER_PICKS],
+                total_odd: totalOdd,
+                stake_units: stakeUnits,
+                analysis,
+                status: "pending",
+                created_at: new Date().toISOString()
+            });
+            TIPSTER_PICKS = [];
+            document.getElementById("tipster-post-title").value = "";
+            document.getElementById("tipster-post-analysis").value = "";
+            renderTipstersTab();
+            renderTipsterFeed();
+            showToast("Ticket publié dans le fil communautaire !");
+        }
+
         function renderHistoryTab() {
             const box = document.getElementById("history-summary");
             const listEl = document.getElementById("history-list");
+            const kpiGrid = document.getElementById("history-kpi-grid");
             const filterSt = document.getElementById("history-filter-status")?.value || "ALL";
             const filtered = ALL_MATCHES.filter(m => filterSt === "ALL" || m.status_short === filterSt);
 
+            const ftCount = ALL_MATCHES.filter(m => m.status_short === "FT").length;
+            const liveCount = ALL_MATCHES.filter(m => m.status_short === "LIVE").length;
+            const avgOdd = ALL_MATCHES.length
+                ? (ALL_MATCHES.reduce((acc, m) => acc + Number(m.bookmaker_odd || 1.65), 0) / ALL_MATCHES.length).toFixed(2)
+                : "--";
+
+            if (kpiGrid) {
+                kpiGrid.innerHTML = `
+                    <div class="bg-slate-950/90 border border-slate-800 rounded-xl p-3">
+                        <p class="text-slate-400">Matchs suivis</p>
+                        <p class="text-lg font-black text-white mt-0.5">${ALL_MATCHES.length}</p>
+                    </div>
+                    <div class="bg-slate-950/90 border border-slate-800 rounded-xl p-3">
+                        <p class="text-slate-400">Terminés (FT)</p>
+                        <p class="text-lg font-black text-emerald-300 mt-0.5">${ftCount}</p>
+                    </div>
+                    <div class="bg-slate-950/90 border border-slate-800 rounded-xl p-3">
+                        <p class="text-slate-400">En direct (LIVE)</p>
+                        <p class="text-lg font-black text-rose-300 mt-0.5">${liveCount}</p>
+                    </div>
+                    <div class="bg-slate-950/90 border border-slate-800 rounded-xl p-3">
+                        <p class="text-slate-400">Cote moyenne IA</p>
+                        <p class="text-lg font-black text-amber-300 mt-0.5">@${avgOdd}</p>
+                    </div>`;
+            }
+
             if (box) {
-                const ftCount = ALL_MATCHES.filter(m => m.status_short === "FT").length;
-                const liveCount = ALL_MATCHES.filter(m => m.status_short === "LIVE").length;
                 box.textContent = `${ALL_MATCHES.length} matchs au total • ${ftCount} terminés (FT) • ${liveCount} en cours • ${filtered.length} affichés.`;
             }
             if (listEl) {
@@ -1364,14 +1668,29 @@
             }
         }
 
+        function renderVipTab() {
+            const box = document.getElementById("vip-current-status");
+            if (!box) return;
+            if (!CURRENT_USER) {
+                box.innerHTML = `<p class="text-slate-400">Non connecté • <button type="button" onclick="openAuthModal()" class="text-amber-300 font-bold underline cursor-pointer">Se connecter</button></p>`;
+                return;
+            }
+            const exp = CURRENT_USER.vip_expires_at
+                ? `Expire le ${new Date(CURRENT_USER.vip_expires_at).toLocaleDateString("fr-FR")}`
+                : "Accès permanent / standard";
+            box.innerHTML = `
+                <p class="font-bold text-white">${CURRENT_USER.email}</p>
+                <p class="text-amber-300 font-extrabold mt-0.5">Statut : ${CURRENT_USER.vip_plan || "Gratuit"} (${exp})</p>`;
+        }
+
         async function loadAdminUsers() {
             if (sbClient && !isSandboxedPreview()) {
                 try {
                     const { data, error } = await sbClient
                         .from("profiles")
-                        .select("email, username, role, vip_plan, is_vip")
+                        .select("id, email, username, role, vip_plan, is_vip, vip_expires_at, created_at")
                         .order("created_at", { ascending: false })
-                        .limit(50);
+                        .limit(100);
                     if (!error && Array.isArray(data) && data.length > 0) {
                         ADMIN_USERS = data;
                     }
@@ -1380,38 +1699,117 @@
             renderAdminTab();
         }
 
+        async function adminManageVip(targetEmail, daysToAdd, newPlan) {
+            if (sbClient && !isSandboxedPreview()) {
+                try {
+                    const { error } = await sbClient.rpc("admin_manage_vip", {
+                        target_email: targetEmail,
+                        days_to_add: daysToAdd,
+                        new_plan: newPlan
+                    });
+                    if (error) {
+                        showToast("Erreur Admin VIP : " + error.message);
+                        return;
+                    }
+                    showToast(`Statut mis à jour pour ${targetEmail} (${newPlan}).`);
+                    await loadAdminUsers();
+                    return;
+                } catch (e) {}
+            }
+            const target = ADMIN_USERS.find(u => String(u.email).toLowerCase() === String(targetEmail).toLowerCase());
+            if (target) {
+                target.is_vip = daysToAdd > 0;
+                target.vip_plan = daysToAdd > 0 ? newPlan : "Gratuit";
+                target.vip_expires_at = daysToAdd > 0 ? new Date(Date.now() + daysToAdd * 86400 * 1000).toISOString() : null;
+                renderAdminTab();
+                showToast(`Statut mis à jour : ${targetEmail} → ${target.vip_plan}`);
+            }
+        }
+
+        async function adminDeleteUser(userId, targetEmail) {
+            if (!userId) return;
+            if (sbClient && !isSandboxedPreview()) {
+                try {
+                    const { error } = await sbClient.rpc("admin_delete_user", { target_user_id: userId });
+                    if (error) {
+                        showToast("Erreur suppression : " + error.message);
+                        return;
+                    }
+                    showToast(`Compte ${targetEmail} supprimé.`);
+                    await loadAdminUsers();
+                    return;
+                } catch (e) {}
+            }
+            ADMIN_USERS = ADMIN_USERS.filter(u => u.id !== userId);
+            renderAdminTab();
+            showToast(`Compte ${targetEmail} retiré.`);
+        }
+
         function renderAdminTab() {
             const box = document.getElementById("admin-users-list");
+            const kpiBox = document.getElementById("admin-kpi-cards");
+            const search = (document.getElementById("admin-search-user")?.value || "").trim().toLowerCase();
             if (!box) return;
+
             const onlineCount = ADMIN_USERS.filter(u => {
                 const em = String(u.email || "").toLowerCase();
                 return ONLINE_USER_EMAILS.has(em) || (CURRENT_USER && String(CURRENT_USER.email || "").toLowerCase() === em);
             }).length;
+            const vipCount = ADMIN_USERS.filter(u => u.is_vip || u.role === "admin").length;
 
-            const rows = ADMIN_USERS.map(u => {
+            if (kpiBox) {
+                kpiBox.innerHTML = `
+                    <div class="bg-slate-950/90 border border-slate-800 rounded-xl p-3.5">
+                        <p class="text-slate-400">Membres inscrits</p>
+                        <p class="text-xl font-black text-white mt-0.5">${ADMIN_USERS.length}</p>
+                    </div>
+                    <div class="bg-slate-950/90 border border-emerald-500/30 rounded-xl p-3.5">
+                        <p class="text-slate-400">En ligne (Temps réel)</p>
+                        <p class="text-xl font-black text-emerald-300 mt-0.5">🟢 ${onlineCount}</p>
+                    </div>
+                    <div class="bg-slate-950/90 border border-amber-500/30 rounded-xl p-3.5">
+                        <p class="text-slate-400">Abonnés VIP / Admin</p>
+                        <p class="text-xl font-black text-amber-300 mt-0.5">👑 ${vipCount}</p>
+                    </div>
+                    <div class="bg-slate-950/90 border border-sky-500/30 rounded-xl p-3.5">
+                        <p class="text-slate-400">Matchs chargés</p>
+                        <p class="text-xl font-black text-sky-300 mt-0.5">⚽ ${ALL_MATCHES.length}</p>
+                    </div>`;
+            }
+
+            const filteredUsers = ADMIN_USERS.filter(u =>
+                !search || `${u.email} ${u.username || ""}`.toLowerCase().includes(search)
+            );
+
+            box.innerHTML = filteredUsers.map(u => {
                 const em = String(u.email || "").toLowerCase();
                 const isOnline = ONLINE_USER_EMAILS.has(em) || (CURRENT_USER && String(CURRENT_USER.email || "").toLowerCase() === em);
+                const isSelfAdmin = em === "admin@pronopulse.ai";
                 const statusBadge = isOnline
                     ? `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 text-[10px] font-bold"><span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span> En ligne</span>`
                     : `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-slate-800 text-slate-400 text-[10px] font-semibold">⚪ Hors ligne</span>`;
+                const expInfo = u.vip_expires_at ? ` • Exp: ${new Date(u.vip_expires_at).toLocaleDateString("fr-FR")}` : "";
+
                 return `
-                <div class="bg-slate-950 border border-slate-800 rounded-xl p-3 flex flex-wrap items-center justify-between gap-2">
+                <div class="bg-slate-950 border border-slate-800 rounded-xl p-3.5 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
                     <div class="space-y-0.5">
-                        <div class="flex items-center gap-2">
+                        <div class="flex flex-wrap items-center gap-2">
                             <p class="font-bold text-white">${u.username || u.email}</p>
                             ${statusBadge}
+                            <span class="px-2 py-0.5 rounded bg-slate-900 border border-slate-700 text-amber-300 font-bold text-[10px]">${String(u.role || "member").toUpperCase()} • ${u.vip_plan || "Gratuit"}${expInfo}</span>
                         </div>
                         <p class="text-[11px] text-slate-400">${u.email}</p>
                     </div>
-                    <span class="px-2.5 py-1 rounded-lg bg-slate-900 border border-slate-700 text-amber-300 font-bold">${String(u.role || "member").toUpperCase()} • ${u.vip_plan || "Gratuit"}</span>
+                    <div class="flex flex-wrap items-center gap-1.5">
+                        <button type="button" onclick="adminManageVip('${u.email}', 7, 'VIP 7 Jours')" class="px-2.5 py-1 rounded-lg bg-amber-500/20 hover:bg-amber-500/35 border border-amber-500/40 text-amber-300 font-bold cursor-pointer">+7j VIP</button>
+                        <button type="button" onclick="adminManageVip('${u.email}', 30, 'VIP 30 Jours')" class="px-2.5 py-1 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/35 border border-emerald-500/40 text-emerald-300 font-bold cursor-pointer">+30j VIP</button>
+                        ${!isSelfAdmin ? `
+                        <button type="button" onclick="adminManageVip('${u.email}', 0, 'Gratuit')" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold cursor-pointer">Retirer VIP</button>
+                        <button type="button" onclick="adminDeleteUser('${u.id || ""}', '${u.email}')" class="px-2.5 py-1 rounded-lg bg-rose-500/20 hover:bg-rose-500/35 border border-rose-500/40 text-rose-300 font-bold cursor-pointer">Supprimer</button>
+                        ` : ""}
+                    </div>
                 </div>`;
             }).join("");
-
-            box.innerHTML = `
-                <div class="mb-3 flex flex-wrap items-center justify-between gap-2 bg-slate-950/90 border border-slate-800 rounded-xl px-3.5 py-2.5 text-slate-300">
-                    <span>Compte actif : <strong class="text-white">${CURRENT_USER ? CURRENT_USER.email : "Aucun"}</strong></span>
-                    <span class="text-emerald-300 font-bold">🟢 ${onlineCount} en ligne / ${ADMIN_USERS.length} membres</span>
-                </div>` + rows;
         }
 
         async function loadMatchesData() {
@@ -1463,6 +1861,8 @@
             restoreSavedSession();
             startPresenceTracking();
             loadMatchesData();
+            loadTipsterPosts();
+            renderVipTab();
         });
     </script>
 </body>
