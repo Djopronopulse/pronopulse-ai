@@ -513,8 +513,43 @@ def upsert_prediction_to_supabase(fixture_id: int, match_label: str, payload: Di
         return False
 
 
+def cleanup_unsupported_leagues_from_supabase() -> int:
+    """Supprime de Supabase les anciens matchs issus de compétitions retirées (ex: League One, League Two)."""
+    if not SUPABASE_URL or not SUPABASE_SERVICE_KEY:
+        return 0
+    allowed_labels = {label.strip().lower() for _, label in ESPN_LEAGUES}
+    endpoint = f"{SUPABASE_URL}/rest/v1/predictions"
+    headers = {
+        "apikey": SUPABASE_SERVICE_KEY,
+        "Authorization": f"Bearer {SUPABASE_SERVICE_KEY}",
+        "Content-Type": "application/json",
+    }
+    try:
+        r = requests.get(endpoint, headers=headers, params={"select": "fixture_id,payload"}, timeout=10)
+        if r.status_code != 200:
+            return 0
+        to_delete: List[int] = []
+        for row in r.json() or []:
+            fid = row.get("fixture_id")
+            league_name = str(((row.get("payload") or {}).get("league")) or "").strip().lower()
+            if fid is not None and league_name and league_name not in allowed_labels:
+                to_delete.append(int(fid))
+        deleted = 0
+        for fid in to_delete:
+            dr = requests.delete(endpoint, headers=headers, params={"fixture_id": f"eq.{fid}"}, timeout=8)
+            if dr.status_code in (200, 204):
+                deleted += 1
+        return deleted
+    except Exception:
+        return 0
+
+
 def main():
     t0 = time.time()
+    removed = cleanup_unsupported_leagues_from_supabase()
+    if removed:
+        print(f"[Nettoyage] {removed} ancien(s) match(s) hors compétitions officielles supprimé(s).", flush=True)
+
     try:
         matches = fetch_all_matches(max_matches=250)
     except Exception as exc:
