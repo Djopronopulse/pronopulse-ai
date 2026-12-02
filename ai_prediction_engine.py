@@ -91,6 +91,47 @@ CUP_TO_DOMESTIC_SLUGS: Dict[str, List[str]] = {
 _GEO_CACHE: Dict[str, Optional[Tuple[float, float]]] = {}
 _ROSTER_CACHE: Dict[str, Dict] = {}
 _GEMINI_SEM = Semaphore(3)
+_RESOLVED_GEMINI_MODEL: Optional[str] = None
+
+
+def resolve_available_gemini_model() -> Optional[str]:
+    """Détecte automatiquement le modèle Gemini actif et compatible generateContent sur la clé API."""
+    global _RESOLVED_GEMINI_MODEL
+    if _RESOLVED_GEMINI_MODEL:
+        return _RESOLVED_GEMINI_MODEL
+    if not GEMINI_API_KEY or not HAS_GENAI_SDK:
+        return None
+    try:
+        client = genai.Client(api_key=GEMINI_API_KEY, http_options=types.HttpOptions(api_version="v1beta"))
+        available_names: List[str] = []
+        for mod in client.models.list():
+            m_name = getattr(mod, "name", "") or ""
+            methods = getattr(mod, "supported_generation_methods", None) or getattr(mod, "supported_actions", None) or []
+            if "generateContent" in methods or not methods:
+                short = m_name.replace("models/", "")
+                if "gemini" in short and "embedding" not in short and "imagen" not in short and "veo" not in short:
+                    available_names.append(short)
+        for preferred in (
+            "gemini-3-flash-preview",
+            "gemini-3.1-flash-lite-preview",
+            "gemini-2.5-flash",
+            "gemini-2.5-pro",
+            "gemini-3.1-pro-preview",
+        ):
+            if preferred in available_names:
+                _RESOLVED_GEMINI_MODEL = preferred
+                return preferred
+        flash_any = next((n for n in available_names if "flash" in n), None)
+        if flash_any:
+            _RESOLVED_GEMINI_MODEL = flash_any
+            return flash_any
+        if available_names:
+            _RESOLVED_GEMINI_MODEL = available_names[0]
+            return available_names[0]
+    except Exception as exc:
+        print(f"[Gemini List Info] {str(exc)[:140]}", flush=True)
+    _RESOLVED_GEMINI_MODEL = "gemini-3-flash-preview"
+    return _RESOLVED_GEMINI_MODEL
 
 def _geocode_city(city_name: str) -> Optional[Tuple[float, float]]:
     """Résout les coordonnées géographiques (latitude, longitude) d'une ville via Open-Meteo."""
@@ -332,57 +373,18 @@ def fetch_event_injuries_and_lineups(slug: str, event_id: str, home_team: str, a
 
 
 def enrich_match_with_gemini_search(m: Dict) -> Dict:
-    """Interroge Gemini 3 Flash avec Google Search pour récupérer les absents réels (blessés, suspendus, malades)."""
+    """Interroge Gemini avec Google Search (v1beta) pour récupérer les absents réels (blessés, suspendus, malades)."""
     global GEMINI_QUOTA_EXHAUSTED
     if not GEMINI_API_KEY or not HAS_GENAI_SDK or GEMINI_QUOTA_EXHAUSTED:
         return {}
-    with _GEMINI_SEM:
-        if GEMINI_QUOTA_EXHAUSTED:
-            return {}
-        client = genai.Client(api_key=GEMINI_API_KEY)
-        prompt = (
-            f"Match de football ({m.get('league')}) : {m.get('home_team')} vs {m.get('away_team')} "
-            f"(date : {m.get('kickoff')}). "
-            "Liste les joueurs absents, blesses, malades ou suspendus (carton rouge) pour chaque equipe "
-            "comme affiche sur Flashscore / L'Equipe / Kicker. "
-            "Reponds uniquement par un JSON valide avec ces 4 cles : "
-            '{"home_absents": ["Nom (motif exact, ex: Blessure au mollet, Carton rouge, Malade)"], '
-            '"away_absents": ["Nom (motif exact)"], '
-            '"tactical_note": "Analyse courte 2 phrases en francais sur la forme et les enjeux", '
-            '"lineup_note": "Infos compositions probables ou officielles en 1 phrase"}.'
-        )
-        for model_name in ("gemini-3-flash-preview", "gemini-2.5-flash-lite"):
-            try:
-                response = client.models.generate_content(
-                    model=model_name,
-                    contents=prompt,
-                    config=types.GenerateContentConfig(
-                        tools=[types.Tool(google_search=types.GoogleSearch())],
-                        temperature=0.1,
-                    ),
-                )
-                API_USAGE_STATS["gemini_calls"] += 1
-                raw_txt = (response.text or "").strip()
-                json_match = re.search(r"\{.*\}", raw_txt, re.DOTALL)
-                if not json_match:
-                    return {}
-                parsed = json.loads(json_match.group(0))
-                return parsed if isinstance(parsed, dict) else {}
-            except Exception as exc:
-                err_msg = str(exc)
-                print(f"[Gemini Search Info:{model_name}] {m.get('home_team')} vs {m.get('away_team')} : {err_msg[:140]}", flush=True)
-                if "429" in err_msg or "quota" in err_msg.lower():
-                    GEMINI_QUOTA_EXHAUSTED = True
-                    return {}
-                if "404" in err_msg or "not_found" in err_msg.lower():
-                    continue
-                return {}
+    model_name = resolve_available_gemini_model()
+    if not model_name:
         return {}
     with _GEMINI_SEM:
         if GEMINI_QUOTA_EXHAUSTED:
             return {}
         try:
-            client = genai.Client(api_key=GEMINI_API_KEY)
+            client = genai.Client(api_key=GEMINI_API_KEY, http_options=types.HttpOptions(api_version="v1beta"))
             prompt = (
                 f"Match de football ({m.get('league')}) : {m.get('home_team')} vs {m.get('away_team')} "
                 f"(date : {m.get('kickoff')}). "
@@ -395,7 +397,7 @@ def enrich_match_with_gemini_search(m: Dict) -> Dict:
                 '"lineup_note": "Infos compositions probables ou officielles en 1 phrase"}.'
             )
             response = client.models.generate_content(
-                model="gemini-2.5-flash",
+                model=model_name,
                 contents=prompt,
                 config=types.GenerateContentConfig(
                     tools=[types.Tool(google_search=types.GoogleSearch())],
@@ -411,7 +413,7 @@ def enrich_match_with_gemini_search(m: Dict) -> Dict:
             return parsed if isinstance(parsed, dict) else {}
         except Exception as exc:
             err_msg = str(exc)
-            print(f"[Gemini Search Info] {m.get('home_team')} vs {m.get('away_team')} : {err_msg[:140]}", flush=True)
+            print(f"[Gemini Search Info:{model_name}] {m.get('home_team')} vs {m.get('away_team')} : {err_msg[:140]}", flush=True)
             if "429" in err_msg or "quota" in err_msg.lower():
                 GEMINI_QUOTA_EXHAUSTED = True
             return {}
@@ -828,9 +830,10 @@ def cleanup_unsupported_leagues_from_supabase() -> int:
 
 def main():
     t0 = time.time()
+    detected_model = resolve_available_gemini_model()
     print(
         f"[Démarrage] GEMINI_API_KEY={'OK' if GEMINI_API_KEY else 'ABSENTE'} | "
-        f"HAS_GENAI_SDK={HAS_GENAI_SDK} | SUPABASE={'OK' if SUPABASE_URL else 'ABSENT'}",
+        f"MODEL={detected_model} | HAS_GENAI_SDK={HAS_GENAI_SDK} | SUPABASE={'OK' if SUPABASE_URL else 'ABSENT'}",
         flush=True,
     )
     removed = cleanup_unsupported_leagues_from_supabase()
