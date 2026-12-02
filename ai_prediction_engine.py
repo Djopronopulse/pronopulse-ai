@@ -1,8 +1,9 @@
 """
-PronoPulse AI - Moteur Backend IA Ultra-Rapide (ESPN Parallèle + Météo Open-Meteo + Extraction Absents & Compositions + Gemini 3 Flash)
-Analyse en parallèle les matchs à venir sous 48h, fige strictement les pronostics et cotes d'avant-match
-dès le coup d'envoi (LIVE / FT) pour garantir l'intégrité du Bilan, filtre les compétitions/tours
-ouverts aux paris en France (Copa del Rey à partir des 16es de finale), puis synchronise dans Supabase.
+PronoPulse AI - Moteur Backend IA (ESPN Parallèle + Météo Open-Meteo + Absents & Stars + Gemini Search + Modèle Poisson HT/FT)
+Calcule les espérances de buts (lambda_home, lambda_away), les probabilités d'issue (1/N/2),
+les lignes de buts & BTTS, les résultats à la mi-temps (HT), un score de confiance sur 100,
+une analyse détaillée et les 3 paris les plus sûrs par match.
+Fige strictement les pronostics d'avant-match dès le coup d'envoi (LIVE / FT).
 """
 
 import json
@@ -149,6 +150,12 @@ def _norm_team(name: str) -> str:
     ):
         txt = txt.replace(token, " ")
     return re.sub(r"[^a-z0-9]+", "", txt)
+
+
+def _norm_player(name: str) -> str:
+    """Normalise un nom de joueur pour comparer les listes d'absents et de buteurs."""
+    base = re.sub(r"\(.*?\)", "", str(name or "")).lower().strip()
+    return re.sub(r"[^a-z0-9]+", "", base)
 
 
 def _geocode_city(city: str) -> Optional[Tuple[float, float]]:
@@ -453,7 +460,11 @@ def fetch_event_injuries_and_lineups(slug: str, event_id: str, home_team: str, a
 
 
 def enrich_match_with_gemini_search(m: Dict) -> Dict:
-    """Interroge Gemini avec Google Search (v1beta) uniquement pour un match avant coup d'envoi (NS)."""
+    """
+    Interroge Gemini avec Google Search (v1beta) uniquement pour un match avant coup d'envoi (NS) :
+    récupère les absents, le contexte tactique, les compositions ET un score d'ambiance/tensions
+    vestiaires (-2 à +2) issu des articles de presse récents.
+    """
     global GEMINI_QUOTA_EXHAUSTED, _RESOLVED_GEMINI_MODEL
     if m.get("status_short") != "NS":
         return {}
@@ -471,13 +482,19 @@ def enrich_match_with_gemini_search(m: Dict) -> Dict:
                 prompt = (
                     f"Match de football ({m.get('league')}) : {m.get('home_team')} vs {m.get('away_team')} "
                     f"(date : {m.get('kickoff')}). "
-                    "Liste les joueurs absents, blesses, malades ou suspendus (carton rouge) pour chaque equipe "
-                    "comme affiche sur Flashscore / L'Equipe / Kicker. "
-                    "Reponds uniquement par un JSON valide avec ces 4 cles : "
-                    '{"home_absents": ["Nom (motif exact, ex: Blessure au mollet, Carton rouge, Malade)"], '
+                    "Recherche dans la presse sportive récente (7 derniers jours) et sites d'infos : "
+                    "1) les joueurs absents, blesses, malades ou suspendus (carton rouge) pour chaque equipe ; "
+                    "2) d'eventuelles tensions dans les vestiaires, conflit joueur/entraineur, mise a l'ecart ou crise interne ; "
+                    "3) une note tactique et une info sur les compositions. "
+                    "Reponds uniquement par un JSON valide avec ces 6 cles : "
+                    '{"home_absents": ["Nom (motif exact)"], '
                     '"away_absents": ["Nom (motif exact)"], '
+                    '"home_morale_delta": 0, '
+                    '"away_morale_delta": 0, '
+                    '"press_tension_summary": "Resume court (1-2 phrases) des tensions vestiaires/presse ou RAS", '
                     '"tactical_note": "Analyse courte 2 phrases en francais sur la forme et les enjeux", '
-                    '"lineup_note": "Infos compositions probables ou officielles en 1 phrase"}.'
+                    '"lineup_note": "Infos compositions probables ou officielles en 1 phrase"}. '
+                    "home_morale_delta et away_morale_delta doivent etre des entiers entre -2 (crise grave/conflit ouvert) et +2 (tres forte dynamique positive)."
                 )
                 response = client.models.generate_content(
                     model=model_name,
@@ -493,7 +510,15 @@ def enrich_match_with_gemini_search(m: Dict) -> Dict:
                 if not json_match:
                     return {}
                 parsed = json.loads(json_match.group(0))
-                return parsed if isinstance(parsed, dict) else {}
+                if not isinstance(parsed, dict):
+                    return {}
+                for k in ("home_morale_delta", "away_morale_delta"):
+                    try:
+                        val = int(round(float(parsed.get(k, 0))))
+                        parsed[k] = max(-2, min(2, val))
+                    except Exception:
+                        parsed[k] = 0
+                return parsed
             except Exception as exc:
                 err_msg = str(exc)
                 print(f"[Gemini Search Info:{model_name}] {m.get('home_team')} vs {m.get('away_team')} : {err_msg[:140]}", flush=True)
@@ -554,7 +579,10 @@ def fetch_stadium_weather(city_or_venue: str, kickoff_iso: str) -> Dict:
 
 
 def fetch_league_standings_map(slug: str) -> Dict[str, Dict]:
-    """Récupère le classement d'une compétition ESPN et l'indexe par nom d'équipe en minuscules."""
+    """
+    Récupère le classement d'une compétition ESPN et l'indexe par nom d'équipe en minuscules,
+    en incluant si disponibles les buts marqués (gf) et encaissés (ga).
+    """
     standings_map: Dict[str, Dict] = {}
     try:
         url = f"https://site.api.espn.com/apis/v2/sports/soccer/{slug}/standings"
@@ -570,10 +598,18 @@ def fetch_league_standings_map(slug: str) -> Dict[str, Dict]:
                     continue
                 stats_dict = {s.get("name"): s.get("value") for s in (entry.get("stats") or []) if s.get("name")}
                 disp_dict = {s.get("name"): s.get("displayValue") for s in (entry.get("stats") or []) if s.get("name")}
+                gp = max(1, int(stats_dict.get("gamesPlayed") or 0))
+                gf = int(stats_dict.get("pointsFor") or stats_dict.get("goalsFor") or 0)
+                ga = int(stats_dict.get("pointsAgainst") or stats_dict.get("goalsAgainst") or 0)
                 standings_map[t_name.lower()] = {
                     "rank": int(stats_dict.get("rank") or idx),
                     "points": int(stats_dict.get("points") or 0),
-                    "gd": int(stats_dict.get("pointDifferential") or 0),
+                    "gd": int(stats_dict.get("pointDifferential") or (gf - ga)),
+                    "games_played": gp if stats_dict.get("gamesPlayed") else 0,
+                    "gf": gf,
+                    "ga": ga,
+                    "gf_per_game": round(gf / gp, 2) if stats_dict.get("gamesPlayed") else None,
+                    "ga_per_game": round(ga / gp, 2) if stats_dict.get("gamesPlayed") else None,
                     "total_teams": max(total_teams, int(stats_dict.get("rank") or idx)),
                     "record": str(disp_dict.get("overall") or disp_dict.get("total") or ""),
                 }
@@ -750,13 +786,17 @@ def fetch_all_matches(max_matches: int = 350) -> List[Dict]:
         except Exception:
             pass
 
-        if (not h_abs or not a_abs) and is_within_24h and GEMINI_API_KEY and HAS_GENAI_SDK:
+        if is_within_24h and GEMINI_API_KEY and HAS_GENAI_SDK:
             try:
                 g_data = enrich_match_with_gemini_search(m)
                 if isinstance(g_data.get("home_absents"), list) and g_data["home_absents"]:
                     h_abs = list(dict.fromkeys(h_abs + [str(x).strip() for x in g_data["home_absents"] if str(x).strip()]))
                 if isinstance(g_data.get("away_absents"), list) and g_data["away_absents"]:
                     a_abs = list(dict.fromkeys(a_abs + [str(x).strip() for x in g_data["away_absents"] if str(x).strip()]))
+                m["home_morale_delta"] = g_data.get("home_morale_delta", 0)
+                m["away_morale_delta"] = g_data.get("away_morale_delta", 0)
+                if g_data.get("press_tension_summary"):
+                    m["press_tension_summary"] = str(g_data["press_tension_summary"]).strip()
                 if g_data.get("tactical_note"):
                     m["gemini_tactical_note"] = str(g_data["tactical_note"]).strip()
                 if g_data.get("lineup_note"):
@@ -872,36 +912,249 @@ def fetch_all_matches(max_matches: int = 350) -> List[Dict]:
     return ordered
 
 
+def _poisson_pmf(k: int, lam: float) -> float:
+    lam_safe = max(0.01, float(lam))
+    return math.exp(-lam_safe) * (lam_safe ** k) / math.factorial(k)
+
+
+def _compute_absent_penalty(absents: List[str], scorers: List[Dict], lineup: List[str]) -> Tuple[float, List[str]]:
+    """
+    Calcule la réduction d'espérance de buts (lambda) liée aux absents en donnant
+    un poids beaucoup plus fort aux joueurs stars / buteurs clés qu'aux joueurs lambdas.
+    Retourne (facteur_mult, details_stars_absents).
+    """
+    if not absents:
+        return 1.0, []
+
+    star_norms = {_norm_player(s.get("player")) for s in (scorers or []) if s.get("player")}
+    star_norms.discard("")
+    top_star_norms = {_norm_player((scorers[0] or {}).get("player"))} if scorers else set()
+    top_star_norms.discard("")
+    starter_norms = {_norm_player(p) for p in (lineup or []) if p}
+    starter_norms.discard("")
+
+    star_keywords = (
+        "haaland", "mbappe", "mbappé", "salah", "bellingham", "vinicius", "vinícius",
+        "lewandowski", "kane", "saka", "palmer", "yamal", "foden", "odegaard", "ødegård",
+        "dembele", "dembélé", "barcola", "martinez", "lautaro", "osimhen", "gyokeres",
+        "gyökeres", "wirtz", "musiala", "ison", "isak", "rodri", "valverde", "griezmann",
+    )
+
+    total_drop = 0.0
+    flagged_stars: List[str] = []
+
+    for raw_abs in absents[:8]:
+        txt = str(raw_abs or "").strip()
+        if not txt:
+            continue
+        p_norm = _norm_player(txt)
+        is_top_star = bool(p_norm and (p_norm in top_star_norms or any(sk in p_norm for sk in star_keywords)))
+        is_key_scorer = bool(p_norm and p_norm in star_norms)
+        is_starter = bool(p_norm and p_norm in starter_norms)
+
+        if is_top_star:
+            # Star / buteur majeur : impact fort (-12 % sur l'espérance offensive, plafonné)
+            drop = 0.12
+            flagged_stars.append(f"{txt} [Star/Buteur clé]")
+        elif is_key_scorer:
+            # Joueur offensif / buteur régulier : impact élevé (-8 %)
+            drop = 0.08
+            flagged_stars.append(f"{txt} [Attaquant/Buteur]")
+        elif is_starter:
+            # Titulaire confirmé : impact modéré (-4 %)
+            drop = 0.04
+        else:
+            # Joueur lambda / rotation : impact léger (-1.5 %)
+            drop = 0.015
+
+        total_drop += drop
+
+    # Plafonnement global pour éviter de réduire l'équipe à zéro but
+    capped_drop = min(0.32, total_drop)
+    return round(1.0 - capped_drop, 4), flagged_stars
+
+
 def compute_basic_payload(m: Dict) -> Dict:
-    """Calcule un payload prédictif d'avant-match en priorisant les vraies cotes bookmakers puis le classement."""
+    """
+    Calcule les espérances de buts (lambda_home, lambda_away) à partir des cotes ou du classement,
+    des profils offensifs/défensifs, des stars absentes, de la météo, de la distance et des tensions presse,
+    puis déduit les probabilités FT, buts, BTTS, mi-temps (HT), le score de confiance et le Top 3 paris sûrs.
+    """
     home = m["home_team"]
     away = m["away_team"]
     h_st = m.get("home_standing") or {}
     a_st = m.get("away_standing") or {}
     h_rank = int(h_st.get("rank") or 10)
     a_rank = int(a_st.get("rank") or 10)
+    is_cup = any(k in (m.get("espn_slug") or "").lower() for k in ("coupe", "cup", "pokal", "copa", "coppa"))
 
+    # 1. Espérances de buts de base (lambda_h, lambda_a) et probabilités 1/N/2
     real_odds = m.get("bookmaker_odds_real")
-    if real_odds and real_odds.get("home") and real_odds.get("away"):
-        oh = round(float(real_odds["home"]), 2)
-        oa = round(float(real_odds["away"]), 2)
-        od = round(float(real_odds.get("draw") or 3.50), 2)
-        raw_p1 = 1.0 / oh
-        raw_pn = 1.0 / od
-        raw_p2 = 1.0 / oa
-        tot = raw_p1 + raw_pn + raw_p2
-        p1, pn, p2 = raw_p1 / tot, raw_pn / tot, raw_p2 / tot
-    else:
-        diff = (a_rank - h_rank) * 0.015 + 0.08
-        p1 = max(0.15, min(0.80, 0.45 + diff))
-        p2 = max(0.10, min(0.75, 0.30 - diff * 0.8))
-        pn = max(0.12, 1.0 - p1 - p2)
-        tot = p1 + pn + p2
-        p1, pn, p2 = p1 / tot, pn / tot, p2 / tot
+    has_real_odds = bool(real_odds and real_odds.get("home") and real_odds.get("away"))
 
-        oh = round(max(1.18, min(7.50, 0.94 / p1)), 2)
-        od = round(max(2.70, min(6.50, 0.94 / pn)), 2)
-        oa = round(max(1.20, min(8.50, 0.94 / p2)), 2)
+    if has_real_odds:
+        oh_raw = round(float(real_odds["home"]), 2)
+        oa_raw = round(float(real_odds["away"]), 2)
+        od_raw = round(float(real_odds.get("draw") or 3.50), 2)
+        inv_h, inv_n, inv_a = 1.0 / oh_raw, 1.0 / od_raw, 1.0 / oa_raw
+        s_inv = inv_h + inv_n + inv_a
+        base_p1, base_pn, base_p2 = inv_h / s_inv, inv_n / s_inv, inv_a / s_inv
+        total_xg = max(1.85, min(3.75, 2.55 + (0.22 if (base_p1 > 0.55 or base_p2 > 0.55) else 0.0)))
+        lam_h = max(0.35, total_xg * (base_p1 + 0.35 * base_pn))
+        lam_a = max(0.30, total_xg * (base_p2 + 0.35 * base_pn))
+    else:
+        rank_diff = (a_rank - h_rank) * 0.035
+        gd_h = int(h_st.get("gd") or 0)
+        gd_a = int(a_st.get("gd") or 0)
+        gd_diff = max(-0.45, min(0.45, (gd_h - gd_a) * 0.015))
+        lam_h = max(0.45, min(3.20, 1.48 + rank_diff + gd_diff))
+        lam_a = max(0.35, min(2.90, 1.18 - rank_diff - gd_diff))
+
+    # Profil offensif / défensif si disponible (distingue les équipes "5 marqués / 4 encaissés" des "1-0")
+    gf_h = h_st.get("gf_per_game")
+    ga_h = h_st.get("ga_per_game")
+    gf_a = a_st.get("gf_per_game")
+    ga_a = a_st.get("ga_per_game")
+    if gf_h is not None and ga_a is not None:
+        att_def_h = max(0.45, min(3.40, (float(gf_h) + float(ga_a)) * 0.55))
+        lam_h = 0.65 * lam_h + 0.35 * att_def_h
+    if gf_a is not None and ga_h is not None:
+        att_def_a = max(0.40, min(3.10, (float(gf_a) + float(ga_h)) * 0.55))
+        lam_a = 0.65 * lam_a + 0.35 * att_def_a
+
+    # 2. Impact pondéré des absents (stars / buteurs clés vs joueurs lambdas)
+    h_abs = m.get("home_absents") or []
+    a_abs = m.get("away_absents") or []
+    home_scorers = m.get("home_scorers") or []
+    away_scorers = m.get("away_scorers") or []
+
+    h_abs_mult, h_star_flags = _compute_absent_penalty(h_abs, home_scorers, m.get("home_lineup") or [])
+    a_abs_mult, a_star_flags = _compute_absent_penalty(a_abs, away_scorers, m.get("away_lineup") or [])
+
+    # Si l'attaquant star adverse est absent, la défense locale respire un peu plus (+4% de solidité)
+    if a_star_flags:
+        lam_h *= 1.04
+    if h_star_flags:
+        lam_a *= 1.04
+
+    lam_h *= h_abs_mult
+    lam_a *= a_abs_mult
+
+    # 3. Impact des tensions vestiaires / actualité presse (-2 à +2), atténué si cotes bookmakers déjà chargées
+    h_morale = int(m.get("home_morale_delta") or 0)
+    a_morale = int(m.get("away_morale_delta") or 0)
+    morale_scale = 0.02 if has_real_odds else 0.04
+    lam_h *= max(0.82, min(1.18, 1.0 + h_morale * morale_scale))
+    lam_a *= max(0.82, min(1.18, 1.0 + a_morale * morale_scale))
+
+    # 4. Impact de la météo et du déplacement visiteur
+    weather_details = m.get("weather_details") or {}
+    precip_mm = float(weather_details.get("precip_mm") or 0.0)
+    wind_kmh = float(weather_details.get("wind_kmh") or 0.0)
+    weather_mult = 1.0
+    if precip_mm > 1.5 or wind_kmh > 30.0:
+        weather_mult = 0.94
+    elif precip_mm > 0.2 or wind_kmh > 22.0:
+        weather_mult = 0.97
+
+    travel_km = int(m.get("travel_distance_km") or 0)
+    away_travel_mult = 1.0
+    if travel_km >= 700:
+        away_travel_mult = 0.94
+    elif travel_km >= 350:
+        away_travel_mult = 0.97
+
+    lam_h = max(0.25, min(3.80, lam_h * weather_mult))
+    lam_a = max(0.20, min(3.60, lam_a * weather_mult * away_travel_mult))
+
+    # 5. Matrice des scores FT (0..6 buts par équipe) pour probabilités FT, Buts et BTTS
+    max_g = 6
+    pmf_h = [_poisson_pmf(i, lam_h) for i in range(max_g + 1)]
+    pmf_a = [_poisson_pmf(j, lam_a) for j in range(max_g + 1)]
+
+    p1 = 0.0
+    pn = 0.0
+    p2 = 0.0
+    p_btts_yes = 0.0
+    p_over = {line: 0.0 for line in (0.5, 1.5, 2.5, 3.5, 4.5)}
+
+    for i in range(max_g + 1):
+        for j in range(max_g + 1):
+            prob_ij = pmf_h[i] * pmf_a[j]
+            if i > j:
+                p1 += prob_ij
+            elif i == j:
+                pn += prob_ij
+            else:
+                p2 += prob_ij
+
+            if i >= 1 and j >= 1:
+                p_btts_yes += prob_ij
+
+            tot_goals = i + j
+            for line in p_over:
+                if tot_goals > line:
+                    p_over[line] += prob_ij
+
+    if has_real_odds:
+        # Mélange pondéré entre modèle statistique ajusté (absents/météo/tensions) et marché bookmaker
+        p1 = 0.55 * p1 + 0.45 * base_p1
+        pn = 0.55 * pn + 0.45 * base_pn
+        p2 = 0.55 * p2 + 0.45 * base_p2
+
+    s_ft = max(1e-9, p1 + pn + p2)
+    p1, pn, p2 = p1 / s_ft, pn / s_ft, p2 / s_ft
+    p_btts_yes = max(0.05, min(0.95, p_btts_yes))
+    p_btts_no = 1.0 - p_btts_yes
+
+    # 6. Calcul des résultats et buts à la mi-temps (HT ~ 45% des buts attendus)
+    ht_ratio = 0.45
+    lam_h_ht = max(0.10, lam_h * ht_ratio)
+    lam_a_ht = max(0.08, lam_a * ht_ratio)
+    pmf_h_ht = [_poisson_pmf(i, lam_h_ht) for i in range(5)]
+    pmf_a_ht = [_poisson_pmf(j, lam_a_ht) for j in range(5)]
+
+    ht_p1 = 0.0
+    ht_pn = 0.0
+    ht_p2 = 0.0
+    ht_over_05 = 0.0
+    ht_over_15 = 0.0
+
+    for i in range(5):
+        for j in range(5):
+            pr = pmf_h_ht[i] * pmf_a_ht[j]
+            if i > j:
+                ht_p1 += pr
+            elif i == j:
+                ht_pn += pr
+            else:
+                ht_p2 += pr
+            if (i + j) > 0.5:
+                ht_over_05 += pr
+            if (i + j) > 1.5:
+                ht_over_15 += pr
+
+    s_ht = max(1e-9, ht_p1 + ht_pn + ht_p2)
+    ht_p1, ht_pn, ht_p2 = ht_p1 / s_ht, ht_pn / s_ht, ht_p2 / s_ht
+    ht_over_05 = max(0.05, min(0.95, ht_over_05))
+    ht_over_15 = max(0.02, min(0.85, ht_over_15))
+
+    if ht_p1 >= ht_p2 and ht_p1 >= ht_pn:
+        ht_pick, ht_best_prob = f"MT : {home}", ht_p1
+    elif ht_p2 > ht_p1 and ht_p2 >= ht_pn:
+        ht_pick, ht_best_prob = f"MT : {away}", ht_p2
+    else:
+        ht_pick, ht_best_prob = "MT : Nul", ht_pn
+
+    # Cotes 1/N/2
+    if has_real_odds:
+        oh = round(float(real_odds["home"]), 2)
+        od = round(float(real_odds.get("draw") or 3.50), 2)
+        oa = round(float(real_odds["away"]), 2)
+    else:
+        oh = round(max(1.15, min(8.50, 0.94 / max(0.08, p1))), 2)
+        od = round(max(2.50, min(7.00, 0.94 / max(0.08, pn))), 2)
+        oa = round(max(1.15, min(9.50, 0.94 / max(0.08, p2))), 2)
 
     if p1 >= p2 and p1 >= pn:
         pick, odd, prob_best = f"Victoire {home}", oh, p1
@@ -910,36 +1163,121 @@ def compute_basic_payload(m: Dict) -> Dict:
     else:
         pick, odd, prob_best = "Match Nul", od, pn
 
-    if prob_best >= 0.62 and odd <= 1.65:
+    # Score de confiance sur 100 directement lié à la probabilité estimée et à la cohérence des signaux
+    signal_bonus = 0.0
+    if (h_star_flags and pick == f"Victoire {away}") or (a_star_flags and pick == f"Victoire {home}"):
+        signal_bonus += 4.0
+    if (h_morale <= -1 and pick == f"Victoire {away}") or (a_morale <= -1 and pick == f"Victoire {home}"):
+        signal_bonus += 3.0
+    if is_cup:
+        signal_bonus -= 3.0
+
+    confidence_score = int(max(35, min(96, round(prob_best * 100 + signal_bonus))))
+
+    if confidence_score >= 70:
         conf_grade = "A+"
-    elif prob_best >= 0.55 and odd <= 1.85:
+    elif confidence_score >= 58:
         conf_grade = "A"
     else:
         conf_grade = "B"
 
-    home_scorers = m.get("home_scorers") or []
-    away_scorers = m.get("away_scorers") or []
+    # Construction des marchés secondaires et sélection des 3 paris les plus sûrs
+    dc_1x_prob = round(min(97.0, (p1 + pn) * 100), 1)
+    dc_x2_prob = round(min(97.0, (pn + p2) * 100), 1)
+    dc_12_prob = round(min(97.0, (p1 + p2) * 100), 1)
 
-    is_cup = any(k in (m.get("espn_slug") or "").lower() for k in ("coupe", "cup", "pokal", "copa", "coppa"))
+    goals_lines_payload = {}
+    for line, p_ov in p_over.items():
+        pov_clamped = max(0.03, min(0.97, p_ov))
+        pun_clamped = 1.0 - pov_clamped
+        goals_lines_payload[str(line)] = {
+            "over_prob": round(pov_clamped * 100, 1),
+            "under_prob": round(pun_clamped * 100, 1),
+            "over": round(max(1.04, 0.93 / pov_clamped), 2),
+            "under": round(max(1.04, 0.93 / pun_clamped), 2),
+        }
+
+    g25_entry = goals_lines_payload["2.5"]
+    g15_entry = goals_lines_payload["1.5"]
+    btts_odd_yes = round(max(1.10, 0.93 / p_btts_yes), 2)
+    btts_odd_no = round(max(1.10, 0.93 / p_btts_no), 2)
+
+    candidate_bets = [
+        {
+            "market": "Issue du match (1N2)",
+            "selection": pick,
+            "probability_pct": round(prob_best * 100, 1),
+            "odd": odd,
+            "confidence_score": confidence_score,
+        },
+        {
+            "market": "Double Chance",
+            "selection": f"Double Chance {home} ou Nul (1X)" if dc_1x_prob >= dc_x2_prob else f"Double Chance Nul ou {away} (X2)",
+            "probability_pct": max(dc_1x_prob, dc_x2_prob),
+            "odd": round(max(1.05, 0.93 / max(0.10, max(dc_1x_prob, dc_x2_prob) / 100.0)), 2),
+            "confidence_score": int(max(40, min(97, round(max(dc_1x_prob, dc_x2_prob))))),
+        },
+        {
+            "market": "Nombre de buts (FT)",
+            "selection": "Plus de 1.5 buts" if g15_entry["over_prob"] >= 62.0 else ("Plus de 2.5 buts" if g25_entry["over_prob"] >= g25_entry["under_prob"] else "Moins de 3.5 buts"),
+            "probability_pct": g15_entry["over_prob"] if g15_entry["over_prob"] >= 62.0 else max(g25_entry["over_prob"], g25_entry["under_prob"]),
+            "odd": g15_entry["over"] if g15_entry["over_prob"] >= 62.0 else (g25_entry["over"] if g25_entry["over_prob"] >= g25_entry["under_prob"] else goals_lines_payload["3.5"]["under"]),
+            "confidence_score": int(max(40, min(95, round(g15_entry["over_prob"] if g15_entry["over_prob"] >= 62.0 else max(g25_entry["over_prob"], g25_entry["under_prob"]))))),
+        },
+        {
+            "market": "Les 2 équipes marquent (BTTS)",
+            "selection": "Les 2 équipes marquent : Oui" if p_btts_yes >= p_btts_no else "Les 2 équipes marquent : Non",
+            "probability_pct": round(max(p_btts_yes, p_btts_no) * 100, 1),
+            "odd": btts_odd_yes if p_btts_yes >= p_btts_no else btts_odd_no,
+            "confidence_score": int(max(40, min(95, round(max(p_btts_yes, p_btts_no) * 100)))),
+        },
+        {
+            "market": "Résultat Mi-Temps (HT)",
+            "selection": ht_pick,
+            "probability_pct": round(ht_best_prob * 100, 1),
+            "odd": round(max(1.25, 0.90 / max(0.12, ht_best_prob)), 2),
+            "confidence_score": int(max(38, min(92, round(ht_best_prob * 100)))),
+        },
+    ]
+
+    # Déduplication par sélection et classement des 3 paris les plus sûrs (probabilité la plus élevée)
+    seen_sels = set()
+    unique_bets = []
+    for cb in sorted(candidate_bets, key=lambda x: x["probability_pct"], reverse=True):
+        key_s = cb["selection"].lower()
+        if key_s not in seen_sels:
+            seen_sels.add(key_s)
+            unique_bets.append(cb)
+    top_3_safe_bets = unique_bets[:3]
+
+    home_scorers_out = home_scorers
+    away_scorers_out = away_scorers
+
     h_div = f" [{h_st['division']}]" if h_st.get("division") else ""
     a_div = f" [{a_st['division']}]" if a_st.get("division") else ""
-    h_rank_txt = f"{h_rank}e{h_div} ({h_st.get('points', '--')} pts)" if h_st.get("rank") else ("division inférieure" if is_cup else "classement intermédiaire")
-    a_rank_txt = f"{a_rank}e{a_div} ({a_st.get('points', '--')} pts)" if a_st.get("rank") else ("division inférieure" if is_cup else "classement intermédiaire")
-    weather_txt = (m.get("weather_details") or {}).get("summary") or "Conditions standards."
-    travel_km = int(m.get("travel_distance_km") or 0)
+    h_rank_txt = f"{h_rank}e{h_div} ({h_st.get('points', '--')} pts)" if h_st.get("rank") else ("coupe nationale" if is_cup else "classement intermédiaire")
+    a_rank_txt = f"{a_rank}e{a_div} ({a_st.get('points', '--')} pts)" if a_st.get("rank") else ("coupe nationale" if is_cup else "classement intermédiaire")
+    weather_txt = weather_details.get("summary") or "Conditions standards prévues au coup d’envoi."
     travel_txt = f" Déplacement visiteur estimé à ~{travel_km} km." if travel_km >= 150 else ""
-    cup_note = " Match à élimination directe : attention aux rotations d'effectif habituelles en coupe." if is_cup else ""
+    cup_note = " Compétition à élimination directe (rotations possibles)." if is_cup else ""
+    press_txt = str(m.get("press_tension_summary") or "").strip()
+    press_note = f" Actualité / vestiaire : {press_txt}" if press_txt and press_txt.lower() != "ras" else ""
+    stars_note = ""
+    if h_star_flags or a_star_flags:
+        stars_note = f" Joueurs clés/stars absents détectés : {', '.join(h_star_flags + a_star_flags)}."
     gemini_note = f" {m['gemini_tactical_note']}" if m.get("gemini_tactical_note") else ""
     lineup_note = f" {m['gemini_lineup_note']}" if m.get("gemini_lineup_note") else ""
 
     detailed_reasoning = (
-        f"En {m['league']}, {home} ({h_rank_txt}) reçoit {away} ({a_rank_txt}). "
-        f"Le modèle probabiliste évalue l'issue sur 90 minutes à {round(p1*100, 1)}% pour {home}, {round(pn*100, 1)}% pour le nul et {round(p2*100, 1)}% pour {away}. "
-        f"Sélection privilégiée : {pick} (cote indicative @{odd}, indice {conf_grade})."
+        f"En {m['league']}, {home} ({h_rank_txt}) reçoit {away} ({a_rank_txt}) au {m['venue']}. "
+        f"L'espérance de buts ajustée est de {lam_h:.2f} pour {home} et {lam_a:.2f} pour {away}, "
+        f"soit {round(p1*100, 1)}% (1), {round(pn*100, 1)}% (N) et {round(p2*100, 1)}% (2). "
+        f"Pronostic principal : {pick} (@{odd}, score de confiance {confidence_score}/100, note {conf_grade}).{stars_note}{press_note}"
     )
     tactical_txt = (
-        f"Lecture tactique & forme : {home} évolue à domicile au {m['venue']} face à {away}.{travel_txt}{cup_note}{gemini_note}{lineup_note} "
-        f"La projection buts estime à 55% la probabilité de dépasser 2.5 buts et à 56% celle de voir les deux équipes marquer. {weather_txt}"
+        f"Mi-temps (HT) : {ht_pick} ({round(ht_best_prob*100, 1)}%), +0.5 but MT à {round(ht_over_05*100, 1)}%. "
+        f"Buts FT : +2.5 buts à {g25_entry['over_prob']}% et BTTS Oui à {round(p_btts_yes*100, 1)}%. "
+        f"{weather_txt}{travel_txt}{cup_note}{gemini_note}{lineup_note}"
     )
 
     return {
@@ -955,47 +1293,73 @@ def compute_basic_payload(m: Dict) -> Dict:
         "elapsed": m.get("elapsed", 0),
         "goals_home": m.get("goals_home", 0),
         "goals_away": m.get("goals_away", 0),
-        "final_probabilities": {"1": f"{round(p1*100, 1)}%", "N": f"{round(pn*100, 1)}%", "2": f"{round(p2*100, 1)}%"},
+        "expected_goals": {
+            "home": round(lam_h, 2),
+            "away": round(lam_a, 2),
+            "total": round(lam_h + lam_a, 2),
+        },
+        "half_time": {
+            "expected_goals": {"home": round(lam_h_ht, 2), "away": round(lam_a_ht, 2)},
+            "probabilities": {
+                "1": f"{round(ht_p1*100, 1)}%",
+                "N": f"{round(ht_pn*100, 1)}%",
+                "2": f"{round(ht_p2*100, 1)}%",
+            },
+            "over_05_prob": round(ht_over_05 * 100, 1),
+            "over_15_prob": round(ht_over_15 * 100, 1),
+            "recommended_ht_pick": ht_pick,
+        },
+        "final_probabilities": {
+            "1": f"{round(p1*100, 1)}%",
+            "N": f"{round(pn*100, 1)}%",
+            "2": f"{round(p2*100, 1)}%",
+        },
+        "confidence_score": confidence_score,
         "confidence_grade": conf_grade,
+        "top_3_safe_bets": top_3_safe_bets,
+        "detailed_breakdown": {
+            "main_analysis": detailed_reasoning,
+            "tactical_and_ht": tactical_txt,
+            "key_absents_impact": h_star_flags + a_star_flags,
+            "press_and_morale": {
+                "home_delta": h_morale,
+                "away_delta": a_morale,
+                "summary": press_txt or "Aucune tension majeure signalée dans la presse récente.",
+            },
+        },
         "bookmaker_odds": {"home": oh, "draw": od, "away": oa},
         "secondary_markets": {
             "double_chance": {
-                "1X": {"prob": round((p1 + pn) * 100, 1), "odd": round(max(1.05, 0.92 / (p1 + pn)), 2)},
-                "12": {"prob": round((p1 + p2) * 100, 1), "odd": round(max(1.05, 0.92 / (p1 + p2)), 2)},
-                "X2": {"prob": round((pn + p2) * 100, 1), "odd": round(max(1.05, 0.92 / (pn + p2)), 2)},
+                "1X": {"prob": dc_1x_prob, "odd": round(max(1.05, 0.93 / max(0.10, dc_1x_prob / 100.0)), 2)},
+                "12": {"prob": dc_12_prob, "odd": round(max(1.05, 0.93 / max(0.10, dc_12_prob / 100.0)), 2)},
+                "X2": {"prob": dc_x2_prob, "odd": round(max(1.05, 0.93 / max(0.10, dc_x2_prob / 100.0)), 2)},
             },
             "goals_25": {
-                "over": {"prob": 55, "odd": 1.82},
-                "under": {"prob": 45, "odd": 1.95},
+                "over": {"prob": g25_entry["over_prob"], "odd": g25_entry["over"]},
+                "under": {"prob": g25_entry["under_prob"], "odd": g25_entry["under"]},
             },
-            "goals_lines": {
-                "0.5": {"over": 1.08, "under": 7.50},
-                "1.5": {"over": 1.30, "under": 3.30},
-                "2.5": {"over": 1.82, "under": 1.95},
-                "3.5": {"over": 3.05, "under": 1.35},
-                "4.5": {"over": 5.50, "under": 1.12},
-            },
+            "goals_lines": goals_lines_payload,
             "btts": {
-                "yes": {"prob": 56, "odd": 1.78},
-                "no": {"prob": 44, "odd": 1.98},
+                "yes": {"prob": round(p_btts_yes * 100, 1), "odd": btts_odd_yes},
+                "no": {"prob": round(p_btts_no * 100, 1), "odd": btts_odd_no},
             },
         },
         "recommended_pick": pick,
         "bookmaker_odd": odd,
         "ai_reasoning": detailed_reasoning,
         "tactical_context": tactical_txt,
-        "weather_details": m.get("weather_details"),
+        "weather_details": weather_details,
         "travel_distance_km": travel_km,
         "home_standing": h_st,
         "away_standing": a_st,
-        "home_absents": m.get("home_absents") or [],
-        "away_absents": m.get("away_absents") or [],
+        "home_absents": h_abs,
+        "away_absents": a_abs,
         "home_lineup": m.get("home_lineup") or [],
         "away_lineup": m.get("away_lineup") or [],
         "lineups_confirmed": bool(m.get("lineups_confirmed")),
-        "home_scorers": home_scorers,
-        "away_scorers": away_scorers,
-        "top_goalscorers": (home_scorers[:2] + away_scorers[:2]),
+        "home_scorers": home_scorers_out,
+        "away_scorers": away_scorers_out,
+        "top_goalscorers": (home_scorers_out[:2] + away_scorers_out[:2]),
     }
 
 
@@ -1031,6 +1395,8 @@ def build_frozen_live_or_ft_payload(m: Dict, prev_payload: Optional[Dict]) -> Di
         "goals_away": m.get("goals_away", 0),
         "recommended_pick": None,
         "bookmaker_odd": None,
+        "confidence_score": None,
+        "top_3_safe_bets": [],
         "final_probabilities": None,
         "confidence_grade": None,
         "ai_reasoning": "Aucun pronostic d'avant-match n'avait été enregistré avant le coup d'envoi ; aucun pronostic n'est généré en cours de match.",
