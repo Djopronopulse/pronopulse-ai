@@ -345,15 +345,27 @@
     <div id="auth-modal" onclick="if (event.target === this) closeAuthModal()" class="hidden fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-4">
         <div class="glass-panel rounded-2xl max-w-md w-full p-6 space-y-4 border-slate-700 text-xs">
             <div class="flex items-center justify-between border-b border-slate-800 pb-3">
-                <h3 class="text-base font-black text-white">🔐 Connexion / Accès Membre</h3>
+                <h3 id="auth-modal-title" class="text-base font-black text-white">🔐 Connexion Membre</h3>
                 <button type="button" onclick="closeAuthModal()" class="px-2.5 py-1 rounded-lg bg-slate-800 text-white font-bold cursor-pointer">✕</button>
             </div>
+            <div class="flex gap-2">
+                <button type="button" id="auth-mode-login" onclick="setAuthMode('login')" class="flex-1 py-1.5 rounded-lg font-bold bg-emerald-500 text-slate-950 cursor-pointer">Connexion</button>
+                <button type="button" id="auth-mode-signup" onclick="setAuthMode('signup')" class="flex-1 py-1.5 rounded-lg font-bold bg-slate-900 text-slate-300 border border-slate-800 cursor-pointer">Inscription</button>
+            </div>
             <div class="space-y-3">
+                <div id="auth-username-wrap" class="hidden">
+                    <label for="auth-username" class="block text-slate-300 font-semibold mb-1">Pseudo</label>
+                    <input id="auth-username" type="text" placeholder="Votre pseudo" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white">
+                </div>
                 <div>
                     <label for="auth-email" class="block text-slate-300 font-semibold mb-1">Adresse e-mail</label>
                     <input id="auth-email" type="email" placeholder="membre@exemple.fr" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white">
                 </div>
-                <button type="button" onclick="submitAuthForm()" class="w-full py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black cursor-pointer">Valider la connexion</button>
+                <div>
+                    <label for="auth-password" class="block text-slate-300 font-semibold mb-1">Mot de passe</label>
+                    <input id="auth-password" type="password" placeholder="••••••••" onkeydown="if (event.key === 'Enter') submitAuthForm()" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white">
+                </div>
+                <button type="button" id="auth-submit-btn" onclick="submitAuthForm()" class="w-full py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black cursor-pointer">Se connecter</button>
             </div>
         </div>
     </div>
@@ -518,6 +530,9 @@
         const sbClient = createSafeSupabaseClient();
 
         let CURRENT_USER = null;
+        let AUTH_MODE = "login";
+        let ONLINE_USER_EMAILS = new Set();
+        let PRESENCE_CHANNEL = null;
         let ALL_MATCHES = [];
         let ADMIN_USERS = [
             { email: "admin@pronopulse.ai", username: "admin", role: "admin", vip_plan: "Admin VIP" },
@@ -743,6 +758,7 @@
         }
 
         function openAuthModal() {
+            setAuthMode("login");
             document.getElementById("auth-modal")?.classList.remove("hidden");
         }
 
@@ -750,11 +766,64 @@
             document.getElementById("auth-modal")?.classList.add("hidden");
         }
 
+        function setAuthMode(mode) {
+            AUTH_MODE = mode === "signup" ? "signup" : "login";
+            const isSignup = AUTH_MODE === "signup";
+            document.getElementById("auth-modal-title").textContent = isSignup ? "📝 Créer un compte" : "🔐 Connexion Membre";
+            document.getElementById("auth-submit-btn").textContent = isSignup ? "Créer mon compte" : "Se connecter";
+            document.getElementById("auth-username-wrap")?.classList.toggle("hidden", !isSignup);
+            document.getElementById("auth-mode-login").className = !isSignup
+                ? "flex-1 py-1.5 rounded-lg font-bold bg-emerald-500 text-slate-950 cursor-pointer"
+                : "flex-1 py-1.5 rounded-lg font-bold bg-slate-900 text-slate-300 border border-slate-800 cursor-pointer";
+            document.getElementById("auth-mode-signup").className = isSignup
+                ? "flex-1 py-1.5 rounded-lg font-bold bg-emerald-500 text-slate-950 cursor-pointer"
+                : "flex-1 py-1.5 rounded-lg font-bold bg-slate-900 text-slate-300 border border-slate-800 cursor-pointer";
+        }
+
+        function startPresenceTracking() {
+            if (!sbClient || isSandboxedPreview()) return;
+            try {
+                if (PRESENCE_CHANNEL) {
+                    sbClient.removeChannel(PRESENCE_CHANNEL);
+                    PRESENCE_CHANNEL = null;
+                }
+                const presenceKey = (CURRENT_USER && CURRENT_USER.email)
+                    ? CURRENT_USER.email.toLowerCase()
+                    : ("visiteur_" + Math.random().toString(36).slice(2, 8));
+                PRESENCE_CHANNEL = sbClient.channel("pronopulse-online-users", {
+                    config: { presence: { key: presenceKey } }
+                });
+                PRESENCE_CHANNEL
+                    .on("presence", { event: "sync" }, () => {
+                        const state = PRESENCE_CHANNEL.presenceState() || {};
+                        const nextSet = new Set();
+                        Object.values(state).forEach(arr => {
+                            (arr || []).forEach(entry => {
+                                if (entry && entry.email) nextSet.add(String(entry.email).toLowerCase());
+                            });
+                        });
+                        ONLINE_USER_EMAILS = nextSet;
+                        renderAdminTab();
+                    })
+                    .subscribe(async status => {
+                        if (status === "SUBSCRIBED" && CURRENT_USER && CURRENT_USER.email) {
+                            await PRESENCE_CHANNEL.track({
+                                email: CURRENT_USER.email.toLowerCase(),
+                                username: CURRENT_USER.username || CURRENT_USER.email.split("@")[0],
+                                online_at: new Date().toISOString()
+                            });
+                        }
+                    });
+            } catch (e) {}
+        }
+
         function applyUserSession(userObj, notify = false) {
             CURRENT_USER = userObj || null;
             if (CURRENT_USER) {
                 safeSetStorage("pp_session_user", JSON.stringify(CURRENT_USER));
-                const isAdmin = CURRENT_USER.role === "admin" || String(CURRENT_USER.email || "").toLowerCase() === "admin@pronopulse.ai";
+                const emailLow = String(CURRENT_USER.email || "").toLowerCase();
+                ONLINE_USER_EMAILS.add(emailLow);
+                const isAdmin = CURRENT_USER.role === "admin" || emailLow === "admin@pronopulse.ai";
                 document.getElementById("btn-open-auth")?.classList.add("hidden");
                 const badge = document.getElementById("user-badge");
                 badge?.classList.remove("hidden");
@@ -763,10 +832,12 @@
                 document.getElementById("user-plan-badge").textContent = isAdmin ? "ADMIN" : (CURRENT_USER.vip_plan || "Membre");
                 document.getElementById("nav-admin")?.classList.toggle("hidden", !isAdmin);
                 document.getElementById("mnav-admin")?.classList.toggle("hidden", !isAdmin);
+                startPresenceTracking();
                 if (isAdmin) loadAdminUsers();
                 if (notify) showToast("Connexion réussie.");
             } else {
                 safeSetStorage("pp_session_user", "");
+                ONLINE_USER_EMAILS.clear();
                 document.getElementById("btn-open-auth")?.classList.remove("hidden");
                 const badge = document.getElementById("user-badge");
                 badge?.classList.add("hidden");
@@ -776,7 +847,33 @@
             }
         }
 
-        function restoreSavedSession() {
+        async function restoreSavedSession() {
+            if (sbClient && !isSandboxedPreview()) {
+                try {
+                    const { data } = await sbClient.auth.getSession();
+                    const sUser = data && data.session && data.session.user;
+                    if (sUser && sUser.email) {
+                        const isAdmin = sUser.email.toLowerCase() === "admin@pronopulse.ai";
+                        let prof = null;
+                        try {
+                            const { data: pData } = await sbClient
+                                .from("profiles")
+                                .select("username, role, vip_plan, is_vip")
+                                .eq("id", sUser.id)
+                                .maybeSingle();
+                            prof = pData;
+                        } catch (e) {}
+                        applyUserSession({
+                            id: sUser.id,
+                            email: sUser.email,
+                            username: (prof && prof.username) || sUser.email.split("@")[0],
+                            role: (prof && prof.role) || (isAdmin ? "admin" : "member"),
+                            vip_plan: (prof && prof.vip_plan) || (isAdmin ? "Admin VIP" : "Gratuit")
+                        }, false);
+                        return;
+                    }
+                } catch (e) {}
+            }
             try {
                 const raw = safeGetStorage("pp_session_user");
                 if (raw) {
@@ -788,23 +885,96 @@
             } catch (e) {}
         }
 
-        function submitAuthForm() {
+        async function submitAuthForm() {
             const email = (document.getElementById("auth-email")?.value || "").trim();
+            const password = (document.getElementById("auth-password")?.value || "").trim();
+            const usernameInput = (document.getElementById("auth-username")?.value || "").trim();
+
             if (!email) {
                 showToast("Veuillez saisir une adresse email.");
                 return;
             }
+            if (!password || password.length < 6) {
+                showToast("Veuillez saisir un mot de passe (6 caractères minimum).");
+                return;
+            }
+
+            if (sbClient && !isSandboxedPreview()) {
+                try {
+                    if (AUTH_MODE === "signup") {
+                        const { data, error } = await sbClient.auth.signUp({
+                            email,
+                            password,
+                            options: { data: { username: usernameInput || email.split("@")[0] } }
+                        });
+                        if (error) {
+                            showToast("Erreur inscription : " + error.message);
+                            return;
+                        }
+                        if (data && data.user) {
+                            const isAdmin = email.toLowerCase() === "admin@pronopulse.ai";
+                            applyUserSession({
+                                id: data.user.id,
+                                email,
+                                username: usernameInput || email.split("@")[0],
+                                role: isAdmin ? "admin" : "member",
+                                vip_plan: isAdmin ? "Admin VIP" : "Gratuit"
+                            }, true);
+                            closeAuthModal();
+                            return;
+                        }
+                    } else {
+                        const { data, error } = await sbClient.auth.signInWithPassword({ email, password });
+                        if (error) {
+                            showToast("Identifiants incorrects : " + error.message);
+                            return;
+                        }
+                        if (data && data.user) {
+                            let prof = null;
+                            try {
+                                const { data: pData } = await sbClient
+                                    .from("profiles")
+                                    .select("username, role, vip_plan, is_vip")
+                                    .eq("id", data.user.id)
+                                    .maybeSingle();
+                                prof = pData;
+                            } catch (e) {}
+                            const isAdmin = (prof && prof.role === "admin") || email.toLowerCase() === "admin@pronopulse.ai";
+                            applyUserSession({
+                                id: data.user.id,
+                                email: data.user.email,
+                                username: (prof && prof.username) || email.split("@")[0],
+                                role: isAdmin ? "admin" : "member",
+                                vip_plan: (prof && prof.vip_plan) || (isAdmin ? "Admin VIP" : "Gratuit")
+                            }, true);
+                            closeAuthModal();
+                            return;
+                        }
+                    }
+                } catch (e) {}
+            }
+
             const isAdmin = email.toLowerCase() === "admin@pronopulse.ai";
             applyUserSession({
                 email,
-                username: email.split("@")[0],
+                username: usernameInput || email.split("@")[0],
                 role: isAdmin ? "admin" : "member",
                 vip_plan: isAdmin ? "Admin VIP" : "Membre"
             }, true);
             closeAuthModal();
         }
 
-        function logoutUser() {
+        async function logoutUser() {
+            if (sbClient && !isSandboxedPreview()) {
+                try {
+                    if (PRESENCE_CHANNEL) {
+                        await PRESENCE_CHANNEL.untrack();
+                        sbClient.removeChannel(PRESENCE_CHANNEL);
+                        PRESENCE_CHANNEL = null;
+                    }
+                    await sbClient.auth.signOut();
+                } catch (e) {}
+            }
             applyUserSession(null, false);
             showToast("Déconnexion effectuée.");
         }
@@ -1213,16 +1383,35 @@
         function renderAdminTab() {
             const box = document.getElementById("admin-users-list");
             if (!box) return;
-            const rows = ADMIN_USERS.map(u => `
-                <div class="bg-slate-950 border border-slate-800 rounded-xl p-3 flex items-center justify-between gap-2">
-                    <div>
-                        <p class="font-bold text-white">${u.username || u.email}</p>
+            const onlineCount = ADMIN_USERS.filter(u => {
+                const em = String(u.email || "").toLowerCase();
+                return ONLINE_USER_EMAILS.has(em) || (CURRENT_USER && String(CURRENT_USER.email || "").toLowerCase() === em);
+            }).length;
+
+            const rows = ADMIN_USERS.map(u => {
+                const em = String(u.email || "").toLowerCase();
+                const isOnline = ONLINE_USER_EMAILS.has(em) || (CURRENT_USER && String(CURRENT_USER.email || "").toLowerCase() === em);
+                const statusBadge = isOnline
+                    ? `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 text-[10px] font-bold"><span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span> En ligne</span>`
+                    : `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-slate-800 text-slate-400 text-[10px] font-semibold">⚪ Hors ligne</span>`;
+                return `
+                <div class="bg-slate-950 border border-slate-800 rounded-xl p-3 flex flex-wrap items-center justify-between gap-2">
+                    <div class="space-y-0.5">
+                        <div class="flex items-center gap-2">
+                            <p class="font-bold text-white">${u.username || u.email}</p>
+                            ${statusBadge}
+                        </div>
                         <p class="text-[11px] text-slate-400">${u.email}</p>
                     </div>
                     <span class="px-2.5 py-1 rounded-lg bg-slate-900 border border-slate-700 text-amber-300 font-bold">${String(u.role || "member").toUpperCase()} • ${u.vip_plan || "Gratuit"}</span>
-                </div>
-            `).join("");
-            box.innerHTML = `<div class="mb-2 text-slate-400">Compte actif : <strong class="text-white">${CURRENT_USER ? CURRENT_USER.email : "Aucun"}</strong></div>` + rows;
+                </div>`;
+            }).join("");
+
+            box.innerHTML = `
+                <div class="mb-3 flex flex-wrap items-center justify-between gap-2 bg-slate-950/90 border border-slate-800 rounded-xl px-3.5 py-2.5 text-slate-300">
+                    <span>Compte actif : <strong class="text-white">${CURRENT_USER ? CURRENT_USER.email : "Aucun"}</strong></span>
+                    <span class="text-emerald-300 font-bold">🟢 ${onlineCount} en ligne / ${ADMIN_USERS.length} membres</span>
+                </div>` + rows;
         }
 
         async function loadMatchesData() {
@@ -1272,6 +1461,7 @@
             const favBadge = document.getElementById("fav-count-badge");
             if (favBadge) favBadge.textContent = String(getFavorites().length);
             restoreSavedSession();
+            startPresenceTracking();
             loadMatchesData();
         });
     </script>
