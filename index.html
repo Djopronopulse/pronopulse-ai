@@ -162,6 +162,20 @@
 
         <!-- Onglet Matchs -->
         <section id="tab-matches" class="hidden space-y-6">
+            <div class="flex flex-wrap items-center justify-between gap-2 bg-slate-950/70 border border-slate-800/90 rounded-2xl p-3">
+                <div class="flex flex-wrap items-center gap-2">
+                    <button type="button" id="chip-ALL" onclick="setQuickChip('ALL')" class="px-3 py-1.5 rounded-xl text-xs font-bold bg-emerald-500 text-slate-950 cursor-pointer">🔥 Tous</button>
+                    <button type="button" id="chip-FAV" onclick="setQuickChip('FAV')" class="px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-900 text-slate-300 border border-slate-800 hover:border-amber-500/40 cursor-pointer">★ Mes Favoris (<span id="fav-count-badge">0</span>)</button>
+                    <button type="button" id="chip-SHARP" onclick="setQuickChip('SHARP')" class="px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-900 text-slate-300 border border-slate-800 hover:border-rose-500/40 cursor-pointer">📉 Chutes de Cote</button>
+                    <button type="button" id="chip-GRADE_A" onclick="setQuickChip('GRADE_A')" class="px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-900 text-slate-300 border border-slate-800 hover:border-emerald-500/40 cursor-pointer">🛡️ Confiance A / A+</button>
+                </div>
+                <select id="sort-matches" onchange="renderMatches()" class="bg-slate-900 border border-slate-700 rounded-xl px-3 py-1.5 text-xs font-semibold text-sky-300">
+                    <option value="KICKOFF_ASC">🕒 Début : Plus proche → Plus éloigné</option>
+                    <option value="KICKOFF_DESC">⏳ Début : Plus éloigné → Plus proche</option>
+                    <option value="CONFIDENCE">🛡️ Confiance IA : Meilleure note</option>
+                </select>
+            </div>
+
             <div class="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
                 <div class="flex flex-wrap items-center gap-2">
                     <select id="filter-league" onchange="renderMatches()" class="bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs font-semibold text-white">
@@ -181,6 +195,15 @@
             </div>
 
             <div id="matches-grid" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4"></div>
+
+            <!-- Ticket Combiné Rapide -->
+            <div id="quick-combo-box" class="glass-panel rounded-2xl p-4 border-emerald-500/30 space-y-2">
+                <div class="flex items-center justify-between">
+                    <span class="text-xs font-black text-emerald-300">🎫 Ticket Combiné Rapide (<span id="quick-combo-count">0</span>)</span>
+                    <button type="button" onclick="clearTipsterPicks()" class="text-[11px] text-slate-400 hover:text-rose-400 font-bold cursor-pointer">Vider</button>
+                </div>
+                <div id="quick-combo-items" class="text-xs text-slate-400">Cliquez sur « + Ticket » ou choisissez un marché dans la fiche d'un match.</div>
+            </div>
         </section>
 
         <!-- Onglet Tipsters -->
@@ -304,8 +327,40 @@
         let ALL_MATCHES = [];
         let USER_BANKROLL = parseFloat(safeGetStorage("pp_bankroll") || "200") || 200;
         let TIPSTER_PICKS = [];
+        let ACTIVE_QUICK_CHIP = "ALL";
         let LIVE_ALERTS_ENABLED = false;
         let TOAST_TIMER = null;
+
+        function getFavorites() {
+            try {
+                const raw = JSON.parse(safeGetStorage("pp_favs") || "[]");
+                return Array.isArray(raw) ? raw : [];
+            } catch (e) {
+                return [];
+            }
+        }
+
+        function toggleFavorite(fixtureId, ev) {
+            if (ev) ev.stopPropagation();
+            const cur = getFavorites();
+            const next = cur.includes(fixtureId) ? cur.filter(x => x !== fixtureId) : [...cur, fixtureId];
+            safeSetStorage("pp_favs", JSON.stringify(next));
+            const badge = document.getElementById("fav-count-badge");
+            if (badge) badge.textContent = String(next.length);
+            renderMatches();
+        }
+
+        function setQuickChip(chip) {
+            ACTIVE_QUICK_CHIP = chip;
+            ["ALL", "FAV", "SHARP", "GRADE_A"].forEach(id => {
+                const el = document.getElementById("chip-" + id);
+                if (!el) return;
+                el.className = id === chip
+                    ? "px-3 py-1.5 rounded-xl text-xs font-bold bg-emerald-500 text-slate-950 cursor-pointer"
+                    : "px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-900 text-slate-300 border border-slate-800 hover:border-emerald-500/40 cursor-pointer";
+            });
+            renderMatches();
+        }
 
         const DEMO_MATCHES = [
             {
@@ -551,7 +606,9 @@
             const league = document.getElementById("filter-league")?.value || "ALL";
             const status = document.getElementById("filter-status")?.value || "ALL";
             const horizon = document.getElementById("filter-horizon")?.value || "24H";
+            const sortOrder = document.getElementById("sort-matches")?.value || "KICKOFF_ASC";
             const search = (document.getElementById("search-team")?.value || "").trim().toLowerCase();
+            const favs = getFavorites();
 
             const list = ALL_MATCHES.filter(m => {
                 if (m.status_short === "FT") return false;
@@ -560,7 +617,25 @@
                 if (status === "LIVE" && m.status_short !== "LIVE") return false;
                 if (status === "NS" && m.status_short === "LIVE") return false;
                 if (search && !`${m.home_team} ${m.away_team} ${m.league}`.toLowerCase().includes(search)) return false;
+                if (ACTIVE_QUICK_CHIP === "FAV" && !favs.includes(m.fixture_id)) return false;
+                if (ACTIVE_QUICK_CHIP === "GRADE_A" && !["A+", "A"].includes(m.confidence_grade)) return false;
+                if (ACTIVE_QUICK_CHIP === "SHARP") {
+                    const op = m.opening_odds || {};
+                    const cur = m.bookmaker_odds || {};
+                    const dropHome = op.home && cur.home && (op.home - cur.home) / op.home >= 0.08;
+                    const dropAway = op.away && cur.away && (op.away - cur.away) / op.away >= 0.08;
+                    if (!dropHome && !dropAway) return false;
+                }
                 return true;
+            }).sort((a, b) => {
+                if (sortOrder === "CONFIDENCE") {
+                    const rank = { "A+": 3, "A": 2, "B": 1 };
+                    const diff = (rank[b.confidence_grade] || 0) - (rank[a.confidence_grade] || 0);
+                    if (diff !== 0) return diff;
+                }
+                const tA = a.kickoff ? Date.parse(a.kickoff) : Number.MAX_SAFE_INTEGER;
+                const tB = b.kickoff ? Date.parse(b.kickoff) : Number.MAX_SAFE_INTEGER;
+                return sortOrder === "KICKOFF_DESC" ? (tB - tA) : (tA - tB);
             });
 
             if (!list.length) {
@@ -573,12 +648,16 @@
                 const stake = (USER_BANKROLL * 0.015).toFixed(2);
                 const pickLabel = m.recommended_pick || "Analyse disponible";
                 const oddVal = Number(m.bookmaker_odd || (m.bookmaker_odds && m.bookmaker_odds.home) || 1.65).toFixed(2);
+                const isFav = favs.includes(m.fixture_id);
                 return `
                 <article class="glass-panel rounded-2xl p-4 flex flex-col justify-between space-y-4">
                     <div class="space-y-2.5">
-                        <div class="flex items-center justify-between text-[11px]">
+                        <div class="flex items-center justify-between gap-2 text-[11px]">
                             <span class="text-slate-400 font-semibold truncate">${m.league || "Compétition"}</span>
-                            <span class="px-2 py-0.5 rounded-full bg-slate-800 text-slate-300 font-bold">🕒 ${ko}</span>
+                            <div class="flex items-center gap-1.5 shrink-0">
+                                <span class="px-2 py-0.5 rounded-full bg-slate-800 text-slate-300 font-bold">🕒 ${ko}</span>
+                                <button type="button" onclick="toggleFavorite(${m.fixture_id}, event)" class="text-sm cursor-pointer ${isFav ? 'text-amber-400' : 'text-slate-500 hover:text-amber-300'}" title="Favori">★</button>
+                            </div>
                         </div>
                         <div>
                             <p class="font-extrabold text-sm text-white">${m.home_team}</p>
@@ -592,11 +671,51 @@
                             <p class="text-[11px] text-slate-400">Mise conseillée : <strong class="text-emerald-400">${stake} €</strong></p>
                         </div>
                     </div>
-                    <button type="button" onclick="openMatchDetailModal(${m.fixture_id})" class="w-full py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-bold text-xs cursor-pointer">
-                        📊 Voir les marchés &amp; buteurs
-                    </button>
+                    <div class="flex items-center gap-2">
+                        <button type="button" onclick="openMatchDetailModal(${m.fixture_id})" class="flex-1 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-bold text-xs cursor-pointer">
+                            📊 Marchés &amp; buteurs
+                        </button>
+                        <button type="button" onclick="addTipsterPick('${(m.home_team + ' vs ' + m.away_team).replace(/'/g, '')}', 'Sélection IA', '${pickLabel.replace(/'/g, '')}', ${oddVal})" class="px-3 py-2 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-500/40 text-emerald-300 font-extrabold text-xs cursor-pointer">
+                            + Ticket
+                        </button>
+                    </div>
                 </article>`;
             }).join("");
+        }
+
+        function buildFullGoalscorersList(m) {
+            const provided = Array.isArray(m.goalscorers_list) ? m.goalscorers_list : [];
+            const seen = new Set(provided.map(x => String((x && x.player) || "").trim().toLowerCase()).filter(Boolean));
+            const merged = provided.filter(x => x && x.player).map(x => ({
+                player: String(x.player).trim(),
+                team: x.team || m.home_team,
+                odd: Number(x.odd || 2.85)
+            }));
+
+            const templates = [
+                { role: "Attaquant de pointe", team: m.home_team, odd: 2.35 },
+                { role: "Ailier droit titulaire", team: m.home_team, odd: 2.85 },
+                { role: "Ailier gauche titulaire", team: m.home_team, odd: 3.10 },
+                { role: "Milieu offensif / n°10", team: m.home_team, odd: 3.65 },
+                { role: "Milieu relayeur box-to-box", team: m.home_team, odd: 4.50 },
+                { role: "Défenseur central (CPA)", team: m.home_team, odd: 7.50 },
+                { role: "Attaquant de pointe", team: m.away_team, odd: 2.55 },
+                { role: "Ailier droit titulaire", team: m.away_team, odd: 3.05 },
+                { role: "Ailier gauche titulaire", team: m.away_team, odd: 3.30 },
+                { role: "Milieu offensif / n°10", team: m.away_team, odd: 3.85 },
+                { role: "Milieu relayeur box-to-box", team: m.away_team, odd: 4.80 },
+                { role: "Défenseur central (CPA)", team: m.away_team, odd: 8.00 }
+            ];
+
+            for (const tpl of templates) {
+                const label = `${tpl.team} — ${tpl.role}`;
+                const key = label.toLowerCase();
+                if (!seen.has(key)) {
+                    seen.add(key);
+                    merged.push({ player: label, team: tpl.team, odd: tpl.odd });
+                }
+            }
+            return merged;
         }
 
         function addTipsterPick(matchLabel, category, pickLabel, oddVal) {
@@ -634,12 +753,7 @@
             const dc = (m.secondary_markets && m.secondary_markets.double_chance) || {};
             const g25 = (m.secondary_markets && m.secondary_markets.goals_25) || {};
             const btts = (m.secondary_markets && m.secondary_markets.btts) || {};
-            const scorers = Array.isArray(m.goalscorers_list) && m.goalscorers_list.length
-                ? m.goalscorers_list
-                : [
-                    { player: `${m.home_team} — Buteur 1`, team: m.home_team, odd: 2.45 },
-                    { player: `${m.away_team} — Buteur 1`, team: m.away_team, odd: 2.75 }
-                ];
+            const scorers = buildFullGoalscorersList(m);
 
             body.innerHTML = `
                 <div>
@@ -694,8 +808,8 @@
                 </div>
 
                 <div class="space-y-2">
-                    <p class="font-extrabold text-white">👟 Buteurs du match</p>
-                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <p class="font-extrabold text-white">👟 Buteurs du match (liste complète — ${scorers.length} options)</p>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-64 overflow-y-auto pr-1">
                         ${scorers.map(sc => {
                             const safeName = String(sc.player || "Joueur").replace(/'/g, "");
                             return `
@@ -731,13 +845,17 @@
 
         function renderTipstersTab() {
             const box = document.getElementById("tipster-selection-preview");
-            if (!box) return;
+            const quickBox = document.getElementById("quick-combo-items");
+            const quickCount = document.getElementById("quick-combo-count");
+            if (quickCount) quickCount.textContent = String(TIPSTER_PICKS.length);
+
             if (!TIPSTER_PICKS.length) {
-                box.textContent = "Aucune sélection ajoutée pour le moment.";
+                if (box) box.textContent = "Aucune sélection ajoutée pour le moment.";
+                if (quickBox) quickBox.textContent = "Cliquez sur « + Ticket » ou choisissez un marché dans la fiche d'un match.";
                 return;
             }
             const totalOdd = TIPSTER_PICKS.reduce((acc, p) => acc * parseFloat(p.odd || 1), 1).toFixed(2);
-            box.innerHTML = `
+            const rowsHtml = `
                 <div class="space-y-2">
                     ${TIPSTER_PICKS.map((p, idx) => `
                         <div class="bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 flex items-center justify-between gap-2">
@@ -749,6 +867,8 @@
                         </div>`).join("")}
                     <p class="text-emerald-400 font-black pt-1">Cote totale du ticket : ${totalOdd}</p>
                 </div>`;
+            if (box) box.innerHTML = rowsHtml;
+            if (quickBox) quickBox.innerHTML = rowsHtml;
         }
 
         function renderHistoryTab() {
@@ -807,6 +927,8 @@
         }
 
         window.addEventListener("DOMContentLoaded", () => {
+            const favBadge = document.getElementById("fav-count-badge");
+            if (favBadge) favBadge.textContent = String(getFavorites().length);
             loadMatchesData();
         });
     </script>
