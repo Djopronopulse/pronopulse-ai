@@ -1,8 +1,7 @@
 """
 PronoPulse AI - Moteur Backend IA Ultra-Rapide (ESPN Parallèle + Météo Open-Meteo + Extraction Absents & Compositions + Gemini 3 Flash)
-Analyse en parallèle les matchs en direct et à venir sous 48h, récupère la météo exacte du stade,
-extrait les absents (roster ESPN + summary + veille Gemini Search), les compositions officielles,
-les cotes et les marchés secondaires, puis synchronise dans Supabase.
+Analyse en parallèle les matchs à venir sous 48h, fige strictement les pronostics et cotes d'avant-match
+dès le coup d'envoi (LIVE / FT) pour garantir l'intégrité du Bilan, puis synchronise dans Supabase.
 """
 
 import json
@@ -624,8 +623,6 @@ def fetch_all_matches(max_matches: int = 350) -> List[Dict]:
                 for ev in r.json().get("events") or []:
                     st_obj = (ev.get("status") or {}).get("type") or {}
                     state = (st_obj.get("state") or "").lower()
-                    if state == "post":
-                        continue
                     ev_id = str(ev.get("id") or "")
                     if not ev_id.isdigit():
                         continue
@@ -633,10 +630,13 @@ def fetch_all_matches(max_matches: int = 350) -> List[Dict]:
                     kickoff_raw = ev.get("date") or ""
                     try:
                         ko_dt = datetime.fromisoformat(kickoff_raw.replace("Z", "+00:00"))
-                        if state != "in" and ko_dt > horizon_utc:
+                        if state == "post" and ko_dt < (now_utc - timedelta(hours=36)):
+                            continue
+                        if state == "pre" and ko_dt > horizon_utc:
                             continue
                     except Exception:
-                        pass
+                        if state == "post":
+                            continue
                     comp = (ev.get("competitions") or [{}])[0]
                     comps = comp.get("competitors") or []
                     hc = next((c for c in comps if c.get("homeAway") == "home"), {})
@@ -648,7 +648,8 @@ def fetch_all_matches(max_matches: int = 350) -> List[Dict]:
                     venue_obj = comp.get("venue") or {}
                     venue_name = venue_obj.get("fullName") or "Stade officiel"
                     city_name = (venue_obj.get("address") or {}).get("city") or venue_name
-                    status_short = "LIVE" if state == "in" else "NS"
+                    status_short = "FT" if state == "post" else ("LIVE" if state == "in" else "NS")
+                    elapsed_min = int((ev.get("status") or {}).get("clock") or 0) // 60 if status_short == "LIVE" else (90 if status_short == "FT" else 0)
                     found.append({
                         "fixture_id": fid,
                         "espn_event_id": ev_id,
@@ -660,7 +661,7 @@ def fetch_all_matches(max_matches: int = 350) -> List[Dict]:
                         "venue": venue_name,
                         "city": city_name,
                         "status_short": status_short,
-                        "elapsed": 45 if status_short == "LIVE" else 0,
+                        "elapsed": elapsed_min,
                         "goals_home": int(hc.get("score") or 0),
                         "goals_away": int(ac.get("score") or 0),
                         "home_standing": _lookup_team_standing(slug, home_name),
@@ -688,9 +689,16 @@ def fetch_all_matches(max_matches: int = 350) -> List[Dict]:
             print(f"  - {l_label} : {cnt} match(s)", flush=True)
 
     dedup = {m["fixture_id"]: m for m in all_raw}
-    ordered = sorted(dedup.values(), key=lambda x: (0 if x["status_short"] == "LIVE" else 1, x.get("kickoff") or ""))[:max_matches]
+    ordered = sorted(
+        dedup.values(),
+        key=lambda x: (0 if x["status_short"] == "LIVE" else (1 if x["status_short"] == "NS" else 2), x.get("kickoff") or "")
+    )[:max_matches]
 
     def _attach_details(m: Dict) -> Dict:
+        # Ne jamais refaire de recherche d'avant-match ni d'appel Gemini si le match est déjà commencé (LIVE) ou terminé (FT)
+        if m.get("status_short") in ("LIVE", "FT"):
+            return m
+
         dest = m.get("city") or m.get("venue") or ""
         m["weather_details"] = fetch_stadium_weather(dest, m.get("kickoff") or "")
         m["travel_distance_km"] = compute_travel_distance_km(m.get("away_team") or "", dest)
@@ -793,6 +801,9 @@ def fetch_all_matches(max_matches: int = 350) -> List[Dict]:
                 continue
 
         for m in ordered:
+            # Ne jamais écraser les cotes d'avant-match par des cotes live/terminées
+            if m.get("status_short") in ("LIVE", "FT"):
+                continue
             sp_key = ESPN_TO_ODDS_SPORT_KEY.get(m.get("espn_slug") or "")
             events_odds = _ODDS_API_CACHE.get(sp_key) or []
             h_full = (m.get("home_team") or "").lower().strip()
@@ -937,28 +948,28 @@ def compute_basic_payload(m: Dict) -> Dict:
             },
             "goals_lines": {
                 "0.5": {"over": 1.08, "under": 7.50},
-                "1.5": {"over": 1.32, "under": 3.25},
-                "2.5": {"over": 1.82, "under": 1.95},
-                "3.5": {"over": 2.85, "under": 1.40},
-                "4.5": {"over": 5.20, "under": 1.15},
-            },
-            "btts": {
-                "yes": {"prob": 56, "odd": 1.78},
-                "no": {"prob": 44, "odd": 1.98},
-            },
-        },
-        "goalscorers_list": home_scorers + away_scorers,
-        "recommended_pick": pick,
-        "bookmaker_odd": odd,
-        "weather_summary": weather_txt,
-        "home_absents": m.get("home_absents") or [],
-        "away_absents": m.get("away_absents") or [],
-        "home_lineup": m.get("home_lineup") or [],
-        "away_lineup": m.get("away_lineup") or [],
-        "lineups_confirmed": bool(m.get("lineups_confirmed")),
-        "tactical_context": tactical_txt,
-        "ai_reasoning": detailed_reasoning,
+def fetch_existing_predictions_map() -> Dict[int, Dict]:
+    """Récupère les prédictions déjà enregistrées dans Supabase afin de figer les pronostics d'avant-match."""
+    existing: Dict[int, Dict] = {}
+    if not SUPABASE_URL or not SUPABASE_SERVICE_KEY:
+        return existing
+    endpoint = f"{SUPABASE_URL}/rest/v1/predictions"
+    headers = {
+        "apikey": SUPABASE_SERVICE_KEY,
+        "Authorization": f"Bearer {SUPABASE_SERVICE_KEY}",
+        "Content-Type": "application/json",
     }
+    try:
+        r = requests.get(endpoint, headers=headers, params={"select": "fixture_id,payload"}, timeout=10)
+        if r.status_code == 200:
+            for row in r.json() or []:
+                fid = row.get("fixture_id")
+                payload = row.get("payload")
+                if fid is not None and isinstance(payload, dict):
+                    existing[int(fid)] = payload
+    except Exception:
+        pass
+    return existing
 
 
 def upsert_prediction_to_supabase(fixture_id: int, match_label: str, payload: Dict) -> bool:
@@ -1029,6 +1040,8 @@ def main():
     if removed:
         print(f"[Nettoyage] {removed} ancien(s) match(s) hors compétitions officielles supprimé(s).", flush=True)
 
+    existing_predictions = fetch_existing_predictions_map()
+
     try:
         matches = fetch_all_matches(max_matches=400)
     except Exception as exc:
@@ -1040,18 +1053,37 @@ def main():
         return
 
     synced = 0
+    locked_live_or_ft = 0
     for m in matches:
         try:
+            fid = int(m["fixture_id"])
             label = f"{m['home_team']} vs {m['away_team']}"
-            payload = compute_basic_payload(m)
-            if upsert_prediction_to_supabase(m["fixture_id"], label, payload):
+            prev_payload = existing_predictions.get(fid)
+
+            # Si le match a déjà commencé (LIVE) ou est terminé (FT) et possède déjà une prédiction d'avant-match :
+            # on fige intégralement le pronostic, les probabilités, les cotes et l'analyse d'avant-match,
+            # et on met uniquement à jour le score et le statut !
+            if m.get("status_short") in ("LIVE", "FT") and prev_payload and prev_payload.get("recommended_pick"):
+                payload = dict(prev_payload)
+                payload["status_short"] = m["status_short"]
+                payload["elapsed"] = m.get("elapsed", prev_payload.get("elapsed", 0))
+                payload["goals_home"] = m.get("goals_home", prev_payload.get("goals_home", 0))
+                payload["goals_away"] = m.get("goals_away", prev_payload.get("goals_away", 0))
+                payload["prematch_locked"] = True
+                locked_live_or_ft += 1
+            else:
+                payload = compute_basic_payload(m)
+                if m.get("status_short") in ("LIVE", "FT"):
+                    payload["prematch_locked"] = True
+
+            if upsert_prediction_to_supabase(fid, label, payload):
                 synced += 1
         except Exception as exc:
             print(f"[Erreur match {m.get('fixture_id')}] {exc}", flush=True)
 
     print(
         f"[Terminé] {synced}/{len(matches)} match(s) synchronisés en {round(time.time() - t0, 1)}s "
-        f"(Gemini calls: {API_USAGE_STATS['gemini_calls']}).",
+        f"({locked_live_or_ft} pronostic(s) d'avant-match figés LIVE/FT | Gemini calls: {API_USAGE_STATS['gemini_calls']}).",
         flush=True,
     )
 
