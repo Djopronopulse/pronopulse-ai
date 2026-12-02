@@ -478,6 +478,13 @@ def compute_basic_payload(m: Dict) -> Dict:
                 "over": {"prob": 55, "odd": 1.82},
                 "under": {"prob": 45, "odd": 1.95},
             },
+            "goals_lines": {
+                "0.5": {"over": 1.08, "under": 7.50},
+                "1.5": {"over": 1.32, "under": 3.25},
+                "2.5": {"over": 1.82, "under": 1.95},
+                "3.5": {"over": 2.85, "under": 1.40},
+                "4.5": {"over": 5.20, "under": 1.15},
+            },
             "btts": {
                 "yes": {"prob": 56, "odd": 1.78},
                 "no": {"prob": 44, "odd": 1.98},
