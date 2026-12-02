@@ -278,7 +278,6 @@ def fetch_team_roster_and_injuries(slug: str, team_name: str, is_home: bool = Tr
                 continue
             squad_names.append(full_name)
 
-            # Détection des blessures / suspensions sur la fiche joueur ESPN
             inj_list = ath.get("injuries") or []
             st_obj = ath.get("status") or {}
             st_type = (st_obj.get("type") or st_obj.get("name") or "").lower()
@@ -341,7 +340,6 @@ def fetch_event_injuries_and_lineups(slug: str, event_id: str, home_team: str, a
             return result
         data = r.json() or {}
 
-        # Extraction éventuelle des cotes (pickcenter / odds) présentes sur l'événement ESPN
         pickcenter = data.get("pickcenter") or []
         if pickcenter and isinstance(pickcenter, list):
             pc = pickcenter[0] or {}
@@ -352,9 +350,8 @@ def fetch_event_injuries_and_lineups(slug: str, event_id: str, home_team: str, a
             def _to_decimal_odd(val) -> Optional[float]:
                 try:
                     f = float(val)
-                    if f >= 1.01 and f <= 50.0:
+                    if 1.01 <= f <= 50.0:
                         return round(f, 2)
-                    # Conversion cote américaine (ex: -220 ou +420) en cote décimale
                     if f <= -100:
                         return round(1.0 + (100.0 / abs(f)), 2)
                     if f >= 100:
@@ -376,7 +373,6 @@ def fetch_event_injuries_and_lineups(slug: str, event_id: str, home_team: str, a
         h_norm = _norm_team(home_team)
         a_norm = _norm_team(away_team)
 
-        # 1. Extraction des blessés / absents (injuries)
         for inj_group in data.get("injuries") or []:
             t_obj = inj_group.get("team") or {}
             t_name = (t_obj.get("displayName") or "").strip()
@@ -399,7 +395,6 @@ def fetch_event_injuries_and_lineups(slug: str, event_id: str, home_team: str, a
                 elif is_away_grp:
                     result["away_absents"].extend(parsed_players)
 
-        # 2. Extraction des feuilles de match / titulaires + banc (rosters ou boxscore.players)
         rosters_list = data.get("rosters") or ((data.get("boxscore") or {}).get("players")) or []
         for idx_r, roster_grp in enumerate(rosters_list):
             ha = (roster_grp.get("homeAway") or "").lower()
@@ -446,8 +441,10 @@ def fetch_event_injuries_and_lineups(slug: str, event_id: str, home_team: str, a
 
 
 def enrich_match_with_gemini_search(m: Dict) -> Dict:
-    """Interroge Gemini avec Google Search (v1beta) pour récupérer les absents réels (blessés, suspendus, malades)."""
+    """Interroge Gemini avec Google Search (v1beta) uniquement pour un match avant coup d'envoi (NS)."""
     global GEMINI_QUOTA_EXHAUSTED, _RESOLVED_GEMINI_MODEL
+    if m.get("status_short") != "NS":
+        return {}
     if not GEMINI_API_KEY or not HAS_GENAI_SDK or GEMINI_QUOTA_EXHAUSTED:
         return {}
     with _GEMINI_SEM:
@@ -572,6 +569,7 @@ def fetch_league_standings_map(slug: str) -> Dict[str, Dict]:
         pass
     return standings_map
 
+
 def fetch_all_matches(max_matches: int = 350) -> List[Dict]:
     """Récupère en parallèle tous les matchs en direct et à venir sous 48h depuis ESPN."""
     now_utc = datetime.now(timezone.utc)
@@ -695,8 +693,8 @@ def fetch_all_matches(max_matches: int = 350) -> List[Dict]:
     )[:max_matches]
 
     def _attach_details(m: Dict) -> Dict:
-        # Ne jamais refaire de recherche d'avant-match ni d'appel Gemini si le match est déjà commencé (LIVE) ou terminé (FT)
-        if m.get("status_short") in ("LIVE", "FT"):
+        # Strictement aucun enrichissement prédictif / Gemini / compos / cotes sur un match déjà commencé (LIVE) ou terminé (FT)
+        if m.get("status_short") != "NS":
             return m
 
         dest = m.get("city") or m.get("venue") or ""
@@ -718,7 +716,6 @@ def fetch_all_matches(max_matches: int = 350) -> List[Dict]:
         h_abs = list(dict.fromkeys(home_roster_info["absents"] + summary_info["home_absents"]))
         a_abs = list(dict.fromkeys(away_roster_info["absents"] + summary_info["away_absents"]))
 
-        # Enrichissement via Gemini + Google Search (prioritaire sur les matchs du jour / sous 24h)
         is_within_24h = True
         try:
             ko_dt = datetime.fromisoformat(str(m.get("kickoff") or "").replace("Z", "+00:00"))
@@ -740,8 +737,6 @@ def fetch_all_matches(max_matches: int = 350) -> List[Dict]:
             except Exception:
                 pass
 
-        # Si la feuille de match officielle est publiée et qu'aucun blessé n'a été remonté,
-        # on compare l'effectif habituel avec la feuille du jour pour identifier les joueurs non retenus/absents
         if summary_info["lineups_confirmed"]:
             if not h_abs and home_roster_info.get("squad_names") and summary_info.get("home_squad_sheet"):
                 sheet_low = {s.lower() for s in summary_info["home_squad_sheet"]}
@@ -766,12 +761,13 @@ def fetch_all_matches(max_matches: int = 350) -> List[Dict]:
     with ThreadPoolExecutor(max_workers=10) as pool:
         ordered = list(pool.map(_attach_details, ordered))
 
-    # Enrichissement optionnel via The Odds API si ODDS_API_KEY est configurée
+    # Uniquement les matchs avant coup d'envoi (NS) sollicitent The Odds API
+    prematch_matches = [m for m in ordered if m.get("status_short") == "NS"]
     real_odds_applied = 0
-    if ODDS_API_KEY:
+    if ODDS_API_KEY and prematch_matches:
         active_sports = sorted({
             ESPN_TO_ODDS_SPORT_KEY[m["espn_slug"]]
-            for m in ordered
+            for m in prematch_matches
             if m.get("espn_slug") in ESPN_TO_ODDS_SPORT_KEY
         })
         for sp_key in active_sports[:12]:
@@ -800,10 +796,7 @@ def fetch_all_matches(max_matches: int = 350) -> List[Dict]:
                 print(f"[Odds API Err:{sp_key}] {str(exc)[:100]}", flush=True)
                 continue
 
-        for m in ordered:
-            # Ne jamais écraser les cotes d'avant-match par des cotes live/terminées
-            if m.get("status_short") in ("LIVE", "FT"):
-                continue
+        for m in prematch_matches:
             sp_key = ESPN_TO_ODDS_SPORT_KEY.get(m.get("espn_slug") or "")
             events_odds = _ODDS_API_CACHE.get(sp_key) or []
             h_full = (m.get("home_team") or "").lower().strip()
@@ -853,7 +846,7 @@ def fetch_all_matches(max_matches: int = 350) -> List[Dict]:
 
 
 def compute_basic_payload(m: Dict) -> Dict:
-    """Calcule un payload complet en priorisant les vraies cotes bookmakers (The Odds API / ESPN) puis le classement."""
+    """Calcule un payload prédictif d'avant-match en priorisant les vraies cotes bookmakers puis le classement."""
     home = m["home_team"]
     away = m["away_team"]
     h_st = m.get("home_standing") or {}
@@ -924,6 +917,8 @@ def compute_basic_payload(m: Dict) -> Dict:
 
     return {
         "engine_v4": True,
+        "prematch_locked": False,
+        "prediction_frozen": False,
         "league": m["league"],
         "home_team": home,
         "away_team": away,
@@ -974,6 +969,50 @@ def compute_basic_payload(m: Dict) -> Dict:
         "home_scorers": home_scorers,
         "away_scorers": away_scorers,
         "top_goalscorers": (home_scorers[:2] + away_scorers[:2]),
+    }
+
+
+def build_frozen_live_or_ft_payload(m: Dict, prev_payload: Optional[Dict]) -> Dict:
+    """
+    Construit un payload pour un match LIVE ou FT sans jamais recalculer ni régénérer
+    de pronostic prédictif. Si `prev_payload` existe, conserve intégralement la prédiction
+    d'avant-match et ne met à jour que le score, le chrono et le statut.
+    """
+    if prev_payload and isinstance(prev_payload, dict):
+        frozen = dict(prev_payload)
+        frozen["status_short"] = m["status_short"]
+        frozen["elapsed"] = m.get("elapsed", frozen.get("elapsed", 0))
+        frozen["goals_home"] = m.get("goals_home", frozen.get("goals_home", 0))
+        frozen["goals_away"] = m.get("goals_away", frozen.get("goals_away", 0))
+        frozen["prematch_locked"] = True
+        frozen["prediction_frozen"] = True
+        return frozen
+
+    # Cas où le match est déjà LIVE ou FT sans historique d'avant-match : pas de recalcul prédictif
+    return {
+        "engine_v4": True,
+        "prematch_locked": True,
+        "prediction_frozen": True,
+        "no_prematch_prediction_recorded": True,
+        "league": m["league"],
+        "home_team": m["home_team"],
+        "away_team": m["away_team"],
+        "kickoff": m["kickoff"],
+        "venue": m["venue"],
+        "status_short": m["status_short"],
+        "elapsed": m.get("elapsed", 0),
+        "goals_home": m.get("goals_home", 0),
+        "goals_away": m.get("goals_away", 0),
+        "recommended_pick": None,
+        "bookmaker_odd": None,
+        "final_probabilities": None,
+        "confidence_grade": None,
+        "ai_reasoning": "Aucun pronostic d'avant-match n'avait été enregistré avant le coup d'envoi ; aucun pronostic n'est généré en cours de match.",
+        "tactical_context": "",
+        "home_absents": [],
+        "away_absents": [],
+        "home_lineup": [],
+        "away_lineup": [],
     }
 
 
@@ -1089,21 +1128,13 @@ def main():
             label = f"{m['home_team']} vs {m['away_team']}"
             prev_payload = existing_predictions.get(fid)
 
-            # Si le match a déjà commencé (LIVE) ou est terminé (FT) et possède déjà une prédiction d'avant-match :
-            # on fige intégralement le pronostic, les probabilités, les cotes et l'analyse d'avant-match,
-            # et on met uniquement à jour le score et le statut !
-            if m.get("status_short") in ("LIVE", "FT") and prev_payload and prev_payload.get("recommended_pick"):
-                payload = dict(prev_payload)
-                payload["status_short"] = m["status_short"]
-                payload["elapsed"] = m.get("elapsed", prev_payload.get("elapsed", 0))
-                payload["goals_home"] = m.get("goals_home", prev_payload.get("goals_home", 0))
-                payload["goals_away"] = m.get("goals_away", prev_payload.get("goals_away", 0))
-                payload["prematch_locked"] = True
+            # Dès que le match est LIVE ou FT : aucun recalcul prédictif, on garde la prédiction d'avant-match
+            # et on met uniquement à jour score, chrono et statut.
+            if m.get("status_short") in ("LIVE", "FT"):
+                payload = build_frozen_live_or_ft_payload(m, prev_payload)
                 locked_live_or_ft += 1
             else:
                 payload = compute_basic_payload(m)
-                if m.get("status_short") in ("LIVE", "FT"):
-                    payload["prematch_locked"] = True
 
             if upsert_prediction_to_supabase(fid, label, payload):
                 synced += 1
