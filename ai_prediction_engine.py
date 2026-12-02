@@ -1,9 +1,8 @@
 """
-PronoPulse AI - Moteur Backend IA (ESPN Parallèle + Météo Open-Meteo + Absents & Stars + Gemini Search + Modèle Poisson HT/FT)
-Calcule les espérances de buts (lambda_home, lambda_away), les probabilités d'issue (1/N/2),
-les lignes de buts & BTTS, les résultats à la mi-temps (HT), un score de confiance sur 100
-et une note en étoiles (1 à 5), une analyse détaillée et les 3 paris les plus sûrs par match.
-Fige strictement les pronostics d'avant-match dès le coup d'envoi (LIVE / FT).
+PronoPulse AI - Moteur Backend IA (ESPN Parallèle + Météo Open-Meteo + Absents & Stars + Cache Gemini Search + Modèle Poisson Calibré)
+Calcule des probabilités tranchées et réalistes (1/N/2, Buts, BTTS, Mi-Temps HT), un score de confiance (0-100 et 1-5 étoiles),
+les 3 paris les plus sûrs par match, fige strictement les pronostics dès le coup d'envoi (LIVE/FT)
+et publie les métriques de quotas API (The Odds API & Gemini) pour le tableau de bord Admin.
 """
 
 import json
@@ -24,8 +23,10 @@ API_USAGE_STATS = {
     "gemini_cache_hits": 0,
     "odds_api_calls": 0,
     "odds_requests_remaining": "N/A",
+    "odds_requests_used": "N/A",
 }
 GEMINI_QUOTA_EXHAUSTED = False
+SYSTEM_STATUS_FIXTURE_ID = 0
 
 try:
     from google import genai
@@ -34,7 +35,6 @@ try:
 except ImportError:
     HAS_GENAI_SDK = False
 
-# Variables d'environnement injectées par GitHub Actions / serveur
 SUPABASE_URL = os.environ.get("SUPABASE_URL", "").strip()
 SUPABASE_SERVICE_KEY = os.environ.get("SUPABASE_SERVICE_KEY", "").strip()
 GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY", "").strip()
@@ -46,7 +46,6 @@ BROWSER_HEADERS = {
     "Accept-Language": "fr-FR,fr;q=0.9,en;q=0.8",
 }
 
-# Liste des compétitions suivies via l'API publique ESPN (incluant MLS, Brasileirão Série A et Liga MX)
 ESPN_LEAGUES: List[Tuple[str, str]] = [
     ("fra.1", "Ligue 1 • France"),
     ("fra.coupe_de_france", "Coupe de France • France"),
@@ -71,7 +70,6 @@ ESPN_LEAGUES: List[Tuple[str, str]] = [
     ("uefa.europa.conf", "Conference League • UEFA"),
 ]
 
-# Correspondance entre coupes nationales et championnats domestiques pour retrouver les classements & effectifs
 CUP_TO_DOMESTIC_SLUGS: Dict[str, List[str]] = {
     "fra.coupe_de_france": ["fra.1", "fra.2"],
     "eng.fa": ["eng.1", "eng.2"],
@@ -88,7 +86,6 @@ _GEMINI_SEM = Semaphore(3)
 _RESOLVED_GEMINI_MODEL: Optional[str] = None
 _FAILED_GEMINI_MODELS: set = set()
 
-# Correspondance optionnelle vers les clés sport de The Odds API
 ESPN_TO_ODDS_SPORT_KEY: Dict[str, str] = {
     "fra.1": "soccer_france_ligue_one",
     "fra.coupe_de_france": "soccer_france_coupe_de_france",
@@ -117,11 +114,11 @@ ESPN_TO_ODDS_SPORT_KEY: Dict[str, str] = {
 def stars_from_confidence(score: float) -> int:
     """Convertit un score de confiance (0-100) ou une probabilité en note de 1 à 5 étoiles."""
     val = float(score or 0.0)
-    if val >= 80.0:
+    if val >= 78.0:
         return 5
-    if val >= 68.0:
+    if val >= 66.0:
         return 4
-    if val >= 56.0:
+    if val >= 55.0:
         return 3
     if val >= 45.0:
         return 2
@@ -159,7 +156,6 @@ def is_bettable_in_france(slug: str, league_label: str, event_name: str = "", st
 
 
 def _norm_team(name: str) -> str:
-    """Normalise un nom d'équipe pour faciliter les correspondances entre sources."""
     txt = (name or "").lower()
     for token in (
         "fc ", "cf ", "sc ", "ac ", "as ", "rc ", "cd ", "ud ", "sd ", "bv ",
@@ -173,13 +169,11 @@ def _norm_team(name: str) -> str:
 
 
 def _norm_player(name: str) -> str:
-    """Normalise un nom de joueur pour comparer les listes d'absents et de buteurs."""
     base = re.sub(r"\(.*?\)", "", str(name or "")).lower().strip()
     return re.sub(r"[^a-z0-9]+", "", base)
 
 
 def _geocode_city(city: str) -> Optional[Tuple[float, float]]:
-    """Géocode une ville via Open-Meteo avec mise en cache mémoire."""
     key = city.strip().lower()
     if key in _GEO_CACHE:
         return _GEO_CACHE[key]
@@ -201,7 +195,6 @@ def _geocode_city(city: str) -> Optional[Tuple[float, float]]:
 
 
 def compute_travel_distance_km(away_team: str, destination_city: str) -> int:
-    """Estime la distance de déplacement du club visiteur vers la ville du match."""
     away_coords = _geocode_city(re.sub(r"\b(FC|CF|SC|AC|AS|CD|UD|AFC|RB|1\. FC|VfB|VfL)\b", "", away_team or "", flags=re.I).strip())
     dest_coords = _geocode_city(destination_city or "")
     if not away_coords or not dest_coords:
@@ -217,7 +210,6 @@ def compute_travel_distance_km(away_team: str, destination_city: str) -> int:
 
 
 def resolve_available_gemini_model() -> Optional[str]:
-    """Résout dynamiquement un modèle Gemini compatible avec la clé et l'API."""
     global _RESOLVED_GEMINI_MODEL
     if _RESOLVED_GEMINI_MODEL and _RESOLVED_GEMINI_MODEL not in _FAILED_GEMINI_MODELS:
         return _RESOLVED_GEMINI_MODEL
@@ -227,9 +219,9 @@ def resolve_available_gemini_model() -> Optional[str]:
     preferred = [
         "gemini-3-flash-preview",
         "gemini-3.0-flash",
+        "gemini-3.5-flash-lite",
         "gemini-2.5-flash-lite",
         "gemini-2.0-flash",
-        "gemini-2.0-flash-lite",
         "gemini-flash-latest",
     ]
     available: List[str] = []
@@ -265,7 +257,6 @@ def resolve_available_gemini_model() -> Optional[str]:
 
 
 def fetch_team_roster_and_injuries(slug: str, team_name: str, is_home: bool = True) -> Dict:
-    """Récupère les joueurs offensifs/buteurs et d'éventuelles blessures depuis l'effectif ESPN."""
     cache_key = f"{slug}::{team_name.lower().strip()}"
     if cache_key in _ROSTER_CACHE:
         return _ROSTER_CACHE[cache_key]
@@ -359,7 +350,6 @@ def fetch_team_roster_and_injuries(slug: str, team_name: str, is_home: bool = Tr
 
 
 def fetch_event_injuries_and_lineups(slug: str, event_id: str, home_team: str, away_team: str) -> Dict:
-    """Récupère les joueurs blessés/absents, les feuilles de match ET les cotes éventuelles via ESPN summary."""
     result = {
         "home_absents": [],
         "away_absents": [],
@@ -481,9 +471,7 @@ def fetch_event_injuries_and_lineups(slug: str, event_id: str, home_team: str, a
 
 def enrich_match_with_gemini_search(m: Dict) -> Dict:
     """
-    Interroge Gemini avec Google Search (v1beta) uniquement pour un match avant coup d'envoi (NS) :
-    récupère les absents, le contexte tactique, les compositions ET un score d'ambiance/tensions
-    vestiaires (-2 à +2) issu des articles de presse récents.
+    Interroge Gemini avec Google Search (v1beta) uniquement pour un match avant coup d'envoi (NS).
     """
     global GEMINI_QUOTA_EXHAUSTED, _RESOLVED_GEMINI_MODEL
     if m.get("status_short") != "NS":
@@ -546,14 +534,13 @@ def enrich_match_with_gemini_search(m: Dict) -> Dict:
                     _FAILED_GEMINI_MODELS.add(model_name)
                     _RESOLVED_GEMINI_MODEL = None
                     continue
-                if "429" in err_msg or "quota" in err_msg.lower():
+                if "429" in err_msg or "quota" in err_msg.lower() or "resource_exhausted" in err_msg.lower():
                     GEMINI_QUOTA_EXHAUSTED = True
                 return {}
         return {}
 
 
 def fetch_stadium_weather(city_or_venue: str, kickoff_iso: str) -> Dict:
-    """Récupère les conditions météo actuelles/prévues autour du stade via Open-Meteo."""
     default_weather = {
         "temp_c": None,
         "wind_kmh": None,
@@ -599,10 +586,6 @@ def fetch_stadium_weather(city_or_venue: str, kickoff_iso: str) -> Dict:
 
 
 def fetch_league_standings_map(slug: str) -> Dict[str, Dict]:
-    """
-    Récupère le classement d'une compétition ESPN et l'indexe par nom d'équipe en minuscules,
-    en incluant si disponibles les buts marqués (gf) et encaissés (ga).
-    """
     standings_map: Dict[str, Dict] = {}
     try:
         url = f"https://site.api.espn.com/apis/v2/sports/soccer/{slug}/standings"
@@ -638,7 +621,7 @@ def fetch_league_standings_map(slug: str) -> Dict[str, Dict]:
     return standings_map
 
 
-def fetch_all_matches(max_matches: int = 350) -> List[Dict]:
+def fetch_all_matches(existing_predictions: Dict[int, Dict], max_matches: int = 350) -> List[Dict]:
     """Récupère en parallèle tous les matchs en direct et à venir sous 48h depuis ESPN."""
     now_utc = datetime.now(timezone.utc)
     horizon_utc = now_utc + timedelta(hours=54)
@@ -779,6 +762,9 @@ def fetch_all_matches(max_matches: int = 350) -> List[Dict]:
         if m.get("status_short") != "NS":
             return m
 
+        fid = int(m["fixture_id"])
+        prev = existing_predictions.get(fid) or {}
+
         dest = m.get("city") or m.get("venue") or ""
         m["weather_details"] = fetch_stadium_weather(dest, m.get("kickoff") or "")
         m["travel_distance_km"] = compute_travel_distance_km(m.get("away_team") or "", dest)
@@ -805,21 +791,48 @@ def fetch_all_matches(max_matches: int = 350) -> List[Dict]:
         except Exception:
             pass
 
-        if is_within_24h and GEMINI_API_KEY and HAS_GENAI_SDK:
+        # Cache de 6h sur Gemini Search pour économiser le budget mensuel de 15 €
+        use_cached_gemini = False
+        cached_at_raw = prev.get("gemini_cached_at")
+        if cached_at_raw:
+            try:
+                cached_dt = datetime.fromisoformat(str(cached_at_raw).replace("Z", "+00:00"))
+                if (datetime.now(timezone.utc) - cached_dt) < timedelta(hours=6):
+                    use_cached_gemini = True
+            except Exception:
+                pass
+
+        if use_cached_gemini:
+            API_USAGE_STATS["gemini_cache_hits"] += 1
+            h_abs = list(dict.fromkeys(h_abs + (prev.get("home_absents") or [])))
+            a_abs = list(dict.fromkeys(a_abs + (prev.get("away_absents") or [])))
+            pm = (prev.get("detailed_breakdown") or {}).get("press_and_morale") or {}
+            m["home_morale_delta"] = pm.get("home_delta", 0)
+            m["away_morale_delta"] = pm.get("away_delta", 0)
+            if pm.get("summary"):
+                m["press_tension_summary"] = pm.get("summary")
+            if prev.get("gemini_tactical_note"):
+                m["gemini_tactical_note"] = prev.get("gemini_tactical_note")
+            if prev.get("gemini_lineup_note"):
+                m["gemini_lineup_note"] = prev.get("gemini_lineup_note")
+            m["gemini_cached_at"] = cached_at_raw
+        elif is_within_24h and GEMINI_API_KEY and HAS_GENAI_SDK:
             try:
                 g_data = enrich_match_with_gemini_search(m)
-                if isinstance(g_data.get("home_absents"), list) and g_data["home_absents"]:
-                    h_abs = list(dict.fromkeys(h_abs + [str(x).strip() for x in g_data["home_absents"] if str(x).strip()]))
-                if isinstance(g_data.get("away_absents"), list) and g_data["away_absents"]:
-                    a_abs = list(dict.fromkeys(a_abs + [str(x).strip() for x in g_data["away_absents"] if str(x).strip()]))
-                m["home_morale_delta"] = g_data.get("home_morale_delta", 0)
-                m["away_morale_delta"] = g_data.get("away_morale_delta", 0)
-                if g_data.get("press_tension_summary"):
-                    m["press_tension_summary"] = str(g_data["press_tension_summary"]).strip()
-                if g_data.get("tactical_note"):
-                    m["gemini_tactical_note"] = str(g_data["tactical_note"]).strip()
-                if g_data.get("lineup_note"):
-                    m["gemini_lineup_note"] = str(g_data["lineup_note"]).strip()
+                if g_data:
+                    if isinstance(g_data.get("home_absents"), list) and g_data["home_absents"]:
+                        h_abs = list(dict.fromkeys(h_abs + [str(x).strip() for x in g_data["home_absents"] if str(x).strip()]))
+                    if isinstance(g_data.get("away_absents"), list) and g_data["away_absents"]:
+                        a_abs = list(dict.fromkeys(a_abs + [str(x).strip() for x in g_data["away_absents"] if str(x).strip()]))
+                    m["home_morale_delta"] = g_data.get("home_morale_delta", 0)
+                    m["away_morale_delta"] = g_data.get("away_morale_delta", 0)
+                    if g_data.get("press_tension_summary"):
+                        m["press_tension_summary"] = str(g_data["press_tension_summary"]).strip()
+                    if g_data.get("tactical_note"):
+                        m["gemini_tactical_note"] = str(g_data["tactical_note"]).strip()
+                    if g_data.get("lineup_note"):
+                        m["gemini_lineup_note"] = str(g_data["lineup_note"]).strip()
+                    m["gemini_cached_at"] = datetime.now(timezone.utc).isoformat()
             except Exception:
                 pass
 
@@ -870,8 +883,11 @@ def fetch_all_matches(max_matches: int = 350) -> List[Dict]:
                     )
                     API_USAGE_STATS["odds_api_calls"] += 1
                     rem_hdr = r_odds.headers.get("x-requests-remaining")
+                    used_hdr = r_odds.headers.get("x-requests-used")
                     if rem_hdr is not None:
                         API_USAGE_STATS["odds_requests_remaining"] = str(rem_hdr)
+                    if used_hdr is not None:
+                        API_USAGE_STATS["odds_requests_used"] = str(used_hdr)
                     if r_odds.status_code == 200:
                         _ODDS_API_CACHE[sp_key] = r_odds.json() or []
                     else:
@@ -924,7 +940,7 @@ def fetch_all_matches(max_matches: int = 350) -> List[Dict]:
 
     print(
         f"[Odds API Résumé] {real_odds_applied} match(s) enrichi(s) | "
-        f"Requêtes utilisées: {API_USAGE_STATS['odds_api_calls']} | Restantes: {API_USAGE_STATS['odds_requests_remaining']}",
+        f"Requêtes run: {API_USAGE_STATS['odds_api_calls']} | Restantes: {API_USAGE_STATS['odds_requests_remaining']}",
         flush=True,
     )
     return ordered
@@ -935,12 +951,23 @@ def _poisson_pmf(k: int, lam: float) -> float:
     return math.exp(-lam_safe) * (lam_safe ** k) / math.factorial(k)
 
 
+def _sharpen_1x2_probabilities(p1: float, pn: float, p2: float, gamma: float = 1.18) -> Tuple[float, float, float]:
+    """
+    Applique une calibration modérée (gamma = 1.18) pour rendre les probabilités 1/N/2
+    plus tranchées sans excès, avec bornage strict entre 6% et 86%.
+    """
+    q1 = max(0.04, p1) ** gamma
+    qn = max(0.05, pn) ** gamma
+    q2 = max(0.04, p2) ** gamma
+    tot = max(1e-9, q1 + qn + q2)
+    r1 = max(0.06, min(0.86, q1 / tot))
+    rn = max(0.08, min(0.55, qn / tot))
+    r2 = max(0.06, min(0.86, q2 / tot))
+    s = r1 + rn + r2
+    return r1 / s, rn / s, r2 / s
+
+
 def _compute_absent_penalty(absents: List[str], scorers: List[Dict], lineup: List[str]) -> Tuple[float, List[str]]:
-    """
-    Calcule la réduction d'espérance de buts (lambda) liée aux absents en donnant
-    un poids beaucoup plus fort aux joueurs stars / buteurs clés qu'aux joueurs lambdas.
-    Retourne (facteur_mult, details_stars_absents).
-    """
     if not absents:
         return 1.0, []
 
@@ -971,15 +998,15 @@ def _compute_absent_penalty(absents: List[str], scorers: List[Dict], lineup: Lis
         is_starter = bool(p_norm and p_norm in starter_norms)
 
         if is_top_star:
-            drop = 0.12
+            drop = 0.13
             flagged_stars.append(f"{txt} [Star/Buteur clé]")
         elif is_key_scorer:
             drop = 0.08
             flagged_stars.append(f"{txt} [Attaquant/Buteur]")
         elif is_starter:
-            drop = 0.04
+            drop = 0.035
         else:
-            drop = 0.015
+            drop = 0.01
 
         total_drop += drop
 
@@ -989,10 +1016,8 @@ def _compute_absent_penalty(absents: List[str], scorers: List[Dict], lineup: Lis
 
 def compute_basic_payload(m: Dict) -> Dict:
     """
-    Calcule les espérances de buts (lambda_home, lambda_away) à partir des cotes ou du classement,
-    des profils offensifs/défensifs, des stars absentes, de la météo, de la distance et des tensions presse,
-    puis déduit les probabilités FT, buts, BTTS, mi-temps (HT), le score de confiance (0-100 et 1-5 étoiles)
-    et le Top 3 paris les plus sûrs.
+    Calcule les espérances de buts (lambda_home, lambda_away) et produit des probabilités
+    calibrées et tranchées (sans excès) sur 1/N/2, buts, BTTS et mi-temps (HT).
     """
     home = m["home_team"]
     away = m["away_team"]
@@ -1012,26 +1037,26 @@ def compute_basic_payload(m: Dict) -> Dict:
         inv_h, inv_n, inv_a = 1.0 / oh_raw, 1.0 / od_raw, 1.0 / oa_raw
         s_inv = inv_h + inv_n + inv_a
         base_p1, base_pn, base_p2 = inv_h / s_inv, inv_n / s_inv, inv_a / s_inv
-        total_xg = max(1.85, min(3.75, 2.55 + (0.22 if (base_p1 > 0.55 or base_p2 > 0.55) else 0.0)))
-        lam_h = max(0.35, total_xg * (base_p1 + 0.35 * base_pn))
-        lam_a = max(0.30, total_xg * (base_p2 + 0.35 * base_pn))
+        total_xg = max(1.90, min(3.85, 2.60 + (0.28 if (base_p1 > 0.54 or base_p2 > 0.54) else 0.0)))
+        lam_h = max(0.35, total_xg * (base_p1 + 0.30 * base_pn))
+        lam_a = max(0.30, total_xg * (base_p2 + 0.30 * base_pn))
     else:
-        rank_diff = (a_rank - h_rank) * 0.035
+        rank_diff = (a_rank - h_rank) * 0.045
         gd_h = int(h_st.get("gd") or 0)
         gd_a = int(a_st.get("gd") or 0)
-        gd_diff = max(-0.45, min(0.45, (gd_h - gd_a) * 0.015))
-        lam_h = max(0.45, min(3.20, 1.48 + rank_diff + gd_diff))
-        lam_a = max(0.35, min(2.90, 1.18 - rank_diff - gd_diff))
+        gd_diff = max(-0.55, min(0.55, (gd_h - gd_a) * 0.018))
+        lam_h = max(0.42, min(3.35, 1.54 + rank_diff + gd_diff))
+        lam_a = max(0.32, min(3.05, 1.14 - rank_diff - gd_diff))
 
     gf_h = h_st.get("gf_per_game")
     ga_h = h_st.get("ga_per_game")
     gf_a = a_st.get("gf_per_game")
     ga_a = a_st.get("ga_per_game")
     if gf_h is not None and ga_a is not None:
-        att_def_h = max(0.45, min(3.40, (float(gf_h) + float(ga_a)) * 0.55))
+        att_def_h = max(0.45, min(3.45, (float(gf_h) + float(ga_a)) * 0.56))
         lam_h = 0.65 * lam_h + 0.35 * att_def_h
     if gf_a is not None and ga_h is not None:
-        att_def_a = max(0.40, min(3.10, (float(gf_a) + float(ga_h)) * 0.55))
+        att_def_a = max(0.40, min(3.15, (float(gf_a) + float(ga_h)) * 0.56))
         lam_a = 0.65 * lam_a + 0.35 * att_def_a
 
     h_abs = m.get("home_absents") or []
@@ -1043,37 +1068,29 @@ def compute_basic_payload(m: Dict) -> Dict:
     a_abs_mult, a_star_flags = _compute_absent_penalty(a_abs, away_scorers, m.get("away_lineup") or [])
 
     if a_star_flags:
-        lam_h *= 1.04
+        lam_h *= 1.05
     if h_star_flags:
-        lam_a *= 1.04
+        lam_a *= 1.05
 
     lam_h *= h_abs_mult
     lam_a *= a_abs_mult
 
     h_morale = int(m.get("home_morale_delta") or 0)
     a_morale = int(m.get("away_morale_delta") or 0)
-    morale_scale = 0.02 if has_real_odds else 0.04
+    morale_scale = 0.025 if has_real_odds else 0.045
     lam_h *= max(0.82, min(1.18, 1.0 + h_morale * morale_scale))
     lam_a *= max(0.82, min(1.18, 1.0 + a_morale * morale_scale))
 
     weather_details = m.get("weather_details") or {}
     precip_mm = float(weather_details.get("precip_mm") or 0.0)
     wind_kmh = float(weather_details.get("wind_kmh") or 0.0)
-    weather_mult = 1.0
-    if precip_mm > 1.5 or wind_kmh > 30.0:
-        weather_mult = 0.94
-    elif precip_mm > 0.2 or wind_kmh > 22.0:
-        weather_mult = 0.97
+    weather_mult = 0.94 if (precip_mm > 2.5 or wind_kmh > 32.0) else 1.0
 
     travel_km = int(m.get("travel_distance_km") or 0)
-    away_travel_mult = 1.0
-    if travel_km >= 700:
-        away_travel_mult = 0.94
-    elif travel_km >= 350:
-        away_travel_mult = 0.97
+    away_travel_mult = 0.94 if travel_km >= 750 else (0.97 if travel_km >= 450 else 1.0)
 
-    lam_h = max(0.25, min(3.80, lam_h * weather_mult))
-    lam_a = max(0.20, min(3.60, lam_a * weather_mult * away_travel_mult))
+    lam_h = max(0.25, min(3.90, lam_h * weather_mult))
+    lam_a = max(0.20, min(3.70, lam_a * weather_mult * away_travel_mult))
 
     max_g = 6
     pmf_h = [_poisson_pmf(i, lam_h) for i in range(max_g + 1)]
@@ -1104,13 +1121,14 @@ def compute_basic_payload(m: Dict) -> Dict:
                     p_over[line] += prob_ij
 
     if has_real_odds:
-        p1 = 0.55 * p1 + 0.45 * base_p1
-        pn = 0.55 * pn + 0.45 * base_pn
-        p2 = 0.55 * p2 + 0.45 * base_p2
+        p1 = 0.60 * p1 + 0.40 * base_p1
+        pn = 0.60 * pn + 0.40 * base_pn
+        p2 = 0.60 * p2 + 0.40 * base_p2
 
-    s_ft = max(1e-9, p1 + pn + p2)
-    p1, pn, p2 = p1 / s_ft, pn / s_ft, p2 / s_ft
-    p_btts_yes = max(0.05, min(0.95, p_btts_yes))
+    # Calibration modérée (gamma = 1.18) pour des probabilités plus franches sans excès
+    p1, pn, p2 = _sharpen_1x2_probabilities(p1, pn, p2, gamma=1.18)
+
+    p_btts_yes = max(0.06, min(0.94, p_btts_yes))
     p_btts_no = 1.0 - p_btts_yes
 
     ht_ratio = 0.45
@@ -1141,8 +1159,8 @@ def compute_basic_payload(m: Dict) -> Dict:
 
     s_ht = max(1e-9, ht_p1 + ht_pn + ht_p2)
     ht_p1, ht_pn, ht_p2 = ht_p1 / s_ht, ht_pn / s_ht, ht_p2 / s_ht
-    ht_over_05 = max(0.05, min(0.95, ht_over_05))
-    ht_over_15 = max(0.02, min(0.85, ht_over_15))
+    ht_over_05 = max(0.06, min(0.95, ht_over_05))
+    ht_over_15 = max(0.03, min(0.85, ht_over_15))
 
     if ht_p1 >= ht_p2 and ht_p1 >= ht_pn:
         ht_pick, ht_best_prob = f"MT : {home}", ht_p1
@@ -1156,9 +1174,9 @@ def compute_basic_payload(m: Dict) -> Dict:
         od = round(float(real_odds.get("draw") or 3.50), 2)
         oa = round(float(real_odds["away"]), 2)
     else:
-        oh = round(max(1.15, min(8.50, 0.94 / max(0.08, p1))), 2)
+        oh = round(max(1.14, min(8.50, 0.94 / max(0.08, p1))), 2)
         od = round(max(2.50, min(7.00, 0.94 / max(0.08, pn))), 2)
-        oa = round(max(1.15, min(9.50, 0.94 / max(0.08, p2))), 2)
+        oa = round(max(1.14, min(9.50, 0.94 / max(0.08, p2))), 2)
 
     if p1 >= p2 and p1 >= pn:
         pick, odd, prob_best = f"Victoire {home}", oh, p1
@@ -1173,14 +1191,14 @@ def compute_basic_payload(m: Dict) -> Dict:
     if (h_morale <= -1 and pick == f"Victoire {away}") or (a_morale <= -1 and pick == f"Victoire {home}"):
         signal_bonus += 3.0
     if is_cup:
-        signal_bonus -= 3.0
+        signal_bonus -= 2.5
 
-    confidence_score = int(max(35, min(96, round(prob_best * 100 + signal_bonus))))
+    confidence_score = int(max(38, min(96, round(prob_best * 100 + signal_bonus))))
     match_stars = stars_from_confidence(confidence_score)
 
-    if confidence_score >= 70:
+    if confidence_score >= 68:
         conf_grade = "A+"
-    elif confidence_score >= 58:
+    elif confidence_score >= 56:
         conf_grade = "A"
     else:
         conf_grade = "B"
@@ -1262,9 +1280,6 @@ def compute_basic_payload(m: Dict) -> Dict:
             unique_bets.append(cb)
     top_3_safe_bets = unique_bets[:3]
 
-    home_scorers_out = home_scorers
-    away_scorers_out = away_scorers
-
     h_div = f" [{h_st['division']}]" if h_st.get("division") else ""
     a_div = f" [{a_st['division']}]" if a_st.get("division") else ""
     h_rank_txt = f"{h_rank}e{h_div} ({h_st.get('points', '--')} pts)" if h_st.get("rank") else ("coupe nationale" if is_cup else "classement intermédiaire")
@@ -1292,7 +1307,7 @@ def compute_basic_payload(m: Dict) -> Dict:
         f"{weather_txt}{travel_txt}{cup_note}{gemini_note}{lineup_note}"
     )
 
-    return {
+    payload_out = {
         "engine_v4": True,
         "prematch_locked": False,
         "prediction_frozen": False,
@@ -1370,18 +1385,20 @@ def compute_basic_payload(m: Dict) -> Dict:
         "home_lineup": m.get("home_lineup") or [],
         "away_lineup": m.get("away_lineup") or [],
         "lineups_confirmed": bool(m.get("lineups_confirmed")),
-        "home_scorers": home_scorers_out,
-        "away_scorers": away_scorers_out,
-        "top_goalscorers": (home_scorers_out[:2] + away_scorers_out[:2]),
+        "home_scorers": home_scorers,
+        "away_scorers": away_scorers,
+        "top_goalscorers": (home_scorers[:2] + away_scorers[:2]),
     }
+    if m.get("gemini_cached_at"):
+        payload_out["gemini_cached_at"] = m["gemini_cached_at"]
+    if m.get("gemini_tactical_note"):
+        payload_out["gemini_tactical_note"] = m["gemini_tactical_note"]
+    if m.get("gemini_lineup_note"):
+        payload_out["gemini_lineup_note"] = m["gemini_lineup_note"]
+    return payload_out
 
 
 def build_frozen_live_or_ft_payload(m: Dict, prev_payload: Optional[Dict]) -> Dict:
-    """
-    Construit un payload pour un match LIVE ou FT sans jamais recalculer ni régénérer
-    de pronostic prédictif. Si `prev_payload` existe, conserve intégralement la prédiction
-    d'avant-match et ne met à jour que le score, le chrono et le statut.
-    """
     if prev_payload and isinstance(prev_payload, dict):
         frozen = dict(prev_payload)
         frozen["status_short"] = m["status_short"]
@@ -1423,7 +1440,6 @@ def build_frozen_live_or_ft_payload(m: Dict, prev_payload: Optional[Dict]) -> Di
 
 
 def fetch_existing_predictions_map() -> Dict[int, Dict]:
-    """Récupère les prédictions déjà enregistrées dans Supabase afin de figer les pronostics d'avant-match."""
     existing: Dict[int, Dict] = {}
     if not SUPABASE_URL or not SUPABASE_SERVICE_KEY:
         return existing
@@ -1447,7 +1463,6 @@ def fetch_existing_predictions_map() -> Dict[int, Dict]:
 
 
 def upsert_prediction_to_supabase(fixture_id: int, match_label: str, payload: Dict) -> bool:
-    """Enregistre ou met à jour une prédiction dans la table `predictions` de Supabase."""
     if not SUPABASE_URL or not SUPABASE_SERVICE_KEY:
         return False
     endpoint = f"{SUPABASE_URL}/rest/v1/predictions"
@@ -1470,8 +1485,52 @@ def upsert_prediction_to_supabase(fixture_id: int, match_label: str, payload: Di
         return False
 
 
+def publish_system_quota_status(prev_system_payload: Optional[Dict], duration_sec: float, synced_count: int) -> None:
+    """Enregistre l'état des quotas API (The Odds API & Gemini) dans Supabase (fixture_id = 0) pour l'onglet Admin."""
+    now_utc = datetime.now(timezone.utc)
+    month_key = now_utc.strftime("%Y-%m")
+    prev_stats = (prev_system_payload or {}).get("quota_monitor") or {}
+    same_month = prev_stats.get("month_key") == month_key
+
+    monthly_gemini_calls = (int(prev_stats.get("monthly_gemini_calls") or 0) if same_month else 0) + API_USAGE_STATS["gemini_calls"]
+    monthly_runs = (int(prev_stats.get("monthly_runs") or 0) if same_month else 0) + 1
+
+    odds_rem_raw = API_USAGE_STATS["odds_requests_remaining"]
+    if odds_rem_raw == "N/A" and prev_stats.get("odds_remaining") is not None:
+        odds_rem_val = prev_stats.get("odds_remaining")
+    else:
+        try:
+            odds_rem_val = int(float(odds_rem_raw))
+        except Exception:
+            odds_rem_val = None
+
+    quota_payload = {
+        "is_system_status": True,
+        "league": "__SYSTEM_QUOTA__",
+        "status_short": "SYS",
+        "quota_monitor": {
+            "month_key": month_key,
+            "last_run_at": now_utc.isoformat(),
+            "last_duration_sec": round(duration_sec, 1),
+            "last_synced_matches": synced_count,
+            "monthly_runs": monthly_runs,
+            "odds_plan_limit": 20000,
+            "odds_remaining": odds_rem_val,
+            "odds_run_calls": API_USAGE_STATS["odds_api_calls"],
+            "odds_exhausted": (odds_rem_val is not None and odds_rem_val <= 50),
+            "gemini_budget_eur": 15,
+            "gemini_free_monthly_search": 5000,
+            "monthly_gemini_calls": monthly_gemini_calls,
+            "gemini_run_calls": API_USAGE_STATS["gemini_calls"],
+            "gemini_cache_hits": API_USAGE_STATS["gemini_cache_hits"],
+            "gemini_exhausted": bool(GEMINI_QUOTA_EXHAUSTED),
+            "gemini_model": _RESOLVED_GEMINI_MODEL or "auto",
+        },
+    }
+    upsert_prediction_to_supabase(SYSTEM_STATUS_FIXTURE_ID, "__SYSTEM_QUOTA_MONITOR__", quota_payload)
+
+
 def cleanup_unsupported_leagues_from_supabase() -> int:
-    """Supprime de Supabase les anciens matchs issus de compétitions ou tours non éligibles en France."""
     if not SUPABASE_URL or not SUPABASE_SERVICE_KEY:
         return 0
     allowed_labels = {label.strip().lower() for _, label in ESPN_LEAGUES}
@@ -1488,6 +1547,8 @@ def cleanup_unsupported_leagues_from_supabase() -> int:
         to_delete: List[int] = []
         for row in r.json() or []:
             fid = row.get("fixture_id")
+            if fid == SYSTEM_STATUS_FIXTURE_ID:
+                continue
             pl = row.get("payload") or {}
             league_name = str(pl.get("league") or "").strip().lower()
             if fid is None or not league_name:
@@ -1522,15 +1583,18 @@ def main():
         print(f"[Nettoyage] {removed} ancien(s) match(s) hors compétitions officielles supprimé(s).", flush=True)
 
     existing_predictions = fetch_existing_predictions_map()
+    prev_system_payload = existing_predictions.get(SYSTEM_STATUS_FIXTURE_ID)
 
     try:
-        matches = fetch_all_matches(max_matches=400)
+        matches = fetch_all_matches(existing_predictions=existing_predictions, max_matches=400)
     except Exception as exc:
         print(f"[Erreur fetch_all_matches] {exc}", flush=True)
+        publish_system_quota_status(prev_system_payload, time.time() - t0, 0)
         return
 
     if not matches:
         print("[Info] Aucun match récupéré sur 48h.", flush=True)
+        publish_system_quota_status(prev_system_payload, time.time() - t0, 0)
         return
 
     synced = 0
@@ -1552,9 +1616,12 @@ def main():
         except Exception as exc:
             print(f"[Erreur match {m.get('fixture_id')}] {exc}", flush=True)
 
+    duration = time.time() - t0
+    publish_system_quota_status(prev_system_payload, duration, synced)
+
     print(
-        f"[Terminé] {synced}/{len(matches)} match(s) synchronisés en {round(time.time() - t0, 1)}s "
-        f"({locked_live_or_ft} pronostic(s) d'avant-match figés LIVE/FT | Gemini calls: {API_USAGE_STATS['gemini_calls']}).",
+        f"[Terminé] {synced}/{len(matches)} match(s) synchronisés en {round(duration, 1)}s "
+        f"({locked_live_or_ft} pronostic(s) figés LIVE/FT | Gemini calls: {API_USAGE_STATS['gemini_calls']}, cache hits: {API_USAGE_STATS['gemini_cache_hits']}).",
         flush=True,
     )
 
