@@ -16,6 +16,7 @@ from typing import Dict, List, Optional, Set, Tuple
 
 import requests
 
+# Statistiques globales de consommation API durant une exécution
 API_USAGE_STATS = {
     "gemini_calls": 0,
     "gemini_cache_hits": 0,
@@ -31,6 +32,7 @@ try:
 except ImportError:
     HAS_GENAI_SDK = False
 
+# Variables d'environnement injectées par GitHub Actions / serveur
 SUPABASE_URL = os.environ.get("SUPABASE_URL", "").strip()
 SUPABASE_SERVICE_KEY = os.environ.get("SUPABASE_SERVICE_KEY", "").strip()
 GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY", "").strip()
@@ -42,6 +44,7 @@ BROWSER_HEADERS = {
     "Accept-Language": "fr-FR,fr;q=0.9,en;q=0.8",
 }
 
+# Liste des compétitions suivies via l'API publique ESPN
 ESPN_LEAGUES: List[Tuple[str, str]] = [
     ("fra.1", "Ligue 1 • France"),
     ("fra.2", "Ligue 2 • France"),
@@ -73,6 +76,7 @@ ESPN_LEAGUES: List[Tuple[str, str]] = [
     ("uefa.europa.conf", "Conference League • UEFA"),
 ]
 
+# Correspondance entre coupes nationales et championnats domestiques pour retrouver les classements
 CUP_TO_DOMESTIC_SLUGS: Dict[str, List[str]] = {
     "fra.coupe_de_france": ["fra.1", "fra.2"],
     "eng.fa": ["eng.1", "eng.2"],
@@ -87,6 +91,7 @@ _GEO_CACHE: Dict[str, Optional[Tuple[float, float]]] = {}
 
 
 def _geocode_city(city_name: str) -> Optional[Tuple[float, float]]:
+    """Résout les coordonnées géographiques (latitude, longitude) d'une ville via Open-Meteo."""
     clean_city = re.sub(r"\(.*?\)", "", (city_name or "")).split(",")[-1].strip()
     if not clean_city or len(clean_city) < 3:
         return None
@@ -108,18 +113,23 @@ def _geocode_city(city_name: str) -> Optional[Tuple[float, float]]:
 
 
 def compute_travel_distance_km(away_team: str, stadium_city: str) -> int:
-    c_away = _geocode_city(away_team)
-    c_dest = _geocode_city(stadium_city)
-    if not c_away or not c_dest:
+    """Calcule la distance approximative à vol d'oiseau (en km) entre la ville visiteuse et le stade."""
+    try:
+        c_away = _geocode_city(away_team)
+        c_dest = _geocode_city(stadium_city)
+        if not c_away or not c_dest:
+            return 0
+        lat1, lon1 = math.radians(c_away[0]), math.radians(c_away[1])
+        lat2, lon2 = math.radians(c_dest[0]), math.radians(c_dest[1])
+        dlat, dlon = lat2 - lat1, lon2 - lon1
+        a = math.sin(dlat / 2) ** 2 + math.cos(lat1) * math.cos(lat2) * (math.sin(dlon / 2) ** 2)
+        return int(round(6371.0 * 2 * math.asin(min(1.0, math.sqrt(a)))))
+    except Exception:
         return 0
-    lat1, lon1 = math.radians(c_away[0]), math.radians(c_away[1])
-    lat2, lon2 = math.radians(c_dest[0]), math.radians(c_dest[1])
-    dlat, dlon = lat2 - lat1, lon2 - lon1
-    a = math.sin(dlat / 2) ** 2 + math.cos(lat1) * math.cos(lat2) * (math.sin(dlon / 2) ** 2)
-    return int(round(6371.0 * 2 * math.asin(min(1.0, math.sqrt(a)))))
 
 
 def fetch_stadium_weather(city_or_venue: str, kickoff_iso: str) -> Dict:
+    """Récupère les conditions météo actuelles/prévues autour du stade via Open-Meteo."""
     default_weather = {
         "temp_c": None,
         "wind_kmh": None,
@@ -165,6 +175,7 @@ def fetch_stadium_weather(city_or_venue: str, kickoff_iso: str) -> Dict:
 
 
 def fetch_league_standings_map(slug: str) -> Dict[str, Dict]:
+    """Récupère le classement d'une compétition ESPN et l'indexe par nom d'équipe en minuscules."""
     standings_map: Dict[str, Dict] = {}
     try:
         url = f"https://site.api.espn.com/apis/v2/sports/soccer/{slug}/standings"
@@ -200,7 +211,69 @@ def _norm_team(name: str) -> str:
     return re.sub(r"[^a-z0-9]", "", cleaned)
 
 
+def fetch_team_scorers(slug: str, team_name: str, is_home: bool) -> List[Dict]:
+    """Récupère les joueurs offensifs/milieux de l'équipe via ESPN si disponible."""
+    fallback = [
+        {"player": f"{team_name} — Attaquant 1", "team": team_name, "odd": 2.45 if is_home else 2.75, "prob": 38 if is_home else 34},
+        {"player": f"{team_name} — Attaquant 2", "team": team_name, "odd": 3.10 if is_home else 3.45, "prob": 30 if is_home else 27},
+        {"player": f"{team_name} — Milieu offensif", "team": team_name, "odd": 3.85 if is_home else 4.20, "prob": 22 if is_home else 19},
+    ]
+    if not slug or not team_name:
+        return fallback
+    try:
+        r = requests.get(f"https://site.api.espn.com/apis/site/v2/sports/soccer/{slug}/teams", headers=BROWSER_HEADERS, timeout=4)
+        if r.status_code != 200:
+            return fallback
+        teams_data = (((r.json() or {}).get("sports") or [{}])[0].get("leagues") or [{}])[0].get("teams") or []
+        target_norm = _norm_team(team_name)
+        matched_id = None
+        for entry in teams_data:
+            t_obj = entry.get("team") or {}
+            d_name = (t_obj.get("displayName") or "").strip()
+            if d_name.lower() == team_name.lower() or (target_norm and target_norm in _norm_team(d_name)):
+                matched_id = t_obj.get("id")
+                break
+        if not matched_id:
+            return fallback
+
+        rr = requests.get(f"https://site.api.espn.com/apis/site/v2/sports/soccer/{slug}/teams/{matched_id}/roster", headers=BROWSER_HEADERS, timeout=4)
+        if rr.status_code != 200:
+            return fallback
+        athletes = (rr.json() or {}).get("athletes") or []
+        attackers: List[str] = []
+        others: List[str] = []
+        for ath in athletes:
+            full_name = (ath.get("fullName") or ath.get("displayName") or "").strip()
+            pos_name = ((ath.get("position") or {}).get("name") or "").lower()
+            pos_abbr = ((ath.get("position") or {}).get("abbreviation") or "").upper()
+            if not full_name:
+                continue
+            if any(k in pos_name for k in ("forward", "striker", "wing", "attack")) or pos_abbr in ("F", "FW", "ST", "LW", "RW"):
+                attackers.append(full_name)
+            elif any(k in pos_name for k in ("midfield",)) or pos_abbr in ("M", "MF", "AM", "CM"):
+                others.append(full_name)
+
+        pool_names = (attackers + others)[:3]
+        if not pool_names:
+            return fallback
+
+        base_odds = [2.35, 2.95, 3.70] if is_home else [2.65, 3.30, 4.10]
+        base_probs = [39, 31, 23] if is_home else [35, 28, 20]
+        built: List[Dict] = []
+        for idx, p_name in enumerate(pool_names):
+            built.append({
+                "player": p_name,
+                "team": team_name,
+                "odd": base_odds[idx % len(base_odds)],
+                "prob": base_probs[idx % len(base_probs)],
+            })
+        return built
+    except Exception:
+        return fallback
+
+
 def _clean_json_payload(raw_text: str) -> Dict:
+    """Extrait et parse proprement un objet JSON depuis une réponse texte LLM."""
     if not raw_text:
         return {}
     cleaned = re.sub(r"^```(?:json)?\s*|\s*```$", "", raw_text.strip(), flags=re.IGNORECASE | re.MULTILINE).strip()
@@ -215,6 +288,7 @@ def _clean_json_payload(raw_text: str) -> Dict:
 
 
 def fetch_all_matches(max_matches: int = 250) -> List[Dict]:
+    """Récupère en parallèle tous les matchs en direct et à venir sous 48h depuis ESPN."""
     now_utc = datetime.now(timezone.utc)
     horizon_utc = now_utc + timedelta(hours=48)
     today_str = now_utc.strftime("%Y%m%d")
@@ -328,6 +402,7 @@ def fetch_all_matches(max_matches: int = 250) -> List[Dict]:
 
 
 def compute_basic_payload(m: Dict) -> Dict:
+    """Calcule un payload complet de secours avec probabilités 1N2, marchés secondaires et buteurs."""
     home = m["home_team"]
     away = m["away_team"]
     h_st = m.get("home_standing") or {}
@@ -351,6 +426,9 @@ def compute_basic_payload(m: Dict) -> Dict:
         pick, odd = f"Victoire {away}", oa
     else:
         pick, odd = "Match Nul", od
+
+    home_scorers = fetch_team_scorers(m.get("espn_slug") or "", home, True)
+    away_scorers = fetch_team_scorers(m.get("espn_slug") or "", away, False)
 
     return {
         "engine_v4": True,
@@ -381,12 +459,7 @@ def compute_basic_payload(m: Dict) -> Dict:
                 "no": {"prob": 44, "odd": 1.98},
             },
         },
-        "goalscorers_list": [
-            {"player": f"Attaquant #1 ({home})", "team": home, "odd": 2.45, "prob": 38},
-            {"player": f"Attaquant #2 ({home})", "team": home, "odd": 3.10, "prob": 30},
-            {"player": f"Attaquant #1 ({away})", "team": away, "odd": 2.75, "prob": 34},
-            {"player": f"Attaquant #2 ({away})", "team": away, "odd": 3.50, "prob": 26},
-        ],
+        "goalscorers_list": home_scorers + away_scorers,
         "recommended_pick": pick,
         "bookmaker_odd": odd,
         "weather_summary": (m.get("weather_details") or {}).get("summary") or "Conditions standards.",
@@ -395,6 +468,7 @@ def compute_basic_payload(m: Dict) -> Dict:
 
 
 def upsert_prediction_to_supabase(fixture_id: int, match_label: str, payload: Dict) -> bool:
+    """Enregistre ou met à jour une prédiction dans la table `predictions` de Supabase."""
     if not SUPABASE_URL or not SUPABASE_SERVICE_KEY:
         return False
     endpoint = f"{SUPABASE_URL}/rest/v1/predictions"
@@ -419,17 +493,25 @@ def upsert_prediction_to_supabase(fixture_id: int, match_label: str, payload: Di
 
 def main():
     t0 = time.time()
-    matches = fetch_all_matches(max_matches=250)
+    try:
+        matches = fetch_all_matches(max_matches=250)
+    except Exception as exc:
+        print(f"[Erreur fetch_all_matches] {exc}", flush=True)
+        return
+
     if not matches:
         print("[Info] Aucun match récupéré sur 48h.", flush=True)
         return
 
     synced = 0
     for m in matches:
-        label = f"{m['home_team']} vs {m['away_team']}"
-        payload = compute_basic_payload(m)
-        if upsert_prediction_to_supabase(m["fixture_id"], label, payload):
-            synced += 1
+        try:
+            label = f"{m['home_team']} vs {m['away_team']}"
+            payload = compute_basic_payload(m)
+            if upsert_prediction_to_supabase(m["fixture_id"], label, payload):
+                synced += 1
+        except Exception as exc:
+            print(f"[Erreur match {m.get('fixture_id')}] {exc}", flush=True)
 
     print(f"[Terminé] {synced}/{len(matches)} match(s) synchronisés en {round(time.time() - t0, 1)}s.", flush=True)
 
