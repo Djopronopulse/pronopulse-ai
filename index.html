@@ -34,7 +34,7 @@
 
     <!-- Bannière d'information en mode aperçu -->
     <div id="demo-banner" class="hidden bg-amber-500/15 border-b border-amber-500/30 text-amber-200 text-xs py-2 px-4 text-center">
-        Mode Aperçu actif — Données d'exemple chargées pour la prévisualisation.
+        Mode Aperçu actif — Données d'exemple affichées pour garantir l'affichage des matchs.
     </div>
 
     <!-- Barre de navigation principale -->
@@ -251,7 +251,6 @@
     <div id="toast-box" class="hidden fixed bottom-5 right-5 z-50 bg-slate-900 border border-emerald-500/50 text-white text-xs font-semibold px-4 py-3 rounded-xl shadow-2xl"></div>
 
     <script>
-        // Stockage mémoire de secours pour les environnements restreints (ex: iframe sandboxée)
         const MEMORY_STORAGE = {};
         function safeGetStorage(key) {
             try {
@@ -353,7 +352,7 @@
                 league: "Premier League • Angleterre",
                 home_team: "Arsenal",
                 away_team: "Liverpool",
-                kickoff: new Date(Date.now() + 28 * 3600 * 1000).toISOString(),
+                kickoff: new Date(Date.now() + 5 * 3600 * 1000).toISOString(),
                 venue: "Emirates Stadium",
                 status_short: "NS",
                 elapsed: 0,
@@ -385,7 +384,47 @@
                     { player: "Mohamed Salah", team: "Liverpool", odd: 2.50, prob: 37 },
                     { player: "Darwin Núñez", team: "Liverpool", odd: 3.10, prob: 29 }
                 ],
-                ai_reasoning: "Deux attaques prolifiques face à face sur un match prévu demain."
+                ai_reasoning: "Deux attaques prolifiques face à face sur un choc très ouvert."
+            },
+            {
+                fixture_id: 1003,
+                locked: false,
+                league: "LaLiga • Espagne",
+                home_team: "Real Madrid",
+                away_team: "FC Barcelone",
+                kickoff: new Date(Date.now() + 26 * 3600 * 1000).toISOString(),
+                venue: "Santiago Bernabéu",
+                status_short: "NS",
+                elapsed: 0,
+                goals_home: 0,
+                goals_away: 0,
+                confidence_grade: "A",
+                recommended_pick: "Les 2 équipes marquent : Oui",
+                bookmaker_odd: 1.65,
+                final_probabilities: { "1": "45%", "N": "26%", "2": "29%" },
+                bookmaker_odds: { home: 2.15, draw: 3.55, away: 3.20 },
+                secondary_markets: {
+                    double_chance: {
+                        "1X": { prob: 71, odd: 1.34 },
+                        "12": { prob: 74, odd: 1.27 },
+                        "X2": { prob: 55, odd: 1.68 }
+                    },
+                    goals_25: {
+                        over: { prob: 65, odd: 1.70 },
+                        under: { prob: 35, odd: 2.15 }
+                    },
+                    btts: {
+                        yes: { prob: 68, odd: 1.65 },
+                        no: { prob: 32, odd: 2.20 }
+                    }
+                },
+                goalscorers_list: [
+                    { player: "Vinícius Júnior", team: "Real Madrid", odd: 2.40, prob: 39 },
+                    { player: "Kylian Mbappé", team: "Real Madrid", odd: 2.15, prob: 44 },
+                    { player: "Robert Lewandowski", team: "FC Barcelone", odd: 2.30, prob: 41 },
+                    { player: "Lamine Yamal", team: "FC Barcelone", odd: 2.95, prob: 32 }
+                ],
+                ai_reasoning: "Affiche de demain avec forte projection offensive des deux côtés."
             }
         ];
 
@@ -485,22 +524,18 @@
             if (m.status_short === "LIVE") return true;
             const koMs = Date.parse(m.kickoff);
             if (isNaN(koMs)) return true;
-            const now = new Date();
-            const endOfToday5am = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 5, 0, 0).getTime();
-            const endOfTomorrow5am = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 2, 5, 0, 0).getTime();
-            return horizon === "24H" ? koMs <= endOfToday5am : koMs <= endOfTomorrow5am;
+            const nowMs = Date.now();
+            const limitMs = horizon === "24H" ? (nowMs + 24 * 3600 * 1000) : (nowMs + 48 * 3600 * 1000);
+            return koMs <= limitMs;
         }
 
         function populateLeagueFilter() {
             const select = document.getElementById("filter-league");
             const horizon = document.getElementById("filter-horizon")?.value || "24H";
             if (!select) return;
-            const leagues = [...new Set(
-                ALL_MATCHES
-                    .filter(m => m.status_short !== "FT" && isWithinHorizon(m, horizon))
-                    .map(m => m.league)
-                    .filter(Boolean)
-            )].sort();
+            const scoped = ALL_MATCHES.filter(m => m.status_short !== "FT" && isWithinHorizon(m, horizon));
+            const basePool = scoped.length > 0 ? scoped : ALL_MATCHES.filter(m => m.status_short !== "FT");
+            const leagues = [...new Set(basePool.map(m => m.league).filter(Boolean))].sort();
             const cur = select.value;
             select.innerHTML = `<option value="ALL">🌍 Toutes les compétitions (${leagues.length})</option>` +
                 leagues.map(l => `<option value="${l}">${l}</option>`).join("");
@@ -526,18 +561,20 @@
             });
 
             if (!list.length) {
-                grid.innerHTML = `<div class="col-span-full glass-panel rounded-2xl p-8 text-center text-slate-400 text-xs">Aucun match trouvé pour cet horizon ou ce filtre.</div>`;
+                grid.innerHTML = `<div class="col-span-full glass-panel rounded-2xl p-8 text-center text-slate-400 text-xs">Aucun match ne correspond à ce filtre.</div>`;
                 return;
             }
 
             grid.innerHTML = list.map(m => {
                 const ko = m.kickoff ? new Date(m.kickoff).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }) : "--:--";
                 const stake = (USER_BANKROLL * 0.015).toFixed(2);
+                const pickLabel = m.recommended_pick || "Analyse disponible";
+                const oddVal = Number(m.bookmaker_odd || (m.bookmaker_odds && m.bookmaker_odds.home) || 1.65).toFixed(2);
                 return `
                 <article class="glass-panel rounded-2xl p-4 flex flex-col justify-between space-y-4">
                     <div class="space-y-2.5">
                         <div class="flex items-center justify-between text-[11px]">
-                            <span class="text-slate-400 font-semibold truncate">${m.league}</span>
+                            <span class="text-slate-400 font-semibold truncate">${m.league || "Compétition"}</span>
                             <span class="px-2 py-0.5 rounded-full bg-slate-800 text-slate-300 font-bold">🕒 ${ko}</span>
                         </div>
                         <div>
@@ -546,8 +583,8 @@
                         </div>
                         <div class="bg-slate-950/90 border border-emerald-500/30 rounded-xl p-3 space-y-1.5">
                             <div class="flex items-center justify-between gap-2">
-                                <span class="text-xs font-extrabold text-emerald-300 truncate">🎯 ${m.recommended_pick}</span>
-                                <span class="px-2.5 py-0.5 rounded-lg bg-emerald-500 text-slate-950 font-black text-xs">@${Number(m.bookmaker_odd || 1.5).toFixed(2)}</span>
+                                <span class="text-xs font-extrabold text-emerald-300 truncate">🎯 ${pickLabel}</span>
+                                <span class="px-2.5 py-0.5 rounded-lg bg-emerald-500 text-slate-950 font-black text-xs">@${oddVal}</span>
                             </div>
                             <p class="text-[11px] text-slate-400">Mise conseillée : <strong class="text-emerald-400">${stake} €</strong></p>
                         </div>
@@ -584,25 +621,25 @@
 
             body.innerHTML = `
                 <div>
-                    <p class="text-[11px] text-slate-400">${m.league} • ${m.venue || ""}</p>
+                    <p class="text-[11px] text-slate-400">${m.league || ""} • ${m.venue || ""}</p>
                     <h3 class="text-lg font-black text-white">${label}</h3>
-                    <p class="text-slate-300 mt-1">${m.ai_reasoning || ""}</p>
+                    <p class="text-slate-300 mt-1">${m.ai_reasoning || "Analyse statistique et marchés disponibles."}</p>
                 </div>
 
                 <div class="space-y-2">
                     <p class="font-extrabold text-white">🏆 Vainqueur du match</p>
                     <div class="grid grid-cols-3 gap-2">
-                        <button type="button" onclick="addTipsterPick('${label}', 'Vainqueur', '1 — ${m.home_team}', ${odds1n2.home})" class="p-2.5 rounded-xl bg-slate-900 hover:bg-emerald-500/20 border border-slate-700 text-left cursor-pointer">
+                        <button type="button" onclick="addTipsterPick('${label}', 'Vainqueur', '1 — ${m.home_team}', ${odds1n2.home || 2.0})" class="p-2.5 rounded-xl bg-slate-900 hover:bg-emerald-500/20 border border-slate-700 text-left cursor-pointer">
                             <div class="text-[11px] text-slate-300 truncate">1 (${m.home_team})</div>
-                            <div class="font-black text-emerald-300">@${Number(odds1n2.home).toFixed(2)}</div>
+                            <div class="font-black text-emerald-300">@${Number(odds1n2.home || 2.0).toFixed(2)}</div>
                         </button>
-                        <button type="button" onclick="addTipsterPick('${label}', 'Vainqueur', 'N — Match Nul', ${odds1n2.draw})" class="p-2.5 rounded-xl bg-slate-900 hover:bg-emerald-500/20 border border-slate-700 text-left cursor-pointer">
+                        <button type="button" onclick="addTipsterPick('${label}', 'Vainqueur', 'N — Match Nul', ${odds1n2.draw || 3.4})" class="p-2.5 rounded-xl bg-slate-900 hover:bg-emerald-500/20 border border-slate-700 text-left cursor-pointer">
                             <div class="text-[11px] text-slate-300">N (Nul)</div>
-                            <div class="font-black text-emerald-300">@${Number(odds1n2.draw).toFixed(2)}</div>
+                            <div class="font-black text-emerald-300">@${Number(odds1n2.draw || 3.4).toFixed(2)}</div>
                         </button>
-                        <button type="button" onclick="addTipsterPick('${label}', 'Vainqueur', '2 — ${m.away_team}', ${odds1n2.away})" class="p-2.5 rounded-xl bg-slate-900 hover:bg-emerald-500/20 border border-slate-700 text-left cursor-pointer">
+                        <button type="button" onclick="addTipsterPick('${label}', 'Vainqueur', '2 — ${m.away_team}', ${odds1n2.away || 3.5})" class="p-2.5 rounded-xl bg-slate-900 hover:bg-emerald-500/20 border border-slate-700 text-left cursor-pointer">
                             <div class="text-[11px] text-slate-300 truncate">2 (${m.away_team})</div>
-                            <div class="font-black text-emerald-300">@${Number(odds1n2.away).toFixed(2)}</div>
+                            <div class="font-black text-emerald-300">@${Number(odds1n2.away || 3.5).toFixed(2)}</div>
                         </button>
                     </div>
                 </div>
@@ -658,11 +695,11 @@
             if (!box) return;
             box.innerHTML = ALL_MATCHES.map(m => `
                 <div class="glass-panel rounded-2xl p-4 space-y-2">
-                    <p class="text-[11px] text-slate-400">${m.league}</p>
+                    <p class="text-[11px] text-slate-400">${m.league || ""}</p>
                     <p class="font-extrabold text-white text-sm">${m.home_team} vs ${m.away_team}</p>
                     <div class="flex items-center justify-between pt-1">
-                        <span class="text-xs font-bold text-emerald-300">${m.recommended_pick}</span>
-                        <span class="px-2.5 py-0.5 rounded-lg bg-emerald-500 text-slate-950 font-black text-xs">@${Number(m.bookmaker_odd || 1.5).toFixed(2)}</span>
+                        <span class="text-xs font-bold text-emerald-300">${m.recommended_pick || "Sélection IA"}</span>
+                        <span class="px-2.5 py-0.5 rounded-lg bg-emerald-500 text-slate-950 font-black text-xs">@${Number(m.bookmaker_odd || 1.65).toFixed(2)}</span>
                     </div>
                 </div>
             `).join("");
@@ -707,11 +744,17 @@
                         .order("updated_at", { ascending: false })
                         .limit(120);
                     if (!error && Array.isArray(data) && data.length > 0) {
-                        ALL_MATCHES = data.map(row => ({
+                        const parsedRows = data.map(row => ({
                             fixture_id: row.fixture_id,
                             match_label: row.match_label,
                             ...(row.payload || {})
                         }));
+                        const activeRows = parsedRows.filter(m => m.status_short !== "FT");
+                        if (activeRows.length > 0) {
+                            ALL_MATCHES = parsedRows;
+                        } else {
+                            document.getElementById("demo-banner")?.classList.remove("hidden");
+                        }
                     } else {
                         document.getElementById("demo-banner")?.classList.remove("hidden");
                     }
