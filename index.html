@@ -150,14 +150,38 @@
             <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div>
                     <h2 class="text-xl font-black text-white">🎯 Sélections IA &amp; Combinés</h2>
-                    <p class="text-xs text-slate-400">Sélections structurées par niveau de confiance et simulation de mise.</p>
+                    <p class="text-xs text-slate-400">Combinés Confiance, Combinés Mixtes et sélections individuelles calculées selon votre bankroll.</p>
                 </div>
                 <div class="flex items-center gap-2 text-xs">
                     <label for="bankroll-input-sel" class="text-slate-400 font-semibold">Bankroll (€) :</label>
                     <input id="bankroll-input-sel" type="number" min="10" step="10" value="200" onchange="updateBankroll(this.value)" class="w-24 bg-slate-950 border border-slate-700 rounded-xl px-2.5 py-1.5 text-white font-bold">
                 </div>
             </div>
-            <div id="selections-list" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
+
+            <!-- Blocs Combiné Confiance & Combiné Mixte -->
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+                <div class="glass-panel rounded-2xl p-5 space-y-3 border-emerald-500/40 bg-gradient-to-br from-slate-900/95 to-emerald-950/20">
+                    <div class="flex items-center justify-between gap-2">
+                        <h3 class="text-base font-extrabold text-emerald-300">🛡️ Combiné Confiance</h3>
+                        <span id="conf-combo-badge" class="px-2.5 py-0.5 rounded-full bg-emerald-500 text-slate-950 font-black text-xs">Cote --</span>
+                    </div>
+                    <div id="conf-combo-container" class="space-y-2 text-xs"></div>
+                </div>
+
+                <div class="glass-panel rounded-2xl p-5 space-y-3 border-amber-500/40 bg-gradient-to-br from-slate-900/95 to-amber-950/20">
+                    <div class="flex items-center justify-between gap-2">
+                        <h3 class="text-base font-extrabold text-amber-300">🔥 Combiné Mixte</h3>
+                        <span id="mix-combo-badge" class="px-2.5 py-0.5 rounded-full bg-amber-500 text-slate-950 font-black text-xs">Cote --</span>
+                    </div>
+                    <div id="mix-combo-container" class="space-y-2 text-xs"></div>
+                </div>
+            </div>
+
+            <!-- Sélections individuelles -->
+            <div class="space-y-2">
+                <h3 class="text-sm font-extrabold text-white">📌 Sélections Individuelles du Jour</h3>
+                <div id="selections-list" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
+            </div>
         </section>
 
         <!-- Onglet Matchs -->
@@ -377,9 +401,9 @@
                 goals_away: 0,
                 confidence_grade: "A+",
                 recommended_pick: "Victoire Paris Saint-Germain",
-                bookmaker_odd: 1.62,
+                bookmaker_odd: 1.55,
                 final_probabilities: { "1": "62%", "N": "21%", "2": "17%" },
-                bookmaker_odds: { home: 1.62, draw: 3.90, away: 5.20 },
+                bookmaker_odds: { home: 1.55, draw: 3.90, away: 5.20 },
                 secondary_markets: {
                     double_chance: {
                         "1X": { prob: 83, odd: 1.18 },
@@ -398,9 +422,7 @@
                 goalscorers_list: [
                     { player: "Ousmane Dembélé", team: "Paris Saint-Germain", odd: 2.45, prob: 38 },
                     { player: "Bradley Barcola", team: "Paris Saint-Germain", odd: 2.70, prob: 34 },
-                    { player: "Gonçalo Ramos", team: "Paris Saint-Germain", odd: 2.35, prob: 40 },
-                    { player: "Mason Greenwood", team: "Olympique de Marseille", odd: 3.20, prob: 28 },
-                    { player: "Neal Maupay", team: "Olympique de Marseille", odd: 3.60, prob: 24 }
+                    { player: "Mason Greenwood", team: "Olympique de Marseille", odd: 3.20, prob: 28 }
                 ],
                 ai_reasoning: "Avantage domicile marqué, rythme offensif élevé et fort potentiel de buts."
             },
@@ -438,9 +460,7 @@
                 },
                 goalscorers_list: [
                     { player: "Bukayo Saka", team: "Arsenal", odd: 2.65, prob: 35 },
-                    { player: "Kai Havertz", team: "Arsenal", odd: 2.95, prob: 31 },
-                    { player: "Mohamed Salah", team: "Liverpool", odd: 2.50, prob: 37 },
-                    { player: "Darwin Núñez", team: "Liverpool", odd: 3.10, prob: 29 }
+                    { player: "Mohamed Salah", team: "Liverpool", odd: 2.50, prob: 37 }
                 ],
                 ai_reasoning: "Deux attaques prolifiques face à face sur un choc très ouvert."
             },
@@ -478,9 +498,7 @@
                 },
                 goalscorers_list: [
                     { player: "Vinícius Júnior", team: "Real Madrid", odd: 2.40, prob: 39 },
-                    { player: "Kylian Mbappé", team: "Real Madrid", odd: 2.15, prob: 44 },
-                    { player: "Robert Lewandowski", team: "FC Barcelone", odd: 2.30, prob: 41 },
-                    { player: "Lamine Yamal", team: "FC Barcelone", odd: 2.95, prob: 32 }
+                    { player: "Robert Lewandowski", team: "FC Barcelone", odd: 2.30, prob: 41 }
                 ],
                 ai_reasoning: "Affiche de demain avec forte projection offensive des deux côtés."
             }
@@ -828,19 +846,69 @@
             document.getElementById("match-detail-modal")?.classList.add("hidden");
         }
 
+        function renderComboCard(containerId, badgeId, legs, stakePct, accentClass) {
+            const container = document.getElementById(containerId);
+            const badge = document.getElementById(badgeId);
+            if (!container || !badge) return;
+            if (!legs.length) {
+                badge.textContent = "Cote --";
+                container.innerHTML = `<p class="text-slate-400 italic">Aucune sélection disponible pour ce combiné.</p>`;
+                return;
+            }
+            const totalOdd = legs.reduce((acc, item) => acc * Number(item.odd || 1.5), 1.0);
+            const stake = Math.max(1, USER_BANKROLL * stakePct);
+            const potentialWin = stake * totalOdd;
+            badge.textContent = `Cote ${totalOdd.toFixed(2)}`;
+            container.innerHTML = `
+                <div class="space-y-1.5">
+                    ${legs.map(l => `
+                        <div class="bg-slate-950/90 border border-slate-800 rounded-xl px-3 py-2 flex items-center justify-between gap-2">
+                            <div class="min-w-0">
+                                <p class="font-bold text-white truncate">${l.match}</p>
+                                <p class="text-[11px] font-semibold ${accentClass}">➜ ${l.pick}</p>
+                            </div>
+                            <span class="font-black text-white shrink-0">@${Number(l.odd || 1.5).toFixed(2)}</span>
+                        </div>`).join("")}
+                </div>
+                <div class="pt-2 border-t border-slate-800/80 flex items-center justify-between text-[11px] text-slate-300">
+                    <span>Mise conseillée (${Math.round(stakePct * 100)}% BK) : <strong class="text-white">${stake.toFixed(2)} €</strong></span>
+                    <span>Gain potentiel : <strong class="${accentClass}">${potentialWin.toFixed(2)} €</strong></span>
+                </div>`;
+        }
+
         function renderSelectionsTab() {
+            const activePool = ALL_MATCHES.filter(m => m.status_short !== "FT");
+
+            const confLegs = activePool.slice(0, 2).map(m => ({
+                match: `${m.home_team} - ${m.away_team}`,
+                pick: m.recommended_pick || "Sélection Confiance",
+                odd: Number(m.bookmaker_odd || 1.55)
+            }));
+            renderComboCard("conf-combo-container", "conf-combo-badge", confLegs, 0.02, "text-emerald-300");
+
+            const mixLegs = activePool.slice(0, 3).map((m, idx) => ({
+                match: `${m.home_team} - ${m.away_team}`,
+                pick: idx === 1 ? "Plus de 2.5 buts" : (m.recommended_pick || "Sélection Mixte"),
+                odd: idx === 1 ? 1.82 : Number(m.bookmaker_odd || 1.65)
+            }));
+            renderComboCard("mix-combo-container", "mix-combo-badge", mixLegs, 0.01, "text-amber-300");
+
             const box = document.getElementById("selections-list");
             if (!box) return;
-            box.innerHTML = ALL_MATCHES.map(m => `
+            box.innerHTML = activePool.map(m => {
+                const stake = (USER_BANKROLL * 0.015).toFixed(2);
+                const odd = Number(m.bookmaker_odd || 1.65).toFixed(2);
+                return `
                 <div class="glass-panel rounded-2xl p-4 space-y-2">
                     <p class="text-[11px] text-slate-400">${m.league || ""}</p>
                     <p class="font-extrabold text-white text-sm">${m.home_team} vs ${m.away_team}</p>
                     <div class="flex items-center justify-between pt-1">
                         <span class="text-xs font-bold text-emerald-300">${m.recommended_pick || "Sélection IA"}</span>
-                        <span class="px-2.5 py-0.5 rounded-lg bg-emerald-500 text-slate-950 font-black text-xs">@${Number(m.bookmaker_odd || 1.65).toFixed(2)}</span>
+                        <span class="px-2.5 py-0.5 rounded-lg bg-emerald-500 text-slate-950 font-black text-xs">@${odd}</span>
                     </div>
-                </div>
-            `).join("");
+                    <p class="text-[11px] text-slate-400">Mise : <strong class="text-white">${stake} €</strong></p>
+                </div>`;
+            }).join("");
         }
 
         function renderTipstersTab() {
