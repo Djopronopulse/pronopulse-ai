@@ -71,7 +71,7 @@ ESPN_LEAGUES: List[Tuple[str, str]] = [
     ("bel.1", "Jupiler Pro League • Belgique"),
     ("tur.1", "Süper Lig • Turquie"),
     ("gre.1", "Super League • Grèce"),
-    ("gre.cup", "Coupe de Grèce • Grèce"),
+    ("gre.greek_cup", "Coupe de Grèce • Grèce"),
     ("bra.1", "Brasileirão Série A • Brésil"),
     ("usa.1", "MLS • États-Unis & Canada"),
     ("mex.1", "Liga MX • Mexique"),
@@ -89,7 +89,7 @@ CUP_TO_DOMESTIC_SLUGS: Dict[str, List[str]] = {
     "esp.copa_del_rey": ["esp.1", "esp.2"],
     "ita.coppa_italia": ["ita.1", "ita.2"],
     "ger.dfb_pokal": ["ger.1", "ger.2"],
-    "gre.cup": ["gre.1"],
+    "gre.greek_cup": ["gre.1"],
 }
 
 # ==============================================================================
@@ -372,6 +372,10 @@ def fetch_all_matches(max_matches: int = 250) -> List[Dict]:
                         is_round_of_32_plus = any(k in round_ctx for k in ("round of 32", "seizi", "16e", "round of 16", "huiti", "8e", "quarter", "quart", "semi", "demi", "final"))
                         if slug == "esp.copa_del_rey":
                             if not is_round_of_32_plus:
+                                continue
+                        elif slug == "gre.greek_cup":
+                            # Autorise la Coupe de Grèce dès qu'au moins un club de Super League (D1) est engagé
+                            if not is_round_of_32_plus and not (bool(h_st) or bool(a_st)):
                                 continue
                         else:
                             both_pro_clubs = bool(h_st) and bool(a_st)
