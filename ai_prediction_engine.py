@@ -421,11 +421,19 @@ def compute_basic_payload(m: Dict) -> Dict:
     oa = round(max(1.20, min(8.50, 0.94 / p2)), 2)
 
     if p1 >= p2 and p1 >= pn:
-        pick, odd = f"Victoire {home}", oh
+        pick, odd, prob_best = f"Victoire {home}", oh, p1
     elif p2 > p1 and p2 >= pn:
-        pick, odd = f"Victoire {away}", oa
+        pick, odd, prob_best = f"Victoire {away}", oa, p2
     else:
-        pick, odd = "Match Nul", od
+        pick, odd, prob_best = "Match Nul", od, pn
+
+    # Une note de confiance A / A+ exige une probabilité élevée et une cote maîtrisée
+    if prob_best >= 0.62 and odd <= 1.65:
+        conf_grade = "A+"
+    elif prob_best >= 0.55 and odd <= 1.82:
+        conf_grade = "A"
+    else:
+        conf_grade = "B"
 
     home_scorers = fetch_team_scorers(m.get("espn_slug") or "", home, True)
     away_scorers = fetch_team_scorers(m.get("espn_slug") or "", away, False)
@@ -442,7 +450,7 @@ def compute_basic_payload(m: Dict) -> Dict:
         "goals_home": m.get("goals_home", 0),
         "goals_away": m.get("goals_away", 0),
         "final_probabilities": {"1": f"{round(p1*100, 1)}%", "N": f"{round(pn*100, 1)}%", "2": f"{round(p2*100, 1)}%"},
-        "confidence_grade": "A" if max(p1, p2) >= 0.52 else "B",
+        "confidence_grade": conf_grade,
         "bookmaker_odds": {"home": oh, "draw": od, "away": oa},
         "secondary_markets": {
             "double_chance": {
