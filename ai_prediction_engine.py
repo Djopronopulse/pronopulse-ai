@@ -46,7 +46,7 @@ BROWSER_HEADERS = {
     "Accept-Language": "fr-FR,fr;q=0.9,en;q=0.8",
 }
 
-# Liste des compétitions suivies via l'API publique ESPN (filtrées pour le marché français)
+# Liste des compétitions suivies via l'API publique ESPN (incluant MLS, Brasileirão Série A et Liga MX)
 ESPN_LEAGUES: List[Tuple[str, str]] = [
     ("fra.1", "Ligue 1 • France"),
     ("fra.coupe_de_france", "Coupe de France • France"),
@@ -63,6 +63,9 @@ ESPN_LEAGUES: List[Tuple[str, str]] = [
     ("ned.1", "Eredivisie • Pays-Bas"),
     ("bel.1", "Jupiler Pro League • Belgique"),
     ("tur.1", "Süper Lig • Turquie"),
+    ("bra.1", "Brasileirão Série A • Brésil"),
+    ("usa.1", "MLS • États-Unis & Canada"),
+    ("mex.1", "Liga MX • Mexique"),
     ("uefa.champions", "Ligue des Champions • UEFA"),
     ("uefa.europa", "Europa League • UEFA"),
     ("uefa.europa.conf", "Conference League • UEFA"),
@@ -102,6 +105,9 @@ ESPN_TO_ODDS_SPORT_KEY: Dict[str, str] = {
     "ned.1": "soccer_netherlands_eredivisie",
     "bel.1": "soccer_belgium_first_div",
     "tur.1": "soccer_turkey_super_league",
+    "bra.1": "soccer_brazil_campeonato",
+    "usa.1": "soccer_usa_mls",
+    "mex.1": "soccer_mexico_ligamx",
     "uefa.champions": "soccer_uefa_champs_league",
     "uefa.europa": "soccer_uefa_europa_league",
     "uefa.europa.conf": "soccer_uefa_europa_conference_league",
@@ -770,7 +776,6 @@ def fetch_all_matches(max_matches: int = 350) -> List[Dict]:
     )[:max_matches]
 
     def _attach_details(m: Dict) -> Dict:
-        # Strictement aucun enrichissement prédictif / Gemini / compos / cotes sur un match déjà commencé (LIVE) ou terminé (FT)
         if m.get("status_short") != "NS":
             return m
 
@@ -842,7 +847,6 @@ def fetch_all_matches(max_matches: int = 350) -> List[Dict]:
     with ThreadPoolExecutor(max_workers=10) as pool:
         ordered = list(pool.map(_attach_details, ordered))
 
-    # Uniquement les matchs avant coup d'envoi (NS) sollicitent The Odds API
     prematch_matches = [m for m in ordered if m.get("status_short") == "NS"]
     real_odds_applied = 0
     if ODDS_API_KEY and prematch_matches:
@@ -851,7 +855,7 @@ def fetch_all_matches(max_matches: int = 350) -> List[Dict]:
             for m in prematch_matches
             if m.get("espn_slug") in ESPN_TO_ODDS_SPORT_KEY
         })
-        for sp_key in active_sports[:12]:
+        for sp_key in active_sports[:15]:
             try:
                 if sp_key not in _ODDS_API_CACHE:
                     r_odds = requests.get(
@@ -998,7 +1002,6 @@ def compute_basic_payload(m: Dict) -> Dict:
     a_rank = int(a_st.get("rank") or 10)
     is_cup = any(k in (m.get("espn_slug") or "").lower() for k in ("coupe", "cup", "pokal", "copa", "coppa"))
 
-    # 1. Espérances de buts de base (lambda_h, lambda_a) et probabilités 1/N/2
     real_odds = m.get("bookmaker_odds_real")
     has_real_odds = bool(real_odds and real_odds.get("home") and real_odds.get("away"))
 
@@ -1020,7 +1023,6 @@ def compute_basic_payload(m: Dict) -> Dict:
         lam_h = max(0.45, min(3.20, 1.48 + rank_diff + gd_diff))
         lam_a = max(0.35, min(2.90, 1.18 - rank_diff - gd_diff))
 
-    # Profil offensif / défensif si disponible (distingue les équipes "5 marqués / 4 encaissés" des "1-0")
     gf_h = h_st.get("gf_per_game")
     ga_h = h_st.get("ga_per_game")
     gf_a = a_st.get("gf_per_game")
@@ -1032,7 +1034,6 @@ def compute_basic_payload(m: Dict) -> Dict:
         att_def_a = max(0.40, min(3.10, (float(gf_a) + float(ga_h)) * 0.55))
         lam_a = 0.65 * lam_a + 0.35 * att_def_a
 
-    # 2. Impact pondéré des absents (stars / buteurs clés vs joueurs lambdas)
     h_abs = m.get("home_absents") or []
     a_abs = m.get("away_absents") or []
     home_scorers = m.get("home_scorers") or []
@@ -1049,14 +1050,12 @@ def compute_basic_payload(m: Dict) -> Dict:
     lam_h *= h_abs_mult
     lam_a *= a_abs_mult
 
-    # 3. Impact des tensions vestiaires / actualité presse (-2 à +2), atténué si cotes bookmakers déjà chargées
     h_morale = int(m.get("home_morale_delta") or 0)
     a_morale = int(m.get("away_morale_delta") or 0)
     morale_scale = 0.02 if has_real_odds else 0.04
     lam_h *= max(0.82, min(1.18, 1.0 + h_morale * morale_scale))
     lam_a *= max(0.82, min(1.18, 1.0 + a_morale * morale_scale))
 
-    # 4. Impact de la météo et du déplacement visiteur
     weather_details = m.get("weather_details") or {}
     precip_mm = float(weather_details.get("precip_mm") or 0.0)
     wind_kmh = float(weather_details.get("wind_kmh") or 0.0)
@@ -1076,7 +1075,6 @@ def compute_basic_payload(m: Dict) -> Dict:
     lam_h = max(0.25, min(3.80, lam_h * weather_mult))
     lam_a = max(0.20, min(3.60, lam_a * weather_mult * away_travel_mult))
 
-    # 5. Matrice des scores FT (0..6 buts par équipe) pour probabilités FT, Buts et BTTS
     max_g = 6
     pmf_h = [_poisson_pmf(i, lam_h) for i in range(max_g + 1)]
     pmf_a = [_poisson_pmf(j, lam_a) for j in range(max_g + 1)]
@@ -1115,7 +1113,6 @@ def compute_basic_payload(m: Dict) -> Dict:
     p_btts_yes = max(0.05, min(0.95, p_btts_yes))
     p_btts_no = 1.0 - p_btts_yes
 
-    # 6. Calcul des résultats et buts à la mi-temps (HT ~ 45% des buts attendus)
     ht_ratio = 0.45
     lam_h_ht = max(0.10, lam_h * ht_ratio)
     lam_a_ht = max(0.08, lam_a * ht_ratio)
@@ -1154,7 +1151,6 @@ def compute_basic_payload(m: Dict) -> Dict:
     else:
         ht_pick, ht_best_prob = "MT : Nul", ht_pn
 
-    # Cotes 1/N/2
     if has_real_odds:
         oh = round(float(real_odds["home"]), 2)
         od = round(float(real_odds.get("draw") or 3.50), 2)
@@ -1171,7 +1167,6 @@ def compute_basic_payload(m: Dict) -> Dict:
     else:
         pick, odd, prob_best = "Match Nul", od, pn
 
-    # Score de confiance sur 100 et étoiles (1 à 5)
     signal_bonus = 0.0
     if (h_star_flags and pick == f"Victoire {away}") or (a_star_flags and pick == f"Victoire {home}"):
         signal_bonus += 4.0
@@ -1190,7 +1185,6 @@ def compute_basic_payload(m: Dict) -> Dict:
     else:
         conf_grade = "B"
 
-    # Construction des marchés secondaires et sélection des 3 paris les plus sûrs (avec étoiles 1 à 5)
     dc_1x_prob = round(min(97.0, (p1 + pn) * 100), 1)
     dc_x2_prob = round(min(97.0, (pn + p2) * 100), 1)
     dc_12_prob = round(min(97.0, (p1 + p2) * 100), 1)
@@ -1547,8 +1541,6 @@ def main():
             label = f"{m['home_team']} vs {m['away_team']}"
             prev_payload = existing_predictions.get(fid)
 
-            # Dès que le match est LIVE ou FT : aucun recalcul prédictif, on garde la prédiction d'avant-match
-            # et on met uniquement à jour score, chrono et statut.
             if m.get("status_short") in ("LIVE", "FT"):
                 payload = build_frozen_live_or_ft_payload(m, prev_payload)
                 locked_live_or_ft += 1
