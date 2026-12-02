@@ -948,6 +948,35 @@ def compute_basic_payload(m: Dict) -> Dict:
             },
             "goals_lines": {
                 "0.5": {"over": 1.08, "under": 7.50},
+                "1.5": {"over": 1.30, "under": 3.30},
+                "2.5": {"over": 1.82, "under": 1.95},
+                "3.5": {"over": 3.05, "under": 1.35},
+                "4.5": {"over": 5.50, "under": 1.12},
+            },
+            "btts": {
+                "yes": {"prob": 56, "odd": 1.78},
+                "no": {"prob": 44, "odd": 1.98},
+            },
+        },
+        "recommended_pick": pick,
+        "bookmaker_odd": odd,
+        "ai_reasoning": detailed_reasoning,
+        "tactical_context": tactical_txt,
+        "weather_details": m.get("weather_details"),
+        "travel_distance_km": travel_km,
+        "home_standing": h_st,
+        "away_standing": a_st,
+        "home_absents": m.get("home_absents") or [],
+        "away_absents": m.get("away_absents") or [],
+        "home_lineup": m.get("home_lineup") or [],
+        "away_lineup": m.get("away_lineup") or [],
+        "lineups_confirmed": bool(m.get("lineups_confirmed")),
+        "home_scorers": home_scorers,
+        "away_scorers": away_scorers,
+        "top_goalscorers": (home_scorers[:2] + away_scorers[:2]),
+    }
+
+
 def fetch_existing_predictions_map() -> Dict[int, Dict]:
     """Récupère les prédictions déjà enregistrées dans Supabase afin de figer les pronostics d'avant-match."""
     existing: Dict[int, Dict] = {}
