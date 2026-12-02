@@ -132,6 +132,9 @@
                     <p class="text-sm sm:text-base text-slate-300 leading-relaxed">
                         Contrairement aux sites opaques basés à l’étranger, <strong>PronoPulse AI</strong> est une plateforme française conçue spécifiquement pour les parieurs en France. Notre moteur IA recoupes en continu une multitude d’informations en temps réel — état de forme, absences, actualité des vestiaires, enjeux sportifs, contexte local et mouvements du marché — pour vous livrer des analyses d’une richesse inégalée et un bilan 100 % transparent.
                     </p>
+                    <p class="text-xs text-slate-400 bg-slate-950/70 border border-slate-800/90 rounded-2xl px-4 py-3 leading-relaxed">
+                        ⚖️ <strong>Transparence &amp; Jeu Responsable :</strong> Aussi avancé soit notre moteur d’analyse, le football comporte toujours une part d’aléa, de hasard et d’incertitude. PronoPulse AI est un outil d’aide à la décision qui ne garantit aucun gain : pariez uniquement ce que vous pouvez vous permettre de perdre.
+                    </p>
                     <div class="flex flex-wrap items-center gap-3 pt-2">
                         <button onclick="switchTab('selections')" class="px-6 py-3.5 rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-sm shadow-xl shadow-emerald-500/20 transition cursor-pointer">
                             🎯 Voir les Sélections &amp; Combinés
@@ -834,9 +837,62 @@
     <!-- TOAST DE NOTIFICATION -->
     <div id="toast-box" class="hidden fixed top-20 right-4 z-50 max-w-sm bg-slate-900 border border-emerald-500/50 text-white text-xs font-semibold px-4 py-3 rounded-xl shadow-2xl"></div>
 
+    <!-- MODALE CGU, MENTIONS LÉGALES & CONFIDENTIALITÉ -->
+    <div id="cgu-modal" onclick="if (event.target === this) closeCguModal()" class="hidden fixed inset-0 z-50 bg-slate-950/90 backdrop-blur-sm flex items-start sm:items-center justify-center p-3 sm:p-4 overflow-y-auto">
+        <div class="glass-panel rounded-2xl max-w-3xl w-full max-h-[90vh] overflow-y-auto p-5 sm:p-7 space-y-5 border-slate-700 my-auto relative shadow-2xl">
+            <div class="sticky top-0 z-20 flex items-center justify-between pb-3 border-b border-slate-800/90 bg-slate-950/95 backdrop-blur-md -mx-5 -mt-5 px-5 pt-4 sm:-mx-7 sm:-mt-7 sm:px-7 sm:pt-5 rounded-t-2xl">
+                <span class="text-xs font-extrabold uppercase tracking-wider text-emerald-400">📜 Conditions Générales d’Utilisation (CGU) &amp; Mentions Légales</span>
+                <button type="button" onclick="closeCguModal()" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-rose-500/20 hover:bg-rose-500/35 text-rose-200 border border-rose-500/40 font-extrabold text-xs transition cursor-pointer">
+                    <span>✕</span>
+                    <span>Fermer</span>
+                </button>
+            </div>
+            <div class="space-y-4 text-xs text-slate-300 leading-relaxed">
+                <div class="bg-slate-950/80 border border-slate-800 rounded-xl p-4 space-y-1.5">
+                    <h4 class="font-extrabold text-white text-sm">1. Objet de la plateforme &amp; Statut</h4>
+                    <p><strong>PronoPulse AI</strong> est une plateforme française d’analyse statistique et d’aide à la décision sportive. PronoPulse AI n’est pas un opérateur de jeux d’argent, n’encaisse aucun pari et n’agit en aucun cas en qualité de conseiller financier.</p>
+                </div>
+
+                <div class="bg-slate-950/80 border border-slate-800 rounded-xl p-4 space-y-1.5">
+                    <h4 class="font-extrabold text-white text-sm">2. Absence de garantie de gains &amp; Aléa sportif</h4>
+                    <p>Les pronostics, probabilités, scores exacts et combinés publiés par notre moteur d’intelligence artificielle reposent sur le recoupement d’informations sportives en temps réel. Toutefois, toute rencontre sportive comporte une part incompressible d’aléa, de chance et d’imprévu (faits de jeu, blessures en match, décisions arbitrales). <strong>Aucun gain n’est garanti</strong> et les performances passées ne préjugent pas des résultats futurs. L’utilisateur demeure seul responsable de ses choix et de ses mises.</p>
+                </div>
+
+                <div class="bg-slate-950/80 border border-slate-800 rounded-xl p-4 space-y-1.5">
+                    <h4 class="font-extrabold text-white text-sm">3. Accès au service, Comptes &amp; Abonnements VIP</h4>
+                    <p>L’accès à la plateforme est strictement réservé aux personnes majeures (<strong>18 ans et plus</strong>). L’inscription gratuite donne droit à une analyse complète offerte par jour. Les offres payantes (Pass 7 Jours, VIP Mensuel, Trimestriel, Pass Annuel) donnent un accès immédiat aux contenus numériques réservés : conformément à l’article L.221-28 du Code de la consommation, l’exécution immédiate du service numérique entraîne le renoncement au droit de rétractation. Toute résiliation prend effet à l’échéance de la période déjà réglée.</p>
+                </div>
+
+                <div class="bg-slate-950/80 border border-slate-800 rounded-xl p-4 space-y-1.5">
+                    <h4 class="font-extrabold text-white text-sm">4. Espace Communautaire Tipsters</h4>
+                    <p>Les pronostics publiés dans l’onglet Tipsters engagent uniquement leurs auteurs. Tout propos injurieux, spam, publicité non autorisée ou fraude entraîne la suppression du contenu et la suspension du compte.</p>
+                </div>
+
+                <div class="bg-slate-950/80 border border-slate-800 rounded-xl p-4 space-y-1.5">
+                    <h4 class="font-extrabold text-white text-sm">5. Protection des Données Personnelles (RGPD)</h4>
+                    <p>Les données collectées (adresse email, pseudonyme, préférences) sont hébergées de manière sécurisée et utilisées exclusivement pour le fonctionnement de votre compte PronoPulse AI. Elles ne sont jamais revendues à des tiers. Vous pouvez demander la suppression de votre compte à tout moment.</p>
+                </div>
+
+                <div class="bg-amber-500/10 border border-amber-500/30 rounded-xl p-4 space-y-1 text-amber-200">
+                    <h4 class="font-extrabold text-sm">6. Prévention &amp; Jeu Responsable</h4>
+                    <p>Les paris sportifs comportent des risques : endettement, isolement, dépendance. Pour être aidé, appelez le <strong>09 74 75 13 13</strong> (appel non surtaxé) ou consultez <em>joueurs-info-service.fr</em>.</p>
+                </div>
+            </div>
+        </div>
+    </div>
+
     <!-- FOOTER RESPONSABLE -->
-    <footer class="border-t border-slate-800/80 bg-slate-950/90 py-6 px-4 text-center text-[11px] text-slate-400 space-y-1.5">
-        <p class="font-semibold text-slate-300">PronoPulse AI — Outil d’aide à la décision sportive</p>
+    <footer class="border-t border-slate-800/80 bg-slate-950/90 py-6 px-4 text-center text-[11px] text-slate-400 space-y-2">
+        <p class="font-semibold text-slate-300">PronoPulse AI — Plateforme française d’aide à la décision sportive</p>
+        <div class="flex flex-wrap items-center justify-center gap-3 text-xs">
+            <button type="button" onclick="openCguModal()" class="text-emerald-400 hover:text-emerald-300 underline font-semibold cursor-pointer">
+                📜 Conditions Générales d’Utilisation (CGU)
+            </button>
+            <span>•</span>
+            <button type="button" onclick="openCguModal()" class="text-slate-300 hover:text-white underline cursor-pointer">
+                Mentions Légales &amp; Confidentialité (RGPD)
+            </button>
+        </div>
         <p>Jouer comporte des risques : endettement, isolement, dépendance. Pour être aidé, appelez le 09 74 75 13 13 (appel non surtaxé). Interdit aux mineurs (-18 ans).</p>
     </footer>
 
@@ -2097,6 +2153,14 @@
 
         function closeCheckoutModal() {
             document.getElementById("checkout-modal")?.classList.add("hidden");
+        }
+
+        function openCguModal() {
+            document.getElementById("cgu-modal")?.classList.remove("hidden");
+        }
+
+        function closeCguModal() {
+            document.getElementById("cgu-modal")?.classList.add("hidden");
         }
 
         function populateLeagueFilter() {
