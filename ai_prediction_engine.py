@@ -262,11 +262,12 @@ def fetch_live_match_telemetry(slug: str, event_id: str) -> Dict:
 
 
 def fetch_all_matches(max_matches: int = 250) -> List[Dict]:
-    """Récupère en parallèle tous les matchs en direct et à venir sous 24h via ESPN + classements."""
+    """Récupère en parallèle tous les matchs en direct et à venir sous 48h via ESPN + classements."""
     now_utc = datetime.now(timezone.utc)
-    horizon_utc = now_utc + timedelta(hours=26)
+    horizon_utc = now_utc + timedelta(hours=48)
     today_str = now_utc.strftime("%Y%m%d")
     tomorrow_str = (now_utc + timedelta(days=1)).strftime("%Y%m%d")
+    day2_str = (now_utc + timedelta(days=2)).strftime("%Y%m%d")
 
     standings_by_slug: Dict[str, Dict[str, Dict]] = {}
     with ThreadPoolExecutor(max_workers=10) as pool:
@@ -326,7 +327,7 @@ def fetch_all_matches(max_matches: int = 250) -> List[Dict]:
         found: List[Dict] = []
         url = f"https://site.api.espn.com/apis/site/v2/sports/soccer/{slug}/scoreboard"
 
-        for d_str in (today_str, tomorrow_str):
+        for d_str in (today_str, tomorrow_str, day2_str):
             try:
                 r = requests.get(url, params={"dates": d_str}, headers=BROWSER_HEADERS, timeout=5)
                 if r.status_code != 200:
@@ -506,7 +507,7 @@ def fetch_all_matches(max_matches: int = 250) -> List[Dict]:
             pass
 
     # Complément direct FotMob (couvre 100 % des matchs de Coupe de Grèce / Greek Cup)
-    for d_str in (today_str, tomorrow_str):
+    for d_str in (today_str, tomorrow_str, day2_str):
         try:
             fm_res = requests.get(
                 "https://www.fotmob.com/api/matches",
@@ -572,7 +573,11 @@ def fetch_all_matches(max_matches: int = 250) -> List[Dict]:
 
     # Complément direct TheSportsDB (fiable depuis GitHub Actions pour la Coupe de Grèce / Greek Cup)
     greek_cup_added = 0
-    for d_iso in (now_utc.strftime("%Y-%m-%d"), (now_utc + timedelta(days=1)).strftime("%Y-%m-%d")):
+    for d_iso in (
+        now_utc.strftime("%Y-%m-%d"),
+        (now_utc + timedelta(days=1)).strftime("%Y-%m-%d"),
+        (now_utc + timedelta(days=2)).strftime("%Y-%m-%d"),
+    ):
         try:
             tsdb_res = requests.get(
                 "https://www.thesportsdb.com/api/v1/json/3/eventsday.php",
@@ -725,7 +730,7 @@ def fetch_all_matches(max_matches: int = 250) -> List[Dict]:
     pre_cnt = len(ordered) - live_cnt
     now_hhmm = datetime.now().strftime("%H:%M")
     print(f"[{now_hhmm}] {live_cnt} match(s) en direct détecté(s).", flush=True)
-    print(f"[{now_hhmm}] {pre_cnt} match(s) à venir sous 24h trouvé(s).", flush=True)
+    print(f"[{now_hhmm}] {pre_cnt} match(s) à venir sous 48h trouvé(s).", flush=True)
 
     def _attach_weather_and_travel(m: Dict) -> Dict:
         dest = m.get("city") or m.get("venue") or ""
