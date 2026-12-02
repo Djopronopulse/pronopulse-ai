@@ -336,6 +336,11 @@
                             <option value="LIVE">🔴 En direct uniquement</option>
                             <option value="NS">🕒 À venir uniquement</option>
                         </select>
+                        <select id="sort-matches" onchange="renderMatches()" class="bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs font-semibold text-sky-300 focus:outline-none focus:border-emerald-500">
+                            <option value="KICKOFF_ASC">🕒 Début : Plus proche → Plus éloigné</option>
+                            <option value="KICKOFF_DESC">⏳ Début : Plus éloigné → Plus proche</option>
+                            <option value="CONFIDENCE">🛡️ Confiance IA : Meilleure note</option>
+                        </select>
                     </div>
                     <input id="search-team" name="pp_team_filter_nodata" type="text" readonly onfocus="this.removeAttribute('readonly')" autocomplete="new-password" autocorrect="off" autocapitalize="off" spellcheck="false" data-lpignore="true" data-form-type="other" oninput="renderMatches()" placeholder="🔍 Rechercher une équipe (ex: PSG, Arsenal, Betis...)" class="bg-slate-900 border border-slate-700 rounded-xl px-3.5 py-2 text-xs text-white placeholder-slate-400 focus:outline-none focus:border-emerald-500 sm:w-72">
                 </div>
@@ -1684,6 +1689,7 @@
 
             const leagueFilter = document.getElementById("filter-league")?.value || "ALL";
             const statusFilter = document.getElementById("filter-status")?.value || "ALL";
+            const sortOrder = document.getElementById("sort-matches")?.value || "KICKOFF_ASC";
             const search = (document.getElementById("search-team")?.value || "").trim().toLowerCase();
             const selectedLeagues = getSelectedLeagues();
             const favs = getUserFavorites();
@@ -1705,6 +1711,23 @@
                     if (!dropped) return false;
                 }
                 return true;
+            }).sort((a, b) => {
+                const effA = getEffectiveMatchStatus(a);
+                const effB = getEffectiveMatchStatus(b);
+                if (effA.status === "LIVE" && effB.status !== "LIVE") return -1;
+                if (effB.status === "LIVE" && effA.status !== "LIVE") return 1;
+
+                const tA = a.kickoff ? Date.parse(a.kickoff) : Number.MAX_SAFE_INTEGER;
+                const tB = b.kickoff ? Date.parse(b.kickoff) : Number.MAX_SAFE_INTEGER;
+                if (sortOrder === "KICKOFF_DESC") {
+                    return (isNaN(tB) ? 0 : tB) - (isNaN(tA) ? 0 : tA);
+                }
+                if (sortOrder === "CONFIDENCE") {
+                    const rankMap = { "A+": 4, "A": 3, "B": 2, "C": 1 };
+                    const diffConf = (rankMap[b.confidence_grade] || 0) - (rankMap[a.confidence_grade] || 0);
+                    if (diffConf !== 0) return diffConf;
+                }
+                return (isNaN(tA) ? Number.MAX_SAFE_INTEGER : tA) - (isNaN(tB) ? Number.MAX_SAFE_INTEGER : tB);
             });
 
             if (!filtered.length) {
