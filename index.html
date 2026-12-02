@@ -254,12 +254,12 @@
 <!-- ==================== [FIN BLOC 2 : PAGE D'ACCUEIL (#tab-home)] ==================== -->
 
 
-<!-- ==================== [DEBUT BLOC 3 : SELECTIONS & COMBINES (#tab-selections)] ==================== -->
+<!-- ==================== [DEBUT BLOC 3 : PAGE SELECTIONS & COMBINES (#tab-selections)] ==================== -->
         <section id="tab-selections" class="hidden space-y-6">
             <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div>
                     <h2 class="text-xl font-black text-white">🎯 Sélections IA &amp; Tickets Combinés</h2>
-                    <p class="text-xs text-slate-400">Plusieurs tickets combinés générés selon leur profil de risque (Confiance stricte ≤ 1.65, Double Chance Safe, Buts et Mixte/Value).</p>
+                    <p class="text-xs text-slate-400">Tickets générés par profil de risque : Combiné Confiance (cotes ≥ 1.18 priorisées par indice de confiance IA), Double Chance Safe, Buts et Mixte/Value.</p>
                 </div>
                 <div class="flex flex-wrap items-center gap-3 text-xs">
                     <div class="flex items-center gap-1.5">
@@ -277,33 +277,29 @@
                 </div>
             </div>
 
-            <!-- 4 Tickets Combinés -->
             <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
-                <!-- 1. Combiné Confiance (Cotes sécurisées <= 1.65 uniquement) -->
                 <div class="glass-panel rounded-2xl p-5 space-y-3 border-emerald-500/40 bg-gradient-to-br from-slate-900/95 to-emerald-950/20">
                     <div class="flex items-center justify-between gap-2">
                         <div>
-                            <h3 class="text-base font-extrabold text-emerald-300">🛡️ Combiné Confiance (Cotes ≤ 1.65)</h3>
-                            <p class="text-[11px] text-slate-400">Uniquement les notes A / A+ à faible variance</p>
+                            <h3 class="text-base font-extrabold text-emerald-300">🛡️ Combiné Confiance (Cotes 1.18 – 1.90)</h3>
+                            <p class="text-[11px] text-slate-400">Priorité aux meilleurs indices de confiance IA (A+ / A) avec cote mini 1.18</p>
                         </div>
                         <span id="conf-combo-badge" class="px-2.5 py-0.5 rounded-full bg-emerald-500 text-slate-950 font-black text-xs">Cote --</span>
                     </div>
                     <div id="conf-combo-container" class="space-y-2 text-xs"></div>
                 </div>
 
-                <!-- 2. Combiné Double Chance Safe -->
                 <div class="glass-panel rounded-2xl p-5 space-y-3 border-sky-500/40 bg-gradient-to-br from-slate-900/95 to-sky-950/20">
                     <div class="flex items-center justify-between gap-2">
                         <div>
                             <h3 class="text-base font-extrabold text-sky-300">🔒 Combiné Double Chance Safe</h3>
-                            <p class="text-[11px] text-slate-400">Sécurisation 1X / X2 sur les favoris</p>
+                            <p class="text-[11px] text-slate-400">Sécurisation 1X / X2 (cotes ≥ 1.15)</p>
                         </div>
                         <span id="safe-combo-badge" class="px-2.5 py-0.5 rounded-full bg-sky-500 text-slate-950 font-black text-xs">Cote --</span>
                     </div>
                     <div id="safe-combo-container" class="space-y-2 text-xs"></div>
                 </div>
 
-                <!-- 3. Combiné Buts & Spectacle -->
                 <div class="glass-panel rounded-2xl p-5 space-y-3 border-purple-500/40 bg-gradient-to-br from-slate-900/95 to-purple-950/20">
                     <div class="flex items-center justify-between gap-2">
                         <div>
@@ -315,12 +311,11 @@
                     <div id="goals-combo-container" class="space-y-2 text-xs"></div>
                 </div>
 
-                <!-- 4. Combiné Mixte / Value -->
                 <div class="glass-panel rounded-2xl p-5 space-y-3 border-amber-500/40 bg-gradient-to-br from-slate-900/95 to-amber-950/20">
                     <div class="flex items-center justify-between gap-2">
                         <div>
                             <h3 class="text-base font-extrabold text-amber-300">🔥 Combiné Mixte / Value</h3>
-                            <p class="text-[11px] text-slate-400">Cotes intermédiaires et belles opportunités</p>
+                            <p class="text-[11px] text-slate-400">Cotes intermédiaires et belles opportunités (1.55 – 2.50)</p>
                         </div>
                         <span id="mix-combo-badge" class="px-2.5 py-0.5 rounded-full bg-amber-500 text-slate-950 font-black text-xs">Cote --</span>
                     </div>
@@ -328,14 +323,12 @@
                 </div>
             </div>
 
-            <!-- Sélections individuelles -->
             <div class="space-y-2">
                 <h3 class="text-sm font-extrabold text-white">📌 Sélections Individuelles du Jour</h3>
                 <div id="selections-list" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
             </div>
         </section>
-<!-- ==================== [FIN BLOC 3 : SELECTIONS & COMBINES (#tab-selections)] ==================== -->
-
+<!-- ==================== [FIN BLOC 3 : PAGE SELECTIONS & COMBINES (#tab-selections)] ==================== -->
 
 <!-- ==================== [DEBUT BLOC 4 : MATCHS DU JOUR (#tab-matches)] ==================== -->
         <section id="tab-matches" class="hidden space-y-6">
@@ -1542,150 +1535,141 @@
         // ==================== [FIN SOUS-BLOC 10B : MATCHS DU JOUR, FILTRES, MARCHES & BUTEURS] ====================
 
 
-        // ==================== [DEBUT SOUS-BLOC 10C : CALCUL DES 4 TICKETS COMBINES] ====================
-        function renderComboCard(comboKey, containerId, badgeId, legs, stakePct, accentClass) {
-            GENERATED_COMBOS[comboKey] = legs;
-            const container = document.getElementById(containerId);
-            const badge = document.getElementById(badgeId);
-            if (!container || !badge) return;
-            if (!legs.length) {
-                badge.textContent = "Cote --";
-                container.innerHTML = `<p class="text-slate-400 italic">Aucune sélection éligible aux critères de sécurité pour ce ticket.</p>`;
-                return;
-            }
-            const totalOdd = legs.reduce((acc, item) => acc * Number(item.odd || 1.5), 1.0);
-            const stake = Math.max(1, USER_BANKROLL * stakePct);
-            const potentialWin = stake * totalOdd;
-            badge.textContent = `Cote ${totalOdd.toFixed(2)}`;
-            container.innerHTML = `
-                <div class="space-y-1.5">
-                    ${legs.map(l => `
-                        <div class="bg-slate-950/90 border border-slate-800 rounded-xl px-3 py-2 flex items-center justify-between gap-2">
-                            <div class="min-w-0">
-                                <p class="font-bold text-white truncate">${l.match}</p>
-                                <p class="text-[11px] font-semibold ${accentClass}">➜ ${l.pick}</p>
-                            </div>
-                            <span class="font-black text-white shrink-0">@${Number(l.odd || 1.5).toFixed(2)}</span>
-                        </div>`).join("")}
-                </div>
-                <div class="pt-2 border-t border-slate-800/80 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-300">
-                    <span>Mise (${Math.round(stakePct * 100)}% BK) : <strong class="text-white">${stake.toFixed(2)} €</strong> • Gain : <strong class="${accentClass}">${potentialWin.toFixed(2)} €</strong></span>
-                    <button type="button" onclick="loadComboToTipster('${comboKey}')" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-white font-bold cursor-pointer">
-                        🎫 Charger ce ticket
-                    </button>
-                </div>`;
+// ==================== [DEBUT SOUS-BLOC 10C : CALCUL DES 4 COMBINES] ====================
+        let GENERATED_COMBOS = { conf: [], safe: [], goals: [], mix: [] };
+
+        function getBestProbPct(m) {
+            const fp = m.final_probabilities || {};
+            const vals = [fp["1"], fp["N"], fp["2"]].map(v => parseFloat(String(v || "0").replace("%", "")) || 0);
+            return Math.max(...vals, 0);
+        }
+
+        function computeConfidenceScore(m, odd) {
+            const gradeBonus = m.confidence_grade === "A+" ? 30 : (m.confidence_grade === "A" ? 18 : 0);
+            const prob = getBestProbPct(m);
+            const valueBonus = (odd >= 1.35 && odd <= 1.85) ? 6 : 0;
+            return gradeBonus + prob + valueBonus;
         }
 
         function renderSelectionsTab() {
-            const activePool = ALL_MATCHES.filter(m => m.status_short !== "FT" && !m.locked);
-            const legsCount = parseInt(document.getElementById("combo-legs-count")?.value || "3", 10) || 3;
+            const legsCount = parseInt(document.getElementById("combo-legs-count")?.value || "3", 10);
+            const activePool = MATCHES.filter(m => !m.locked && m.status_short !== "FT");
 
-            // 1. Combiné Confiance : uniquement les sélections A / A+ avec cote sécurisée <= 1.65 (jamais de cote à 2.00)
+            // 1. Combiné Confiance : cote mini 1.18, accepte jusqu'à 1.90 si l'indice de confiance IA est fort
             const confCandidates = [];
-            for (const m of activePool) {
-                const odd = Number(m.bookmaker_odd || 1.85);
-                const grade = m.confidence_grade || "B";
-                if (["A+", "A"].includes(grade) && odd <= 1.65) {
+            activePool.forEach(m => {
+                const odd = Number(m.bookmaker_odd || 0);
+                const bestProb = getBestProbPct(m);
+                const isHighConf = m.confidence_grade === "A+" || m.confidence_grade === "A" || bestProb >= 58;
+                if (isHighConf && odd >= 1.18 && odd <= 1.90) {
                     confCandidates.push({
-                        match: `${m.home_team} - ${m.away_team}`,
-                        pick: m.recommended_pick || "Sélection Confiance",
-                        odd
+                        fixture_id: m.fixture_id,
+                        match_label: `${m.home_team} - ${m.away_team}`,
+                        pick: m.recommended_pick || `Victoire ${m.home_team}`,
+                        odd: odd,
+                        grade: m.confidence_grade || "A",
+                        score: computeConfidenceScore(m, odd)
                     });
                 } else {
-                    const dc = (m.secondary_markets && m.secondary_markets.double_chance) || {};
-                    const odd1x = Number((dc["1X"] && dc["1X"].odd) || 9.9);
-                    const oddx2 = Number((dc["X2"] && dc["X2"].odd) || 9.9);
-                    if (odd1x <= 1.45) {
+                    const dc = (m.secondary_markets || {}).double_chance || {};
+                    const dc1X = Number(dc["1X"]?.odd || 0);
+                    const dcX2 = Number(dc["X2"]?.odd || 0);
+                    if (isHighConf && dc1X >= 1.18 && dc1X <= 1.65) {
                         confCandidates.push({
-                            match: `${m.home_team} - ${m.away_team}`,
-                            pick: `Double Chance 1X (${m.home_team} ou Nul)`,
-                            odd: odd1x
+                            fixture_id: m.fixture_id,
+                            match_label: `${m.home_team} - ${m.away_team}`,
+                            pick: `Double Chance ${m.home_team} ou Nul`,
+                            odd: dc1X,
+                            grade: m.confidence_grade || "A",
+                            score: computeConfidenceScore(m, dc1X) - 2
                         });
-                    } else if (oddx2 <= 1.45) {
+                    } else if (isHighConf && dcX2 >= 1.18 && dcX2 <= 1.65) {
                         confCandidates.push({
-                            match: `${m.home_team} - ${m.away_team}`,
-                            pick: `Double Chance X2 (Nul ou ${m.away_team})`,
-                            odd: oddx2
+                            fixture_id: m.fixture_id,
+                            match_label: `${m.home_team} - ${m.away_team}`,
+                            pick: `Double Chance Nul ou ${m.away_team}`,
+                            odd: dcX2,
+                            grade: m.confidence_grade || "A",
+                            score: computeConfidenceScore(m, dcX2) - 2
                         });
                     }
                 }
-            }
-            const confLegs = confCandidates.sort((a, b) => a.odd - b.odd).slice(0, legsCount);
-            renderComboCard("conf", "conf-combo-container", "conf-combo-badge", confLegs, 0.025, "text-emerald-300");
+            });
+            // On trie par score de confiance décroissant (et non plus uniquement par la plus petite cote)
+            confCandidates.sort((a, b) => b.score - a.score);
+            const confLegs = confCandidates.slice(0, legsCount);
 
-            // 2. Combiné Double Chance Safe
+            // 2. Combiné Double Chance Safe (cotes >= 1.15)
             const safeLegs = activePool.map(m => {
-                const dc = (m.secondary_markets && m.secondary_markets.double_chance) || {};
-                const odd1x = Number((dc["1X"] && dc["1X"].odd) || 1.32);
-                const oddx2 = Number((dc["X2"] && dc["X2"].odd) || 1.65);
-                const pick1x = odd1x <= oddx2;
+                const dc = (m.secondary_markets || {}).double_chance || {};
+                const dc1X = Number(dc["1X"]?.odd || 1.25);
+                const dcX2 = Number(dc["X2"]?.odd || 1.35);
+                const pickHome = dc1X <= dcX2;
+                const chosenOdd = pickHome ? dc1X : dcX2;
                 return {
-                    match: `${m.home_team} - ${m.away_team}`,
-                    pick: pick1x ? `1X (${m.home_team} ou Nul)` : `X2 (Nul ou ${m.away_team})`,
-                    odd: pick1x ? odd1x : oddx2
+                    fixture_id: m.fixture_id,
+                    match_label: `${m.home_team} - ${m.away_team}`,
+                    pick: pickHome ? `Double Chance ${m.home_team} ou Nul` : `Double Chance Nul ou ${m.away_team}`,
+                    odd: chosenOdd,
+                    grade: m.confidence_grade || "A"
                 };
-            }).filter(x => x.odd <= 1.55).slice(0, legsCount);
-            renderComboCard("safe", "safe-combo-container", "safe-combo-badge", safeLegs, 0.02, "text-sky-300");
+            }).filter(x => x.odd >= 1.15 && x.odd <= 1.75).slice(0, legsCount);
 
             // 3. Combiné Buts & Spectacle
-            const goalsLegs = activePool.map((m, idx) => {
-                const g25 = (m.secondary_markets && m.secondary_markets.goals_25) || {};
-                const btts = (m.secondary_markets && m.secondary_markets.btts) || {};
-                if (idx % 2 === 0 && btts.yes && btts.yes.odd) {
-                    return {
-                        match: `${m.home_team} - ${m.away_team}`,
-                        pick: "Les 2 équipes marquent : Oui",
-                        odd: Number(btts.yes.odd)
-                    };
-                }
+            const goalsLegs = activePool.map(m => {
+                const g25 = ((m.secondary_markets || {}).goals_25 || {}).over || {};
+                const btts = ((m.secondary_markets || {}).btts || {}).yes || {};
+                const useOver = Number(g25.prob || 55) >= Number(btts.prob || 54);
                 return {
-                    match: `${m.home_team} - ${m.away_team}`,
-                    pick: "Plus de 2.5 buts",
-                    odd: Number((g25.over && g25.over.odd) || 1.75)
+                    fixture_id: m.fixture_id,
+                    match_label: `${m.home_team} - ${m.away_team}`,
+                    pick: useOver ? "Plus de 2.5 buts" : "Les 2 équipes marquent : Oui",
+                    odd: Number(useOver ? (g25.odd || 1.78) : (btts.odd || 1.75)),
+                    grade: m.confidence_grade || "B"
                 };
             }).slice(0, legsCount);
-            renderComboCard("goals", "goals-combo-container", "goals-combo-badge", goalsLegs, 0.015, "text-purple-300");
 
-            // 4. Combiné Mixte / Value (cotes > 1.60 ou mix marchés)
-            const mixLegs = activePool.map((m, idx) => {
-                const odd = Number(m.bookmaker_odd || 1.75);
-                if (odd >= 1.60) {
-                    return {
-                        match: `${m.home_team} - ${m.away_team}`,
-                        pick: m.recommended_pick || "Sélection Value",
-                        odd
-                    };
+            // 4. Combiné Mixte / Value
+            const mixLegs = activePool
+                .filter(m => Number(m.bookmaker_odd || 1.8) >= 1.55 && Number(m.bookmaker_odd || 1.8) <= 2.50)
+                .slice(0, legsCount)
+                .map(m => ({
+                    fixture_id: m.fixture_id,
+                    match_label: `${m.home_team} - ${m.away_team}`,
+                    pick: m.recommended_pick || `Victoire ${m.home_team}`,
+                    odd: Number(m.bookmaker_odd || 1.85),
+                    grade: m.confidence_grade || "B"
+                }));
+
+            GENERATED_COMBOS = { conf: confLegs, safe: safeLegs, goals: goalsLegs, mix: mixLegs };
+
+            renderComboCard("conf-combo-container", "conf-combo-badge", confLegs, 0.05, "conf", "Combiné Confiance IA");
+            renderComboCard("safe-combo-container", "safe-combo-badge", safeLegs, 0.05, "safe", "Combiné Double Chance Safe");
+            renderComboCard("goals-combo-container", "goals-combo-badge", goalsLegs, 0.03, "goals", "Combiné Buts & Spectacle");
+            renderComboCard("mix-combo-container", "mix-combo-badge", mixLegs, 0.025, "mix", "Combiné Mixte / Value");
+
+            const selList = document.getElementById("selections-list");
+            if (selList) {
+                if (!activePool.length) {
+                    selList.innerHTML = `<div class="col-span-full glass-panel rounded-2xl p-6 text-center text-xs text-slate-400">Connectez-vous ou activez votre accès pour voir les sélections débloquées.</div>`;
+                } else {
+                    selList.innerHTML = activePool.slice(0, 8).map(m => `
+                        <div class="glass-panel rounded-2xl p-4 flex items-center justify-between gap-3 border-slate-800">
+                            <div>
+                                <div class="text-[11px] text-slate-400">${escapeHtml(m.league)} • Confiance <strong class="text-emerald-300">${escapeHtml(m.confidence_grade || "B")}</strong></div>
+                                <div class="font-extrabold text-sm text-white">${escapeHtml(m.home_team)} vs ${escapeHtml(m.away_team)}</div>
+                                <div class="text-xs text-emerald-300 font-bold mt-0.5">${escapeHtml(m.recommended_pick || "Analyse IA")}</div>
+                            </div>
+                            <div class="text-right shrink-0 space-y-1.5">
+                                <div class="px-3 py-1 rounded-xl bg-emerald-500/15 border border-emerald-500/30 font-black text-emerald-300 text-xs">@ ${Number(m.bookmaker_odd || 1.65).toFixed(2)}</div>
+                                <button type="button" onclick="openMatchDetailModal(${m.fixture_id})" class="block w-full px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-[10px] font-bold text-white cursor-pointer">Marchés</button>
+                            </div>
+                        </div>
+                    `).join("");
                 }
-                const g25 = (m.secondary_markets && m.secondary_markets.goals_25) || {};
-                return {
-                    match: `${m.home_team} - ${m.away_team}`,
-                    pick: idx % 2 === 0 ? "Plus de 2.5 buts" : "Les 2 équipes marquent : Oui",
-                    odd: Number((g25.over && g25.over.odd) || 1.78)
-                };
-            }).slice(0, legsCount);
-            renderComboCard("mix", "mix-combo-container", "mix-combo-badge", mixLegs, 0.01, "text-amber-300");
-
-            const box = document.getElementById("selections-list");
-            if (!box) return;
-            box.innerHTML = activePool.map(m => {
-                const stake = (USER_BANKROLL * 0.015).toFixed(2);
-                const odd = Number(m.bookmaker_odd || 1.65).toFixed(2);
-                return `
-                <div class="glass-panel rounded-2xl p-4 space-y-2">
-                    <div class="flex items-center justify-between gap-2">
-                        <p class="text-[11px] text-slate-400 truncate">${m.league || ""}</p>
-                        <span class="px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 font-extrabold text-[10px]">Note ${m.confidence_grade || "B"}</span>
-                    </div>
-                    <p class="font-extrabold text-white text-sm">${m.home_team} vs ${m.away_team}</p>
-                    <div class="flex items-center justify-between pt-1">
-                        <span class="text-xs font-bold text-emerald-300">${m.recommended_pick || "Sélection IA"}</span>
-                        <span class="px-2.5 py-0.5 rounded-lg bg-emerald-500 text-slate-950 font-black text-xs">@${odd}</span>
-                    </div>
-                    <p class="text-[11px] text-slate-400">Mise : <strong class="text-white">${stake} €</strong></p>
-                </div>`;
-            }).join("");
+            }
         }
-        // ==================== [FIN SOUS-BLOC 10C : CALCUL DES 4 TICKETS COMBINES] ====================
+        // ==================== [FIN SOUS-BLOC 10C : CALCUL DES 4 COMBINES] ====================
 
 
         // ==================== [DEBUT SOUS-BLOC 10D : TIPSTERS, BILAN & VIP] ====================
