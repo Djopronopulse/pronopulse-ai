@@ -1,3 +1,4 @@
+<!-- ==================== [DEBUT BLOC 1 : EN-TETE, STYLES & NAVIGATION] ==================== -->
 <!DOCTYPE html>
 <html lang="fr" class="dark">
 <head>
@@ -116,8 +117,10 @@
 
     <!-- Contenu principal -->
     <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-8">
+<!-- ==================== [FIN BLOC 1 : EN-TETE, STYLES & NAVIGATION] ==================== -->
 
-        <!-- ================= ONGLET ACCUEIL ================= -->
+
+<!-- ==================== [DEBUT BLOC 2 : PAGE D'ACCUEIL (#tab-home)] ==================== -->
         <section id="tab-home" class="space-y-8">
             <div class="glass-panel rounded-3xl p-6 sm:p-10 border-emerald-500/30 space-y-5">
                 <div class="max-w-3xl space-y-4">
@@ -198,8 +201,10 @@
                 </div>
             </div>
         </section>
+<!-- ==================== [FIN BLOC 2 : PAGE D'ACCUEIL (#tab-home)] ==================== -->
 
-        <!-- ================= ONGLET SÉLECTIONS & COMBINÉS ================= -->
+
+<!-- ==================== [DEBUT BLOC 3 : SELECTIONS & COMBINES (#tab-selections)] ==================== -->
         <section id="tab-selections" class="hidden space-y-6">
             <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div>
@@ -279,8 +284,10 @@
                 <div id="selections-list" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
             </div>
         </section>
+<!-- ==================== [FIN BLOC 3 : SELECTIONS & COMBINES (#tab-selections)] ==================== -->
 
-        <!-- ================= ONGLET MATCHS DU JOUR ================= -->
+
+<!-- ==================== [DEBUT BLOC 4 : MATCHS DU JOUR (#tab-matches)] ==================== -->
         <section id="tab-matches" class="hidden space-y-6">
             <div class="flex flex-wrap items-center justify-between gap-2 bg-slate-950/70 border border-slate-800/90 rounded-2xl p-3">
                 <div class="flex flex-wrap items-center gap-2">
@@ -328,8 +335,10 @@
                 <div id="quick-combo-items" class="text-xs text-slate-400">Cliquez sur « + Ticket » ou choisissez un marché dans la fiche d'un match.</div>
             </div>
         </section>
+<!-- ==================== [FIN BLOC 4 : MATCHS DU JOUR (#tab-matches)] ==================== -->
 
-        <!-- ================= ONGLET TIPSTERS ================= -->
+
+<!-- ==================== [DEBUT BLOC 5 : ESPACE TIPSTERS (#tab-tipsters)] ==================== -->
         <section id="tab-tipsters" class="hidden space-y-6">
             <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
                 <!-- Constructeur de ticket Tipster -->
@@ -384,8 +393,10 @@
                 </div>
             </div>
         </section>
+<!-- ==================== [FIN BLOC 5 : ESPACE TIPSTERS (#tab-tipsters)] ==================== -->
 
-        <!-- ================= ONGLET BILAN ================= -->
+
+<!-- ==================== [DEBUT BLOC 6 : BILAN & PERFORMANCES (#tab-history)] ==================== -->
         <section id="tab-history" class="hidden space-y-6">
             <div class="glass-panel rounded-2xl p-6 space-y-5">
                 <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -408,8 +419,10 @@
                 <div id="history-list" class="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs"></div>
             </div>
         </section>
+<!-- ==================== [FIN BLOC 6 : BILAN & PERFORMANCES (#tab-history)] ==================== -->
 
-        <!-- ================= ONGLET VIP ================= -->
+
+<!-- ==================== [DEBUT BLOC 7 : ESPACE VIP (#tab-vip)] ==================== -->
         <section id="tab-vip" class="hidden space-y-6">
             <div class="glass-panel rounded-3xl p-6 sm:p-8 space-y-6 border-amber-500/30">
                 <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -454,8 +467,10 @@
                 </div>
             </div>
         </section>
+<!-- ==================== [FIN BLOC 7 : ESPACE VIP (#tab-vip)] ==================== -->
 
-        <!-- ================= ONGLET ADMIN COMPLET ================= -->
+
+<!-- ==================== [DEBUT BLOC 8 : TABLEAU DE BORD ADMIN (#tab-admin)] ==================== -->
         <section id="tab-admin" class="hidden space-y-6">
             <div class="glass-panel rounded-2xl p-6 space-y-5 border-rose-500/30">
                 <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -477,7 +492,10 @@
             </div>
         </section>
     </main>
+<!-- ==================== [FIN BLOC 8 : TABLEAU DE BORD ADMIN (#tab-admin)] ==================== -->
 
+
+<!-- ==================== [DEBUT BLOC 9 : MODALES & PIED DE PAGE LEGAL] ==================== -->
     <!-- Modale Connexion / Inscription -->
     <div id="auth-modal" onclick="if (event.target === this) closeAuthModal()" class="hidden fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-4">
         <div class="glass-panel rounded-2xl max-w-md w-full p-6 space-y-4 border-slate-700 text-xs">
@@ -618,8 +636,12 @@
             </div>
         </div>
     </div>
+<!-- ==================== [FIN BLOC 9 : MODALES & PIED DE PAGE LEGAL] ==================== -->
 
+
+<!-- ==================== [DEBUT BLOC 10 : LOGIQUE JAVASCRIPT & SUPABASE] ==================== -->
     <script>
+        // ==================== [DEBUT SOUS-BLOC 10A : CONFIG, ETAT GLOBAL & AUTHENTIFICATION] ====================
         const MEMORY_STORAGE = {};
         function safeGetStorage(key) {
             try {
@@ -1197,7 +1219,10 @@
             renderSelectionsTab();
             renderMatches();
         }
+        // ==================== [FIN SOUS-BLOC 10A : CONFIG, ETAT GLOBAL & AUTHENTIFICATION] ====================
 
+
+        // ==================== [DEBUT SOUS-BLOC 10B : MATCHS DU JOUR, FILTRES, MARCHES & BUTEURS] ====================
         function isWithinHorizon(m, horizon) {
             if (!m || !m.kickoff) return true;
             if (m.status_short === "LIVE") return true;
@@ -1380,44 +1405,6 @@
             return merged;
         }
 
-        function addTipsterPick(matchLabel, category, pickLabel, oddVal) {
-            TIPSTER_PICKS.push({
-                match: matchLabel,
-                category,
-                pick: pickLabel,
-                odd: Number(oddVal || 1.5).toFixed(2)
-            });
-            showToast(`Ajouté : ${pickLabel} (@${Number(oddVal || 1.5).toFixed(2)})`);
-            renderTipstersTab();
-        }
-
-        function removeTipsterPick(index) {
-            if (index < 0 || index >= TIPSTER_PICKS.length) return;
-            const removed = TIPSTER_PICKS[index];
-            TIPSTER_PICKS.splice(index, 1);
-            showToast(`Retiré : ${removed.pick}`);
-            renderTipstersTab();
-        }
-
-        function clearTipsterPicks() {
-            TIPSTER_PICKS = [];
-            renderTipstersTab();
-            showToast("Ticket vidé.");
-        }
-
-        function loadComboToTipster(comboKey) {
-            const legs = GENERATED_COMBOS[comboKey] || [];
-            if (!legs.length) return;
-            TIPSTER_PICKS = legs.map(l => ({
-                match: l.match,
-                category: "Combiné IA",
-                pick: l.pick,
-                odd: Number(l.odd || 1.5).toFixed(2)
-            }));
-            switchTab("tipsters");
-            showToast(`Ticket chargé (${legs.length} sélections) — vous pouvez retirer ou ajouter des matchs.`);
-        }
-
         function openMatchDetailModal(fixtureId) {
             const m = ALL_MATCHES.find(x => x.fixture_id === fixtureId);
             const body = document.getElementById("match-modal-body");
@@ -1502,7 +1489,10 @@
         function closeMatchModal() {
             document.getElementById("match-detail-modal")?.classList.add("hidden");
         }
+        // ==================== [FIN SOUS-BLOC 10B : MATCHS DU JOUR, FILTRES, MARCHES & BUTEURS] ====================
 
+
+        // ==================== [DEBUT SOUS-BLOC 10C : CALCUL DES 4 TICKETS COMBINES] ====================
         function renderComboCard(comboKey, containerId, badgeId, legs, stakePct, accentClass) {
             GENERATED_COMBOS[comboKey] = legs;
             const container = document.getElementById(containerId);
@@ -1644,6 +1634,47 @@
                     <p class="text-[11px] text-slate-400">Mise : <strong class="text-white">${stake} €</strong></p>
                 </div>`;
             }).join("");
+        }
+        // ==================== [FIN SOUS-BLOC 10C : CALCUL DES 4 TICKETS COMBINES] ====================
+
+
+        // ==================== [DEBUT SOUS-BLOC 10D : TIPSTERS, BILAN & VIP] ====================
+        function addTipsterPick(matchLabel, category, pickLabel, oddVal) {
+            TIPSTER_PICKS.push({
+                match: matchLabel,
+                category,
+                pick: pickLabel,
+                odd: Number(oddVal || 1.5).toFixed(2)
+            });
+            showToast(`Ajouté : ${pickLabel} (@${Number(oddVal || 1.5).toFixed(2)})`);
+            renderTipstersTab();
+        }
+
+        function removeTipsterPick(index) {
+            if (index < 0 || index >= TIPSTER_PICKS.length) return;
+            const removed = TIPSTER_PICKS[index];
+            TIPSTER_PICKS.splice(index, 1);
+            showToast(`Retiré : ${removed.pick}`);
+            renderTipstersTab();
+        }
+
+        function clearTipsterPicks() {
+            TIPSTER_PICKS = [];
+            renderTipstersTab();
+            showToast("Ticket vidé.");
+        }
+
+        function loadComboToTipster(comboKey) {
+            const legs = GENERATED_COMBOS[comboKey] || [];
+            if (!legs.length) return;
+            TIPSTER_PICKS = legs.map(l => ({
+                match: l.match,
+                category: "Combiné IA",
+                pick: l.pick,
+                odd: Number(l.odd || 1.5).toFixed(2)
+            }));
+            switchTab("tipsters");
+            showToast(`Ticket chargé (${legs.length} sélections) — vous pouvez retirer ou ajouter des matchs.`);
         }
 
         function renderTipstersTab() {
@@ -1854,7 +1885,10 @@
                 <p class="font-bold text-white">${CURRENT_USER.email}</p>
                 <p class="text-amber-300 font-extrabold mt-0.5">Statut : ${CURRENT_USER.vip_plan || "Gratuit"} (${exp})</p>`;
         }
+        // ==================== [FIN SOUS-BLOC 10D : TIPSTERS, BILAN & VIP] ====================
 
+
+        // ==================== [DEBUT SOUS-BLOC 10E : ADMINISTRATION & CHARGEMENT DONNEES] ====================
         async function loadAdminUsers() {
             if (sbClient && !isSandboxedPreview()) {
                 try {
@@ -2036,6 +2070,8 @@
             loadTipsterPosts();
             renderVipTab();
         });
+        // ==================== [FIN SOUS-BLOC 10E : ADMINISTRATION & CHARGEMENT DONNEES] ====================
     </script>
 </body>
 </html>
+<!-- ==================== [FIN BLOC 10 : LOGIQUE JAVASCRIPT & SUPABASE] ==================== -->
