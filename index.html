@@ -291,13 +291,84 @@
 
         <!-- Onglet Tipsters -->
         <section id="tab-tipsters" class="hidden space-y-4">
-            <div class="glass-panel rounded-2xl p-6 space-y-3">
+            <div class="glass-panel rounded-2xl p-6 space-y-4">
                 <div class="flex items-center justify-between">
                     <h2 class="text-lg font-black text-white">🏆 Espace Tipsters</h2>
                     <button type="button" onclick="clearTipsterPicks()" class="px-3 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-bold text-slate-300 cursor-pointer">Tout effacer</button>
                 </div>
                 <p class="text-xs text-slate-300">Sélectionnez un match et une option dans la fiche détaillée pour composer un ticket. Vous pouvez retirer une ligne à tout moment avec ✕ pour la modifier.</p>
-            <!-- Toast de notification -->
+                <div id="tipster-selection-preview" class="text-xs text-slate-400">Aucune sélection ajoutée pour le moment.</div>
+            </div>
+        </section>
+
+        <!-- Onglet Bilan -->
+        <section id="tab-history" class="hidden space-y-6">
+            <div class="glass-panel rounded-2xl p-6 space-y-4">
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div>
+                        <h2 class="text-xl font-black text-white">📈 Bilan &amp; Suivi des Performances</h2>
+                        <p class="text-xs text-slate-400">Synthèse des rencontres suivies, matchs terminés (FT) et statistiques globales.</p>
+                    </div>
+                    <select id="history-filter-status" onchange="renderHistoryTab()" class="bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs font-semibold text-white">
+                        <option value="ALL">📊 Tous les matchs</option>
+                        <option value="FT">✅ Terminés (FT)</option>
+                        <option value="LIVE">🔴 En cours</option>
+                        <option value="NS">🕒 À venir</option>
+                    </select>
+                </div>
+                <div id="history-summary" class="text-xs text-emerald-300 font-bold bg-slate-950/80 border border-slate-800 rounded-xl p-3"></div>
+                <div id="history-list" class="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs"></div>
+            </div>
+        </section>
+
+        <!-- Onglet VIP -->
+        <section id="tab-vip" class="hidden space-y-6">
+            <div class="glass-panel rounded-2xl p-6 space-y-3 border-amber-500/30">
+                <h2 class="text-xl font-black text-amber-300">👑 Accès VIP &amp; Analyses Complètes</h2>
+                <p class="text-xs text-slate-300">Débloquez l'ensemble des marchés détaillés, buteurs et combinés en temps réel.</p>
+            </div>
+        </section>
+
+        <!-- Onglet Admin -->
+        <section id="tab-admin" class="hidden space-y-6">
+            <div class="glass-panel rounded-2xl p-6 space-y-4 border-rose-500/30">
+                <div class="flex items-center justify-between gap-2">
+                    <h2 class="text-xl font-black text-rose-300">🛡️ Administration — Membres &amp; Accès</h2>
+                    <button type="button" onclick="loadAdminUsers()" class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-bold text-white cursor-pointer">🔄 Actualiser</button>
+                </div>
+                <div id="admin-users-list" class="space-y-2 text-xs"></div>
+            </div>
+        </section>
+    </main>
+
+    <!-- Modale Connexion -->
+    <div id="auth-modal" onclick="if (event.target === this) closeAuthModal()" class="hidden fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="glass-panel rounded-2xl max-w-md w-full p-6 space-y-4 border-slate-700 text-xs">
+            <div class="flex items-center justify-between border-b border-slate-800 pb-3">
+                <h3 class="text-base font-black text-white">🔐 Connexion / Accès Membre</h3>
+                <button type="button" onclick="closeAuthModal()" class="px-2.5 py-1 rounded-lg bg-slate-800 text-white font-bold cursor-pointer">✕</button>
+            </div>
+            <div class="space-y-3">
+                <div>
+                    <label for="auth-email" class="block text-slate-300 font-semibold mb-1">Adresse e-mail</label>
+                    <input id="auth-email" type="email" placeholder="membre@exemple.fr" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white">
+                </div>
+                <button type="button" onclick="submitAuthForm()" class="w-full py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black cursor-pointer">Valider la connexion</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modale Détail Match -->
+    <div id="match-detail-modal" onclick="if (event.target === this) closeMatchModal()" class="hidden fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
+        <div class="glass-panel rounded-2xl max-w-2xl w-full max-h-[90vh] overflow-y-auto p-6 space-y-4 border-slate-700 text-xs">
+            <div class="flex items-center justify-end border-b border-slate-800 pb-2">
+                <button type="button" onclick="closeMatchModal()" class="px-3 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-white font-bold cursor-pointer">✕ Fermer</button>
+            </div>
+            <div id="match-modal-body" class="space-y-4"></div>
+        </div>
+    </div>
+
+    <!-- Toast de notification -->
     <div id="toast-box" class="hidden fixed bottom-5 right-5 z-50 bg-slate-900 border border-emerald-500/50 text-white text-xs font-semibold px-4 py-3 rounded-xl shadow-2xl"></div>
 
     <!-- Pied de page légal complet -->
@@ -448,6 +519,10 @@
 
         let CURRENT_USER = null;
         let ALL_MATCHES = [];
+        let ADMIN_USERS = [
+            { email: "admin@pronopulse.ai", username: "admin", role: "admin", vip_plan: "Admin VIP" },
+            { email: "membre.demo@pronopulse.ai", username: "membre_demo", role: "member", vip_plan: "Gratuit" }
+        ];
         let USER_BANKROLL = parseFloat(safeGetStorage("pp_bankroll") || "200") || 200;
         let TIPSTER_PICKS = [];
         let ACTIVE_QUICK_CHIP = "ALL";
@@ -663,7 +738,7 @@
             } else if (resolvedTab === "history") {
                 renderHistoryTab();
             } else if (resolvedTab === "admin") {
-                renderAdminTab();
+                loadAdminUsers();
             }
         }
 
@@ -675,12 +750,42 @@
             document.getElementById("auth-modal")?.classList.add("hidden");
         }
 
-        function openCguModal() {
-            document.getElementById("cgu-modal")?.classList.remove("hidden");
+        function applyUserSession(userObj, notify = false) {
+            CURRENT_USER = userObj || null;
+            if (CURRENT_USER) {
+                safeSetStorage("pp_session_user", JSON.stringify(CURRENT_USER));
+                const isAdmin = CURRENT_USER.role === "admin" || String(CURRENT_USER.email || "").toLowerCase() === "admin@pronopulse.ai";
+                document.getElementById("btn-open-auth")?.classList.add("hidden");
+                const badge = document.getElementById("user-badge");
+                badge?.classList.remove("hidden");
+                badge?.classList.add("flex");
+                document.getElementById("user-name-label").textContent = CURRENT_USER.username || "Membre";
+                document.getElementById("user-plan-badge").textContent = isAdmin ? "ADMIN" : (CURRENT_USER.vip_plan || "Membre");
+                document.getElementById("nav-admin")?.classList.toggle("hidden", !isAdmin);
+                document.getElementById("mnav-admin")?.classList.toggle("hidden", !isAdmin);
+                if (isAdmin) loadAdminUsers();
+                if (notify) showToast("Connexion réussie.");
+            } else {
+                safeSetStorage("pp_session_user", "");
+                document.getElementById("btn-open-auth")?.classList.remove("hidden");
+                const badge = document.getElementById("user-badge");
+                badge?.classList.add("hidden");
+                badge?.classList.remove("flex");
+                document.getElementById("nav-admin")?.classList.add("hidden");
+                document.getElementById("mnav-admin")?.classList.add("hidden");
+            }
         }
 
-        function closeCguModal() {
-            document.getElementById("cgu-modal")?.classList.add("hidden");
+        function restoreSavedSession() {
+            try {
+                const raw = safeGetStorage("pp_session_user");
+                if (raw) {
+                    const parsed = JSON.parse(raw);
+                    if (parsed && parsed.email) {
+                        applyUserSession(parsed, false);
+                    }
+                }
+            } catch (e) {}
         }
 
         function submitAuthForm() {
@@ -690,31 +795,17 @@
                 return;
             }
             const isAdmin = email.toLowerCase() === "admin@pronopulse.ai";
-            CURRENT_USER = {
+            applyUserSession({
                 email,
                 username: email.split("@")[0],
-                role: isAdmin ? "admin" : "member"
-            };
-            document.getElementById("btn-open-auth")?.classList.add("hidden");
-            const badge = document.getElementById("user-badge");
-            badge?.classList.remove("hidden");
-            badge?.classList.add("flex");
-            document.getElementById("user-name-label").textContent = CURRENT_USER.username;
-            document.getElementById("user-plan-badge").textContent = isAdmin ? "ADMIN" : "Membre";
-            document.getElementById("nav-admin")?.classList.toggle("hidden", !isAdmin);
-            document.getElementById("mnav-admin")?.classList.toggle("hidden", !isAdmin);
+                role: isAdmin ? "admin" : "member",
+                vip_plan: isAdmin ? "Admin VIP" : "Membre"
+            }, true);
             closeAuthModal();
-            showToast("Connexion réussie.");
         }
 
         function logoutUser() {
-            CURRENT_USER = null;
-            document.getElementById("btn-open-auth")?.classList.remove("hidden");
-            const badge = document.getElementById("user-badge");
-            badge?.classList.add("hidden");
-            badge?.classList.remove("flex");
-            document.getElementById("nav-admin")?.classList.add("hidden");
-            document.getElementById("mnav-admin")?.classList.add("hidden");
+            applyUserSession(null, false);
             showToast("Déconnexion effectuée.");
         }
 
@@ -1077,16 +1168,61 @@
 
         function renderHistoryTab() {
             const box = document.getElementById("history-summary");
+            const listEl = document.getElementById("history-list");
+            const filterSt = document.getElementById("history-filter-status")?.value || "ALL";
+            const filtered = ALL_MATCHES.filter(m => filterSt === "ALL" || m.status_short === filterSt);
+
             if (box) {
-                box.textContent = `${ALL_MATCHES.length} matchs suivis dans le catalogue courant.`;
+                const ftCount = ALL_MATCHES.filter(m => m.status_short === "FT").length;
+                const liveCount = ALL_MATCHES.filter(m => m.status_short === "LIVE").length;
+                box.textContent = `${ALL_MATCHES.length} matchs au total • ${ftCount} terminés (FT) • ${liveCount} en cours • ${filtered.length} affichés.`;
             }
+            if (listEl) {
+                if (!filtered.length) {
+                    listEl.innerHTML = `<div class="col-span-full bg-slate-950/70 border border-slate-800 rounded-xl p-4 text-slate-400">Aucun match dans cette catégorie pour le moment.</div>`;
+                    return;
+                }
+                listEl.innerHTML = filtered.map(m => `
+                    <div class="bg-slate-950/85 border border-slate-800 rounded-xl p-3 flex items-center justify-between gap-2">
+                        <div class="min-w-0">
+                            <p class="font-bold text-white truncate">${m.home_team} vs ${m.away_team}</p>
+                            <p class="text-[11px] text-slate-400">${m.league || ""} • ${m.recommended_pick || "Analyse"}</p>
+                        </div>
+                        <span class="px-2.5 py-1 rounded-lg bg-slate-900 border border-slate-700 font-black text-emerald-300 shrink-0">${m.status_short || "NS"} • @${Number(m.bookmaker_odd || 1.65).toFixed(2)}</span>
+                    </div>
+                `).join("");
+            }
+        }
+
+        async function loadAdminUsers() {
+            if (sbClient && !isSandboxedPreview()) {
+                try {
+                    const { data, error } = await sbClient
+                        .from("profiles")
+                        .select("email, username, role, vip_plan, is_vip")
+                        .order("created_at", { ascending: false })
+                        .limit(50);
+                    if (!error && Array.isArray(data) && data.length > 0) {
+                        ADMIN_USERS = data;
+                    }
+                } catch (e) {}
+            }
+            renderAdminTab();
         }
 
         function renderAdminTab() {
             const box = document.getElementById("admin-users-list");
-            if (box) {
-                box.innerHTML = `<div class="bg-slate-950 border border-slate-800 rounded-xl p-3">Compte actif : <strong>${CURRENT_USER ? CURRENT_USER.email : "Aucun"}</strong></div>`;
-            }
+            if (!box) return;
+            const rows = ADMIN_USERS.map(u => `
+                <div class="bg-slate-950 border border-slate-800 rounded-xl p-3 flex items-center justify-between gap-2">
+                    <div>
+                        <p class="font-bold text-white">${u.username || u.email}</p>
+                        <p class="text-[11px] text-slate-400">${u.email}</p>
+                    </div>
+                    <span class="px-2.5 py-1 rounded-lg bg-slate-900 border border-slate-700 text-amber-300 font-bold">${String(u.role || "member").toUpperCase()} • ${u.vip_plan || "Gratuit"}</span>
+                </div>
+            `).join("");
+            box.innerHTML = `<div class="mb-2 text-slate-400">Compte actif : <strong class="text-white">${CURRENT_USER ? CURRENT_USER.email : "Aucun"}</strong></div>` + rows;
         }
 
         async function loadMatchesData() {
@@ -1135,8 +1271,9 @@
             if (yearEl) yearEl.textContent = String(new Date().getFullYear());
             const favBadge = document.getElementById("fav-count-badge");
             if (favBadge) favBadge.textContent = String(getFavorites().length);
+            restoreSavedSession();
             loadMatchesData();
         });
     </script>
 </body>
-</html></selection-tag>
+</html>
