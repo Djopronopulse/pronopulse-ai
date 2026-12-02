@@ -1559,10 +1559,19 @@
             const odds1n2 = m.bookmaker_odds || { home: 2.0, draw: 3.4, away: 3.5 };
             const dc = (m.secondary_markets && m.secondary_markets.double_chance) || {};
             const g25 = (m.secondary_markets && m.secondary_markets.goals_25) || {};
+            const gAll = (m.secondary_markets && m.secondary_markets.goals_lines) || {};
             const btts = (m.secondary_markets && m.secondary_markets.btts) || {};
             const scorers = buildFullGoalscorersList(m);
             const absInfo = getMatchAbsentsInfo(m);
             const analysisBlocks = buildDetailedAnalysisFallback(m);
+
+            const goalLines = [
+                { line: "0.5", over: (gAll["0.5"] && gAll["0.5"].over) || 1.08, under: (gAll["0.5"] && gAll["0.5"].under) || 7.50 },
+                { line: "1.5", over: (gAll["1.5"] && gAll["1.5"].over) || 1.32, under: (gAll["1.5"] && gAll["1.5"].under) || 3.25 },
+                { line: "2.5", over: (gAll["2.5"] && gAll["2.5"].over) || (g25.over && g25.over.odd) || 1.80, under: (gAll["2.5"] && gAll["2.5"].under) || (g25.under && g25.under.odd) || 1.95 },
+                { line: "3.5", over: (gAll["3.5"] && gAll["3.5"].over) || 2.85, under: (gAll["3.5"] && gAll["3.5"].under) || 1.40 },
+                { line: "4.5", over: (gAll["4.5"] && gAll["4.5"].over) || 5.20, under: (gAll["4.5"] && gAll["4.5"].under) || 1.15 }
+            ];
 
             body.innerHTML = `
                 <div class="space-y-2">
@@ -1615,39 +1624,18 @@
                 </div>
 
                 <div class="space-y-2">
-                    <p class="font-extrabold text-white">🏆 Vainqueur du match (1N2)</p>
-                    <div class="grid grid-cols-3 gap-2">
-                        <button type="button" onclick="addTipsterPick('${escapeHtml(label)}', 'Vainqueur', '1 — ${escapeHtml(m.home_team)}', ${odds1n2.home || 2.0})" class="p-2.5 rounded-xl bg-slate-900 hover:bg-emerald-500/20 border border-slate-700 text-left cursor-pointer">
-                            <div class="text-[11px] text-slate-300 truncate">1 (${escapeHtml(m.home_team)})</div>
-                            <div class="font-black text-emerald-300">@${Number(odds1n2.home || 2.0).toFixed(2)}</div>
-                        </button>
-                        <button type="button" onclick="addTipsterPick('${escapeHtml(label)}', 'Vainqueur', 'N — Match Nul', ${odds1n2.draw || 3.4})" class="p-2.5 rounded-xl bg-slate-900 hover:bg-emerald-500/20 border border-slate-700 text-left cursor-pointer">
-                            <div class="text-[11px] text-slate-300">N (Nul)</div>
-                            <div class="font-black text-emerald-300">@${Number(odds1n2.draw || 3.4).toFixed(2)}</div>
-                        </button>
-                        <button type="button" onclick="addTipsterPick('${escapeHtml(label)}', 'Vainqueur', '2 — ${escapeHtml(m.away_team)}', ${odds1n2.away || 3.5})" class="p-2.5 rounded-xl bg-slate-900 hover:bg-emerald-500/20 border border-slate-700 text-left cursor-pointer">
-                            <div class="text-[11px] text-slate-300 truncate">2 (${escapeHtml(m.away_team)})</div>
-                            <div class="font-black text-emerald-300">@${Number(odds1n2.away || 3.5).toFixed(2)}</div>
-                        </button>
-                    </div>
-                </div>
-
-                <div class="space-y-2">
-                    <p class="font-extrabold text-white">🛡️ Double Chance</p>
-                    <div class="grid grid-cols-3 gap-2">
-                        <button type="button" onclick="addTipsterPick('${escapeHtml(label)}', 'Double Chance', '1X', ${(dc["1X"] && dc["1X"].odd) || 1.25})" class="p-2 rounded-xl bg-slate-900 hover:bg-sky-500/20 border border-slate-700 cursor-pointer">1X • @${Number((dc["1X"] && dc["1X"].odd) || 1.25).toFixed(2)}</button>
-                        <button type="button" onclick="addTipsterPick('${escapeHtml(label)}', 'Double Chance', '12', ${(dc["12"] && dc["12"].odd) || 1.28})" class="p-2 rounded-xl bg-slate-900 hover:bg-sky-500/20 border border-slate-700 cursor-pointer">12 • @${Number((dc["12"] && dc["12"].odd) || 1.28).toFixed(2)}</button>
-                        <button type="button" onclick="addTipsterPick('${escapeHtml(label)}', 'Double Chance', 'X2', ${(dc["X2"] && dc["X2"].odd) || 1.75})" class="p-2 rounded-xl bg-slate-900 hover:bg-sky-500/20 border border-slate-700 cursor-pointer">X2 • @${Number((dc["X2"] && dc["X2"].odd) || 1.75).toFixed(2)}</button>
-                    </div>
-                </div>
-
-                <div class="space-y-2">
-                    <p class="font-extrabold text-white">⚽ Nombre de buts (+ / -)</p>
-                    <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                        <button type="button" onclick="addTipsterPick('${escapeHtml(label)}', 'Buts', '+0.5 buts', 1.10)" class="p-2 rounded-xl bg-slate-900 hover:bg-emerald-500/20 border border-slate-700 cursor-pointer">+0.5 • @1.10</button>
-                        <button type="button" onclick="addTipsterPick('${escapeHtml(label)}', 'Buts', '+1.5 buts', 1.32)" class="p-2 rounded-xl bg-slate-900 hover:bg-emerald-500/20 border border-slate-700 cursor-pointer">+1.5 • @1.32</button>
-                        <button type="button" onclick="addTipsterPick('${escapeHtml(label)}', 'Buts', '+2.5 buts', ${(g25.over && g25.over.odd) || 1.80})" class="p-2 rounded-xl bg-slate-900 hover:bg-emerald-500/20 border border-slate-700 cursor-pointer">+2.5 • @${Number((g25.over && g25.over.odd) || 1.80).toFixed(2)}</button>
-                        <button type="button" onclick="addTipsterPick('${escapeHtml(label)}', 'Buts', '-2.5 buts', ${(g25.under && g25.under.odd) || 1.95})" class="p-2 rounded-xl bg-slate-900 hover:bg-emerald-500/20 border border-slate-700 cursor-pointer">-2.5 • @${Number((g25.under && g25.under.odd) || 1.95).toFixed(2)}</button>
+                    <p class="font-extrabold text-white">⚽ Nombre de buts (+0.5 à +4.5 / -0.5 à -4.5)</p>
+                    <div class="grid grid-cols-2 sm:grid-cols-5 gap-2">
+                        ${goalLines.map(gl => `
+                            <div class="space-y-1.5">
+                                <button type="button" onclick="addTipsterPick('${escapeHtml(label)}', 'Buts', '+${gl.line} buts', ${Number(gl.over).toFixed(2)})" class="w-full p-2 rounded-xl bg-slate-900 hover:bg-emerald-500/20 border border-slate-700 text-emerald-300 font-bold cursor-pointer">
+                                    +${gl.line} • @${Number(gl.over).toFixed(2)}
+                                </button>
+                                <button type="button" onclick="addTipsterPick('${escapeHtml(label)}', 'Buts', '-${gl.line} buts', ${Number(gl.under).toFixed(2)})" class="w-full p-2 rounded-xl bg-slate-900 hover:bg-sky-500/20 border border-slate-700 text-sky-300 font-bold cursor-pointer">
+                                    -${gl.line} • @${Number(gl.under).toFixed(2)}
+                                </button>
+                            </div>
+                        `).join("")}
                     </div>
                 </div>
 
