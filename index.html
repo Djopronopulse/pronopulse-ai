@@ -170,7 +170,7 @@
                             </div>
                             <div class="bg-slate-950/85 border border-slate-800 rounded-xl px-3.5 py-2.5 flex items-center gap-2">
                                 <span class="text-emerald-400 font-black text-base">✓</span>
-                                <span class="text-slate-200 font-semibold">Probabilités, cotes &amp; buteurs inclus</span>
+                                <span class="text-slate-200 font-semibold">Absents, cotes &amp; buteurs inclus</span>
                             </div>
                             <div class="bg-slate-950/85 border border-slate-800 rounded-xl px-3.5 py-2.5 flex items-center gap-2">
                                 <span class="text-emerald-400 font-black text-base">✓</span>
@@ -206,8 +206,8 @@
                 </div>
                 <div class="glass-panel rounded-2xl p-5 space-y-2 border-sky-500/20">
                     <div class="w-10 h-10 rounded-xl bg-sky-500/15 text-sky-300 flex items-center justify-center text-xl">🧠</div>
-                    <h3 class="font-extrabold text-sm text-white">Analyse Multi-Critères</h3>
-                    <p class="text-xs text-slate-300 leading-relaxed">Classements, dynamiques, conditions météo au stade, cotes et probabilités réunies sur une même fiche.</p>
+                    <h3 class="font-extrabold text-sm text-white">Absents &amp; Météo</h3>
+                    <p class="text-xs text-slate-300 leading-relaxed">Infirmerie, suspensions, conditions météo au stade, cotes et probabilités réunies sur chaque fiche.</p>
                 </div>
                 <div class="glass-panel rounded-2xl p-5 space-y-2 border-amber-500/20">
                     <div class="w-10 h-10 rounded-xl bg-amber-500/15 text-amber-300 flex items-center justify-center text-xl">👟</div>
@@ -216,8 +216,8 @@
                 </div>
                 <div class="glass-panel rounded-2xl p-5 space-y-2 border-purple-500/20">
                     <div class="w-10 h-10 rounded-xl bg-purple-500/15 text-purple-300 flex items-center justify-center text-xl">🏆</div>
-                    <h3 class="font-extrabold text-sm text-white">Communauté Tipsters</h3>
-                    <p class="text-xs text-slate-300 leading-relaxed">Composez et publiez vos tickets simples ou combinés, modifiez chaque ligne avec ✕ et suivez les membres.</p>
+                    <h3 class="font-extrabold text-sm text-white">Combinés à 09h00</h3>
+                    <p class="text-xs text-slate-300 leading-relaxed">Chaque matin à 09h00, nos 4 tickets combinés du jour sont publiés avec accès direct à l'analyse de chaque affiche.</p>
                 </div>
             </div>
 
@@ -245,8 +245,8 @@
                     </div>
                     <div class="bg-slate-950/80 border border-slate-800 rounded-2xl p-4 space-y-1.5">
                         <span class="text-amber-400 font-black">ÉTAPE 03</span>
-                        <h4 class="font-extrabold text-white text-sm">Consultez les marchés &amp; publiez</h4>
-                        <p class="text-slate-300 leading-relaxed">Accédez au pronostic IA, aux cotes, aux buteurs et composez vos tickets dans l'espace Tipsters.</p>
+                        <h4 class="font-extrabold text-white text-sm">Consultez absents, cotes &amp; buteurs</h4>
+                        <p class="text-slate-300 leading-relaxed">Accédez à l'analyse détaillée complète et composez vos tickets dans l'espace Tipsters.</p>
                     </div>
                 </div>
             </div>
@@ -256,15 +256,20 @@
 
 <!-- ==================== [DEBUT BLOC 3 : PAGE SELECTIONS & COMBINES (#tab-selections)] ==================== -->
         <section id="tab-selections" class="hidden space-y-6">
-            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                <div>
-                    <h2 class="text-xl font-black text-white">🎯 Sélections IA &amp; Tickets Combinés</h2>
-                    <p class="text-xs text-slate-400">Tickets générés par profil de risque : Combiné Confiance (cotes ≥ 1.18 priorisées par indice de confiance IA), Double Chance Safe, Buts et Mixte/Value.</p>
+            <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+                <div class="space-y-1">
+                    <div class="flex flex-wrap items-center gap-2">
+                        <h2 class="text-xl font-black text-white">🎯 Sélections IA &amp; Tickets Combinés</h2>
+                        <span id="combo-daily-schedule-badge" class="px-2.5 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/35 text-emerald-300 text-[11px] font-bold">
+                            🕘 Édition quotidienne publiée à 09h00
+                        </span>
+                    </div>
+                    <p class="text-xs text-slate-400">Publiés 1 fois par jour à 09h00 • Cliquez sur n'importe quel match d'un ticket pour ouvrir son analyse détaillée complète.</p>
                 </div>
                 <div class="flex flex-wrap items-center gap-3 text-xs">
                     <div class="flex items-center gap-1.5">
                         <label for="combo-legs-count" class="text-slate-400 font-semibold">Matchs/Ticket :</label>
-                        <select id="combo-legs-count" onchange="renderSelectionsTab()" class="bg-slate-950 border border-slate-700 rounded-xl px-2.5 py-1.5 text-white font-bold">
+                        <select id="combo-legs-count" onchange="renderSelectionsTab(true)" class="bg-slate-950 border border-slate-700 rounded-xl px-2.5 py-1.5 text-white font-bold">
                             <option value="2">2 sélections</option>
                             <option value="3" selected>3 sélections</option>
                             <option value="4">4 sélections</option>
@@ -329,6 +334,7 @@
             </div>
         </section>
 <!-- ==================== [FIN BLOC 3 : PAGE SELECTIONS & COMBINES (#tab-selections)] ==================== -->
+
 
 <!-- ==================== [DEBUT BLOC 4 : MATCHS DU JOUR (#tab-matches)] ==================== -->
         <section id="tab-matches" class="hidden space-y-6">
@@ -471,7 +477,7 @@
                 <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                     <div>
                         <span class="px-3 py-1 rounded-full bg-amber-500/15 border border-amber-500/30 text-amber-300 text-[11px] font-extrabold">👑 ESPACE MEMBRE &amp; OFFRE VIP</span>
-                        <h2 class="text-2xl font-black text-white mt-2">Accès Complet aux Analyses, Marchés &amp; Combinés</h2>
+                        <h2 class="text-2xl font-black text-white mt-2">Accès Complet aux Analyses, Absents, Marchés &amp; Combinés</h2>
                         <p class="text-xs text-slate-300 mt-1">Comparez l'accès gratuit (1 analyse complète offerte par jour) et les pass VIP activables par l'administration.</p>
                     </div>
                     <div id="vip-current-status" class="bg-slate-950/90 border border-slate-800 rounded-2xl px-4 py-3 text-xs"></div>
@@ -491,8 +497,8 @@
                         <h3 class="font-extrabold text-sm text-amber-300">⚡ Pass VIP 7 Jours</h3>
                         <p class="text-2xl font-black text-white">Semaine</p>
                         <ul class="space-y-1.5 text-slate-300">
-                            <li>✓ Tous les matchs &amp; cotes FR débloqués</li>
-                            <li>✓ Combinés Confiance &amp; Mixtes illimités</li>
+                            <li>✓ Tous les matchs, absents &amp; analyses détaillées</li>
+                            <li>✓ Combinés quotidiens de 09h00 illimités</li>
                             <li>✓ Tous les marchés secondaires &amp; buteurs</li>
                         </ul>
                         <button type="button" onclick="openAuthModal()" class="w-full py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black cursor-pointer">Activer via mon compte</button>
@@ -568,10 +574,11 @@
         </div>
     </div>
 
-    <!-- Modale Détail Match -->
+    <!-- Modale Détail Match (Analyse détaillée, Absents, Météo, Marchés & Buteurs) -->
     <div id="match-detail-modal" onclick="if (event.target === this) closeMatchModal()" class="hidden fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
-        <div class="glass-panel rounded-2xl max-w-2xl w-full max-h-[90vh] overflow-y-auto p-6 space-y-4 border-slate-700 text-xs">
-            <div class="flex items-center justify-end border-b border-slate-800 pb-2">
+        <div class="glass-panel rounded-2xl max-w-3xl w-full max-h-[90vh] overflow-y-auto p-6 space-y-4 border-slate-700 text-xs">
+            <div class="flex items-center justify-between border-b border-slate-800 pb-2">
+                <span class="font-extrabold text-emerald-300">📋 Fiche Technique Complète, Absents &amp; Marchés</span>
                 <button type="button" onclick="closeMatchModal()" class="px-3 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-white font-bold cursor-pointer">✕ Fermer</button>
             </div>
             <div id="match-modal-body" class="space-y-4"></div>
@@ -701,6 +708,15 @@
             }
         }
 
+        function escapeHtml(str) {
+            return String(str || "")
+                .replace(/&/g, "&amp;")
+                .replace(/</g, "&lt;")
+                .replace(/>/g, "&gt;")
+                .replace(/"/g, "&quot;")
+                .replace(/'/g, "&#39;");
+        }
+
         const SUPABASE_URL = "https://ydjqybqpgwdahfymydzp.supabase.co";
         const SUPABASE_ANON_KEY = "sb_publishable_855V8grxOJ3fKO5VInSLfA_5ljUFaM3";
 
@@ -736,7 +752,7 @@
         let ONLINE_USER_EMAILS = new Set();
         let PRESENCE_CHANNEL = null;
         let ALL_MATCHES = [];
-        let GENERATED_COMBOS = {};
+        let GENERATED_COMBOS = { conf: [], safe: [], goals: [], mix: [] };
         let ADMIN_USERS = [
             { id: "demo-admin", email: "admin@pronopulse.ai", username: "admin", role: "admin", is_vip: true, vip_plan: "Admin VIP", vip_expires_at: null },
             { id: "demo-member", email: "membre.demo@pronopulse.ai", username: "membre_demo", role: "member", is_vip: false, vip_plan: "Gratuit", vip_expires_at: null }
@@ -813,6 +829,10 @@
                 bookmaker_odd: 1.55,
                 final_probabilities: { "1": "62%", "N": "21%", "2": "17%" },
                 bookmaker_odds: { home: 1.55, draw: 3.90, away: 5.20 },
+                weather_summary: "Ciel dégagé à Paris (13°C, vent 11 km/h, pelouse rapide).",
+                home_absents: ["Presnel Kimpembe (reprise)", "Lucas Hernandez (ménagé)"],
+                away_absents: ["Valentin Rongier (genou)", "Amine Harit (incertain)"],
+                tactical_context: "Le PSG affiche une maîtrise supérieure au Parc des Princes avec une forte pression dès le premier quart d'heure face à un bloc marseillais diminué au milieu.",
                 secondary_markets: {
                     double_chance: {
                         "1X": { prob: 83, odd: 1.18 },
@@ -833,7 +853,7 @@
                     { player: "Bradley Barcola", team: "Paris Saint-Germain", odd: 2.70, prob: 34 },
                     { player: "Mason Greenwood", team: "Olympique de Marseille", odd: 3.20, prob: 28 }
                 ],
-                ai_reasoning: "Avantage domicile marqué, rythme offensif élevé et fort potentiel de buts."
+                ai_reasoning: "Avantage domicile marqué au Parc des Princes, profondeur de banc parisienne et absences notables dans l'entrejeu visiteur."
             },
             {
                 fixture_id: 1002,
@@ -852,6 +872,10 @@
                 bookmaker_odd: 1.76,
                 final_probabilities: { "1": "43%", "N": "27%", "2": "30%" },
                 bookmaker_odds: { home: 2.25, draw: 3.45, away: 3.10 },
+                weather_summary: "Temps frais à Londres (11°C, vent 14 km/h, humidité 68%).",
+                home_absents: ["Takehiro Tomiyasu (mollet)", "Riccardo Calafiori (incertain)"],
+                away_absents: ["Alisson Becker (ischios)", "Diogo Jota (côtes)"],
+                tactical_context: "Deux attaques parmi les plus efficaces d'Europe avec des latéraux très hauts et des transitions rapides des deux côtés.",
                 secondary_markets: {
                     double_chance: {
                         "1X": { prob: 70, odd: 1.36 },
@@ -871,7 +895,7 @@
                     { player: "Bukayo Saka", team: "Arsenal", odd: 2.65, prob: 35 },
                     { player: "Mohamed Salah", team: "Liverpool", odd: 2.50, prob: 37 }
                 ],
-                ai_reasoning: "Deux attaques prolifiques face à face sur un choc très ouvert."
+                ai_reasoning: "Deux attaques prolifiques face à face sur un choc très ouvert avec des absences défensives majeures."
             },
             {
                 fixture_id: 1003,
@@ -890,6 +914,10 @@
                 bookmaker_odd: 1.65,
                 final_probabilities: { "1": "45%", "N": "26%", "2": "29%" },
                 bookmaker_odds: { home: 2.15, draw: 3.55, away: 3.20 },
+                weather_summary: "Soirée douce à Madrid (16°C, vent faible 7 km/h).",
+                home_absents: ["Dani Carvajal (genou)", "David Alaba (reprise)"],
+                away_absents: ["Marc-André ter Stegen (genou)", "Ronald Araújo (ischios)"],
+                tactical_context: "Ligne défensive haute du Barça face à la vitesse des attaquants madrilènes : fortes occasions franches attendues de part et d'autre.",
                 secondary_markets: {
                     double_chance: {
                         "1X": { prob: 71, odd: 1.34 },
@@ -909,7 +937,7 @@
                     { player: "Vinícius Júnior", team: "Real Madrid", odd: 2.40, prob: 39 },
                     { player: "Robert Lewandowski", team: "FC Barcelone", odd: 2.30, prob: 41 }
                 ],
-                ai_reasoning: "Affiche de demain avec forte projection offensive des deux côtés."
+                ai_reasoning: "Clásico à fort potentiel offensif avec des titulaires clés absents derrière dans chaque camp."
             },
             {
                 fixture_id: 1004,
@@ -928,6 +956,10 @@
                 bookmaker_odd: 1.48,
                 final_probabilities: { "1": "65%", "N": "19%", "2": "16%" },
                 bookmaker_odds: { home: 1.48, draw: 4.30, away: 5.80 },
+                weather_summary: "Frais à Munich (9°C, pelouse hybride parfaite).",
+                home_absents: ["Hiroki Ito (pied)"],
+                away_absents: ["Niklas Süle (cheville)", "Karim Adeyemi (cuisse)"],
+                tactical_context: "Domination territoriale constante du Bayern à l'Allianz Arena face à un Borussia moins solide à l'extérieur.",
                 secondary_markets: {
                     double_chance: {
                         "1X": { prob: 84, odd: 1.15 },
@@ -1005,7 +1037,7 @@
                 populateLeagueFilter();
                 renderMatches();
             } else if (resolvedTab === "selections") {
-                renderSelectionsTab();
+                renderSelectionsTab(false);
             } else if (resolvedTab === "tipsters") {
                 renderTipstersTab();
                 loadTipsterPosts();
@@ -1259,13 +1291,13 @@
         function updateBankroll(val) {
             USER_BANKROLL = Math.max(10, parseFloat(val) || 200);
             safeSetStorage("pp_bankroll", USER_BANKROLL);
-            renderSelectionsTab();
+            renderSelectionsTab(false);
             renderMatches();
         }
         // ==================== [FIN SOUS-BLOC 10A : CONFIG, ETAT GLOBAL & AUTHENTIFICATION] ====================
 
 
-        // ==================== [DEBUT SOUS-BLOC 10B : MATCHS DU JOUR, FILTRES, MARCHES & BUTEURS] ====================
+        // ==================== [DEBUT SOUS-BLOC 10B : MATCHS DU JOUR, ABSENTS, ANALYSE DETAILLEE & BUTEURS] ====================
         function isWithinHorizon(m, horizon) {
             if (!m || !m.kickoff) return true;
             if (m.status_short === "LIVE") return true;
@@ -1285,8 +1317,29 @@
             const leagues = [...new Set(basePool.map(m => m.league).filter(Boolean))].sort();
             const cur = select.value;
             select.innerHTML = `<option value="ALL">🌍 Toutes les compétitions (${leagues.length})</option>` +
-                leagues.map(l => `<option value="${l}">${l}</option>`).join("");
+                leagues.map(l => `<option value="${escapeHtml(l)}">${escapeHtml(l)}</option>`).join("");
             if (leagues.includes(cur)) select.value = cur;
+        }
+
+        function normalizeAbsents(rawList) {
+            if (Array.isArray(rawList) && rawList.length > 0) {
+                return rawList.map(item => {
+                    if (typeof item === "string") return item;
+                    if (item && item.player) return `${item.player}${item.reason ? ` (${item.reason})` : ""}`;
+                    return "";
+                }).filter(Boolean);
+            }
+            return [];
+        }
+
+        function getMatchAbsentsInfo(m) {
+            const homeList = normalizeAbsents(m.home_absents || m.absents_home || (m.absents && m.absents.home));
+            const awayList = normalizeAbsents(m.away_absents || m.absents_away || (m.absents && m.absents.away));
+            return {
+                home: homeList.length ? homeList : ["Aucun absent majeur signalé"],
+                away: awayList.length ? awayList : ["Aucun absent majeur signalé"],
+                hasRealAbsents: homeList.length > 0 || awayList.length > 0
+            };
         }
 
         async function unlockFreeMatch(fixtureId) {
@@ -1368,13 +1421,15 @@
                 const pickLabel = isLocked ? "Analyse verrouillée (VIP ou 1 gratuit/jour)" : (m.recommended_pick || "Analyse disponible");
                 const oddVal = Number(m.bookmaker_odd || (m.bookmaker_odds && m.bookmaker_odds.home) || 1.65).toFixed(2);
                 const isFav = favs.includes(m.fixture_id);
-                const gradeBadge = m.confidence_grade ? `<span class="px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 font-extrabold">${m.confidence_grade}</span>` : "";
+                const gradeBadge = m.confidence_grade ? `<span class="px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 font-extrabold">${escapeHtml(m.confidence_grade)}</span>` : "";
+                const absInfo = getMatchAbsentsInfo(m);
+                const totalAbsCount = (absInfo.hasRealAbsents ? (absInfo.home.length + absInfo.away.length) : 0);
 
                 return `
-                <article class="glass-panel rounded-2xl p-4 flex flex-col justify-between space-y-4">
+                <article class="glass-panel rounded-2xl p-4 flex flex-col justify-between space-y-3.5 border-slate-800 hover:border-emerald-500/40 transition">
                     <div class="space-y-2.5">
                         <div class="flex items-center justify-between gap-2 text-[11px]">
-                            <span class="text-slate-400 font-semibold truncate">${m.league || "Compétition"}</span>
+                            <span class="text-slate-400 font-semibold truncate">${escapeHtml(m.league || "Compétition")}</span>
                             <div class="flex items-center gap-1.5 shrink-0">
                                 ${gradeBadge}
                                 <span class="px-2 py-0.5 rounded-full bg-slate-800 text-slate-300 font-bold">🕒 ${ko}</span>
@@ -1382,8 +1437,8 @@
                             </div>
                         </div>
                         <div>
-                            <p class="font-extrabold text-sm text-white">${m.home_team}</p>
-                            <p class="font-extrabold text-sm text-white mt-1">${m.away_team}</p>
+                            <p class="font-extrabold text-sm text-white">${escapeHtml(m.home_team)}</p>
+                            <p class="font-extrabold text-sm text-white mt-1">${escapeHtml(m.away_team)}</p>
                         </div>
                         ${isLocked ? `
                         <div class="bg-slate-950/90 border border-amber-500/30 rounded-xl p-3 space-y-2">
@@ -1394,18 +1449,25 @@
                         </div>` : `
                         <div class="bg-slate-950/90 border border-emerald-500/30 rounded-xl p-3 space-y-1.5">
                             <div class="flex items-center justify-between gap-2">
-                                <span class="text-xs font-extrabold text-emerald-300 truncate">🎯 ${pickLabel}</span>
+                                <span class="text-xs font-extrabold text-emerald-300 truncate">🎯 ${escapeHtml(pickLabel)}</span>
                                 <span class="px-2.5 py-0.5 rounded-lg bg-emerald-500 text-slate-950 font-black text-xs">@${oddVal}</span>
                             </div>
                             <p class="text-[11px] text-slate-400">Mise conseillée : <strong class="text-emerald-400">${stake} €</strong></p>
+                        </div>
+                        <div class="bg-slate-950/70 border border-slate-800/90 rounded-xl p-2.5 space-y-1 text-[11px]">
+                            <div class="flex items-center justify-between text-rose-300 font-bold">
+                                <span>🏥 Infirmerie &amp; Absents</span>
+                                <span>${totalAbsCount > 0 ? totalAbsCount + ' signalé(s)' : 'Effectifs quasi complets'}</span>
+                            </div>
+                            <p class="text-slate-300 line-clamp-2 leading-relaxed">${escapeHtml(m.ai_reasoning || "Analyse détaillée disponible dans la fiche du match.")}</p>
                         </div>`}
                     </div>
                     <div class="flex items-center gap-2">
                         <button type="button" onclick="openMatchDetailModal(${m.fixture_id})" class="flex-1 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-bold text-xs cursor-pointer">
-                            📊 Marchés &amp; buteurs
+                            📋 Analyse, absents &amp; marchés
                         </button>
                         ${!isLocked ? `
-                        <button type="button" onclick="addTipsterPick('${(m.home_team + ' vs ' + m.away_team).replace(/'/g, '')}', 'Sélection IA', '${pickLabel.replace(/'/g, '')}', ${oddVal})" class="px-3 py-2 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-500/40 text-emerald-300 font-extrabold text-xs cursor-pointer">
+                        <button type="button" onclick="addTipsterPick('${escapeHtml(m.home_team + ' vs ' + m.away_team)}', 'Sélection IA', '${escapeHtml(pickLabel)}', ${oddVal})" class="px-3 py-2 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-500/40 text-emerald-300 font-extrabold text-xs cursor-pointer">
                             + Ticket
                         </button>` : ""}
                     </div>
@@ -1449,37 +1511,101 @@
         }
 
         function openMatchDetailModal(fixtureId) {
-            const m = ALL_MATCHES.find(x => x.fixture_id === fixtureId);
+            const m = ALL_MATCHES.find(x => Number(x.fixture_id) === Number(fixtureId));
             const body = document.getElementById("match-modal-body");
-            if (!m || !body) return;
+            if (!m || !body) {
+                showToast("Fiche de ce match introuvable.");
+                return;
+            }
+
+            if (m.locked) {
+                body.innerHTML = `
+                    <div class="bg-slate-950 border border-amber-500/40 rounded-2xl p-6 text-center space-y-3">
+                        <p class="text-sm font-black text-amber-300">🔒 Analyse détaillée réservée aux membres VIP ou crédit gratuit quotidien</p>
+                        <p class="text-slate-300">${escapeHtml(m.home_team)} vs ${escapeHtml(m.away_team)} (${escapeHtml(m.league || "")})</p>
+                        <button type="button" onclick="unlockFreeMatch(${m.fixture_id})" class="px-5 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black cursor-pointer">
+                            🎁 Utiliser mon match gratuit du jour pour débloquer
+                        </button>
+                    </div>`;
+                document.getElementById("match-detail-modal")?.classList.remove("hidden");
+                return;
+            }
 
             const label = `${m.home_team} vs ${m.away_team}`;
+            const koFormatted = m.kickoff
+                ? new Date(m.kickoff).toLocaleString("fr-FR", { weekday: "short", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })
+                : "Horaire à confirmer";
+            const fp = m.final_probabilities || { "1": "--", "N": "--", "2": "--" };
             const odds1n2 = m.bookmaker_odds || { home: 2.0, draw: 3.4, away: 3.5 };
             const dc = (m.secondary_markets && m.secondary_markets.double_chance) || {};
             const g25 = (m.secondary_markets && m.secondary_markets.goals_25) || {};
             const btts = (m.secondary_markets && m.secondary_markets.btts) || {};
             const scorers = buildFullGoalscorersList(m);
+            const absInfo = getMatchAbsentsInfo(m);
 
             body.innerHTML = `
-                <div>
-                    <p class="text-[11px] text-slate-400">${m.league || ""} • ${m.venue || ""}</p>
-                    <h3 class="text-lg font-black text-white">${label}</h3>
-                    <p class="text-slate-300 mt-1">${m.ai_reasoning || "Analyse statistique et marchés disponibles."}</p>
+                <div class="space-y-2">
+                    <div class="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-400">
+                        <span>${escapeHtml(m.league || "")} • ${escapeHtml(m.venue || "Stade officiel")}</span>
+                        <span class="px-2.5 py-0.5 rounded-full bg-slate-900 border border-slate-700 text-slate-200 font-bold">🕒 ${koFormatted}</span>
+                    </div>
+                    <h3 class="text-xl font-black text-white">${escapeHtml(label)}</h3>
+                    <div class="bg-emerald-500/10 border border-emerald-500/30 rounded-xl p-3 flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                            <span class="text-[10px] uppercase tracking-wide text-emerald-300 font-extrabold">Pronostic Principal IA (${escapeHtml(m.confidence_grade || "A")})</span>
+                            <p class="text-sm font-black text-white">${escapeHtml(m.recommended_pick || "Sélection IA")}</p>
+                        </div>
+                        <span class="px-3 py-1 rounded-xl bg-emerald-500 text-slate-950 font-black text-sm">@${Number(m.bookmaker_odd || odds1n2.home || 1.65).toFixed(2)}</span>
+                    </div>
+                </div>
+
+                <!-- Analyse Détaillée & Contexte Tactique -->
+                <div class="bg-slate-950/90 border border-slate-800 rounded-2xl p-4 space-y-2.5">
+                    <h4 class="font-extrabold text-white text-sm">🧠 Analyse Détaillée &amp; Contexte du Match</h4>
+                    <p class="text-slate-200 leading-relaxed">${escapeHtml(m.ai_reasoning || "Analyse statistique complète basée sur les dynamiques récentes et l'équilibre des forces.")}</p>
+                    ${m.tactical_context ? `<p class="text-slate-300 leading-relaxed border-t border-slate-800/80 pt-2">${escapeHtml(m.tactical_context)}</p>` : ""}
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1 text-[11px]">
+                        <div class="bg-slate-900/90 border border-slate-800 rounded-xl px-3 py-2 text-sky-300">
+                            🌦️ <strong>Météo stade :</strong> ${escapeHtml(m.weather_summary || "Conditions standards prévues au coup d'envoi.")}
+                        </div>
+                        <div class="bg-slate-900/90 border border-slate-800 rounded-xl px-3 py-2 text-amber-300">
+                            📊 <strong>Probabilités IA :</strong> 1 (${escapeHtml(fp["1"])}) • N (${escapeHtml(fp["N"])}) • 2 (${escapeHtml(fp["2"])})
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Absents & Infirmerie -->
+                <div class="bg-slate-950/90 border border-rose-500/25 rounded-2xl p-4 space-y-2.5">
+                    <h4 class="font-extrabold text-rose-300 text-sm">🏥 Joueurs Absents, Blessés &amp; Incertains</h4>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-[11px]">
+                        <div class="bg-slate-900/80 border border-slate-800 rounded-xl p-3 space-y-1">
+                            <p class="font-extrabold text-white">${escapeHtml(m.home_team)} (Domicile)</p>
+                            <ul class="list-disc pl-4 space-y-0.5 text-slate-300">
+                                ${absInfo.home.map(a => `<li>${escapeHtml(a)}</li>`).join("")}
+                            </ul>
+                        </div>
+                        <div class="bg-slate-900/80 border border-slate-800 rounded-xl p-3 space-y-1">
+                            <p class="font-extrabold text-white">${escapeHtml(m.away_team)} (Extérieur)</p>
+                            <ul class="list-disc pl-4 space-y-0.5 text-slate-300">
+                                ${absInfo.away.map(a => `<li>${escapeHtml(a)}</li>`).join("")}
+                            </ul>
+                        </div>
+                    </div>
                 </div>
 
                 <div class="space-y-2">
-                    <p class="font-extrabold text-white">🏆 Vainqueur du match</p>
+                    <p class="font-extrabold text-white">🏆 Vainqueur du match (1N2)</p>
                     <div class="grid grid-cols-3 gap-2">
-                        <button type="button" onclick="addTipsterPick('${label}', 'Vainqueur', '1 — ${m.home_team}', ${odds1n2.home || 2.0})" class="p-2.5 rounded-xl bg-slate-900 hover:bg-emerald-500/20 border border-slate-700 text-left cursor-pointer">
-                            <div class="text-[11px] text-slate-300 truncate">1 (${m.home_team})</div>
+                        <button type="button" onclick="addTipsterPick('${escapeHtml(label)}', 'Vainqueur', '1 — ${escapeHtml(m.home_team)}', ${odds1n2.home || 2.0})" class="p-2.5 rounded-xl bg-slate-900 hover:bg-emerald-500/20 border border-slate-700 text-left cursor-pointer">
+                            <div class="text-[11px] text-slate-300 truncate">1 (${escapeHtml(m.home_team)})</div>
                             <div class="font-black text-emerald-300">@${Number(odds1n2.home || 2.0).toFixed(2)}</div>
                         </button>
-                        <button type="button" onclick="addTipsterPick('${label}', 'Vainqueur', 'N — Match Nul', ${odds1n2.draw || 3.4})" class="p-2.5 rounded-xl bg-slate-900 hover:bg-emerald-500/20 border border-slate-700 text-left cursor-pointer">
+                        <button type="button" onclick="addTipsterPick('${escapeHtml(label)}', 'Vainqueur', 'N — Match Nul', ${odds1n2.draw || 3.4})" class="p-2.5 rounded-xl bg-slate-900 hover:bg-emerald-500/20 border border-slate-700 text-left cursor-pointer">
                             <div class="text-[11px] text-slate-300">N (Nul)</div>
                             <div class="font-black text-emerald-300">@${Number(odds1n2.draw || 3.4).toFixed(2)}</div>
                         </button>
-                        <button type="button" onclick="addTipsterPick('${label}', 'Vainqueur', '2 — ${m.away_team}', ${odds1n2.away || 3.5})" class="p-2.5 rounded-xl bg-slate-900 hover:bg-emerald-500/20 border border-slate-700 text-left cursor-pointer">
-                            <div class="text-[11px] text-slate-300 truncate">2 (${m.away_team})</div>
+                        <button type="button" onclick="addTipsterPick('${escapeHtml(label)}', 'Vainqueur', '2 — ${escapeHtml(m.away_team)}', ${odds1n2.away || 3.5})" class="p-2.5 rounded-xl bg-slate-900 hover:bg-emerald-500/20 border border-slate-700 text-left cursor-pointer">
+                            <div class="text-[11px] text-slate-300 truncate">2 (${escapeHtml(m.away_team)})</div>
                             <div class="font-black text-emerald-300">@${Number(odds1n2.away || 3.5).toFixed(2)}</div>
                         </button>
                     </div>
@@ -1488,27 +1614,27 @@
                 <div class="space-y-2">
                     <p class="font-extrabold text-white">🛡️ Double Chance</p>
                     <div class="grid grid-cols-3 gap-2">
-                        <button type="button" onclick="addTipsterPick('${label}', 'Double Chance', '1X', ${(dc["1X"] && dc["1X"].odd) || 1.25})" class="p-2 rounded-xl bg-slate-900 hover:bg-sky-500/20 border border-slate-700 cursor-pointer">1X • @${Number((dc["1X"] && dc["1X"].odd) || 1.25).toFixed(2)}</button>
-                        <button type="button" onclick="addTipsterPick('${label}', 'Double Chance', '12', ${(dc["12"] && dc["12"].odd) || 1.28})" class="p-2 rounded-xl bg-slate-900 hover:bg-sky-500/20 border border-slate-700 cursor-pointer">12 • @${Number((dc["12"] && dc["12"].odd) || 1.28).toFixed(2)}</button>
-                        <button type="button" onclick="addTipsterPick('${label}', 'Double Chance', 'X2', ${(dc["X2"] && dc["X2"].odd) || 1.75})" class="p-2 rounded-xl bg-slate-900 hover:bg-sky-500/20 border border-slate-700 cursor-pointer">X2 • @${Number((dc["X2"] && dc["X2"].odd) || 1.75).toFixed(2)}</button>
+                        <button type="button" onclick="addTipsterPick('${escapeHtml(label)}', 'Double Chance', '1X', ${(dc["1X"] && dc["1X"].odd) || 1.25})" class="p-2 rounded-xl bg-slate-900 hover:bg-sky-500/20 border border-slate-700 cursor-pointer">1X • @${Number((dc["1X"] && dc["1X"].odd) || 1.25).toFixed(2)}</button>
+                        <button type="button" onclick="addTipsterPick('${escapeHtml(label)}', 'Double Chance', '12', ${(dc["12"] && dc["12"].odd) || 1.28})" class="p-2 rounded-xl bg-slate-900 hover:bg-sky-500/20 border border-slate-700 cursor-pointer">12 • @${Number((dc["12"] && dc["12"].odd) || 1.28).toFixed(2)}</button>
+                        <button type="button" onclick="addTipsterPick('${escapeHtml(label)}', 'Double Chance', 'X2', ${(dc["X2"] && dc["X2"].odd) || 1.75})" class="p-2 rounded-xl bg-slate-900 hover:bg-sky-500/20 border border-slate-700 cursor-pointer">X2 • @${Number((dc["X2"] && dc["X2"].odd) || 1.75).toFixed(2)}</button>
                     </div>
                 </div>
 
                 <div class="space-y-2">
                     <p class="font-extrabold text-white">⚽ Nombre de buts (+ / -)</p>
                     <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                        <button type="button" onclick="addTipsterPick('${label}', 'Buts', '+0.5 buts', 1.10)" class="p-2 rounded-xl bg-slate-900 hover:bg-emerald-500/20 border border-slate-700 cursor-pointer">+0.5 • @1.10</button>
-                        <button type="button" onclick="addTipsterPick('${label}', 'Buts', '+1.5 buts', 1.32)" class="p-2 rounded-xl bg-slate-900 hover:bg-emerald-500/20 border border-slate-700 cursor-pointer">+1.5 • @1.32</button>
-                        <button type="button" onclick="addTipsterPick('${label}', 'Buts', '+2.5 buts', ${(g25.over && g25.over.odd) || 1.80})" class="p-2 rounded-xl bg-slate-900 hover:bg-emerald-500/20 border border-slate-700 cursor-pointer">+2.5 • @${Number((g25.over && g25.over.odd) || 1.80).toFixed(2)}</button>
-                        <button type="button" onclick="addTipsterPick('${label}', 'Buts', '-2.5 buts', ${(g25.under && g25.under.odd) || 1.95})" class="p-2 rounded-xl bg-slate-900 hover:bg-emerald-500/20 border border-slate-700 cursor-pointer">-2.5 • @${Number((g25.under && g25.under.odd) || 1.95).toFixed(2)}</button>
+                        <button type="button" onclick="addTipsterPick('${escapeHtml(label)}', 'Buts', '+0.5 buts', 1.10)" class="p-2 rounded-xl bg-slate-900 hover:bg-emerald-500/20 border border-slate-700 cursor-pointer">+0.5 • @1.10</button>
+                        <button type="button" onclick="addTipsterPick('${escapeHtml(label)}', 'Buts', '+1.5 buts', 1.32)" class="p-2 rounded-xl bg-slate-900 hover:bg-emerald-500/20 border border-slate-700 cursor-pointer">+1.5 • @1.32</button>
+                        <button type="button" onclick="addTipsterPick('${escapeHtml(label)}', 'Buts', '+2.5 buts', ${(g25.over && g25.over.odd) || 1.80})" class="p-2 rounded-xl bg-slate-900 hover:bg-emerald-500/20 border border-slate-700 cursor-pointer">+2.5 • @${Number((g25.over && g25.over.odd) || 1.80).toFixed(2)}</button>
+                        <button type="button" onclick="addTipsterPick('${escapeHtml(label)}', 'Buts', '-2.5 buts', ${(g25.under && g25.under.odd) || 1.95})" class="p-2 rounded-xl bg-slate-900 hover:bg-emerald-500/20 border border-slate-700 cursor-pointer">-2.5 • @${Number((g25.under && g25.under.odd) || 1.95).toFixed(2)}</button>
                     </div>
                 </div>
 
                 <div class="space-y-2">
                     <p class="font-extrabold text-white">🥅 Les deux équipes marquent</p>
                     <div class="grid grid-cols-2 gap-2">
-                        <button type="button" onclick="addTipsterPick('${label}', 'BTTS', 'Oui', ${(btts.yes && btts.yes.odd) || 1.78})" class="p-2 rounded-xl bg-slate-900 hover:bg-amber-500/20 border border-slate-700 cursor-pointer">Oui • @${Number((btts.yes && btts.yes.odd) || 1.78).toFixed(2)}</button>
-                        <button type="button" onclick="addTipsterPick('${label}', 'BTTS', 'Non', ${(btts.no && btts.no.odd) || 1.98})" class="p-2 rounded-xl bg-slate-900 hover:bg-amber-500/20 border border-slate-700 cursor-pointer">Non • @${Number((btts.no && btts.no.odd) || 1.98).toFixed(2)}</button>
+                        <button type="button" onclick="addTipsterPick('${escapeHtml(label)}', 'BTTS', 'Oui', ${(btts.yes && btts.yes.odd) || 1.78})" class="p-2 rounded-xl bg-slate-900 hover:bg-amber-500/20 border border-slate-700 cursor-pointer">Oui • @${Number((btts.yes && btts.yes.odd) || 1.78).toFixed(2)}</button>
+                        <button type="button" onclick="addTipsterPick('${escapeHtml(label)}', 'BTTS', 'Non', ${(btts.no && btts.no.odd) || 1.98})" class="p-2 rounded-xl bg-slate-900 hover:bg-amber-500/20 border border-slate-700 cursor-pointer">Non • @${Number((btts.no && btts.no.odd) || 1.98).toFixed(2)}</button>
                     </div>
                 </div>
 
@@ -1516,10 +1642,10 @@
                     <p class="font-extrabold text-white">👟 Buteurs du match (liste complète — ${scorers.length} options)</p>
                     <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-64 overflow-y-auto pr-1">
                         ${scorers.map(sc => {
-                            const safeName = String(sc.player || "Joueur").replace(/'/g, "");
+                            const safeName = escapeHtml(sc.player || "Joueur");
                             return `
-                            <button type="button" onclick="addTipsterPick('${label.replace(/'/g, "")}', 'Buteur', 'Buteur : ${safeName}', ${Number(sc.odd || 2.80).toFixed(2)})" class="p-2.5 rounded-xl bg-slate-900 hover:bg-sky-500/20 border border-slate-700 flex items-center justify-between gap-2 cursor-pointer">
-                                <span class="truncate font-semibold text-white text-left">${safeName} <span class="text-[10px] text-slate-400">(${sc.team || ""})</span></span>
+                            <button type="button" onclick="addTipsterPick('${escapeHtml(label)}', 'Buteur', 'Buteur : ${safeName}', ${Number(sc.odd || 2.80).toFixed(2)})" class="p-2.5 rounded-xl bg-slate-900 hover:bg-sky-500/20 border border-slate-700 flex items-center justify-between gap-2 cursor-pointer">
+                                <span class="truncate font-semibold text-white text-left">${safeName} <span class="text-[10px] text-slate-400">(${escapeHtml(sc.team || "")})</span></span>
                                 <span class="font-black text-sky-300 shrink-0">@${Number(sc.odd || 2.80).toFixed(2)}</span>
                             </button>`;
                         }).join("")}
@@ -1532,17 +1658,23 @@
         function closeMatchModal() {
             document.getElementById("match-detail-modal")?.classList.add("hidden");
         }
-        // ==================== [FIN SOUS-BLOC 10B : MATCHS DU JOUR, FILTRES, MARCHES & BUTEURS] ====================
+        // ==================== [FIN SOUS-BLOC 10B : MATCHS DU JOUR, ABSENTS, ANALYSE DETAILLEE & BUTEURS] ====================
 
 
-// ==================== [DEBUT SOUS-BLOC 10C : CALCUL DES 4 COMBINES] ====================
-        function escapeHtml(str) {
-            return String(str || "")
-                .replace(/&/g, "&amp;")
-                .replace(/</g, "&lt;")
-                .replace(/>/g, "&gt;")
-                .replace(/"/g, "&quot;")
-                .replace(/'/g, "&#39;");
+        // ==================== [DEBUT SOUS-BLOC 10C : PUBLICATION QUOTIDIENNE A 09H00 & CALCUL DES 4 COMBINES] ====================
+        function getDaily9amCycleKey() {
+            const now = new Date();
+            const cycleDate = new Date(now);
+            if (now.getHours() < 9) {
+                cycleDate.setDate(cycleDate.getDate() - 1);
+            }
+            const y = cycleDate.getFullYear();
+            const m = String(cycleDate.getMonth() + 1).padStart(2, "0");
+            const d = String(cycleDate.getDate()).padStart(2, "0");
+            return {
+                key: `${y}-${m}-${d}_09h00`,
+                displayDate: `${d}/${m}/${y} à 09h00`
+            };
         }
 
         function getBestProbPct(m) {
@@ -1558,7 +1690,7 @@
             return gradeBonus + prob + valueBonus;
         }
 
-        function renderComboCard(containerId, badgeId, legs, stakePct, comboKey, titleLabel) {
+        function renderComboCard(containerId, badgeId, legs, stakePct, comboKey) {
             const container = document.getElementById(containerId);
             const badge = document.getElementById(badgeId);
             if (!container) return;
@@ -1577,13 +1709,13 @@
             container.innerHTML = `
                 <div class="space-y-1.5">
                     ${legs.map(l => `
-                        <div class="bg-slate-950/90 border border-slate-800 rounded-xl px-3 py-2 flex items-center justify-between gap-2">
+                        <button type="button" onclick="openMatchDetailModal(${Number(l.fixture_id)})" title="Cliquer pour voir l'analyse détaillée et les absents de ce match" class="w-full text-left bg-slate-950/90 hover:bg-slate-900 border border-slate-800 hover:border-emerald-500/50 rounded-xl px-3 py-2 flex items-center justify-between gap-2 transition cursor-pointer group">
                             <div class="min-w-0">
-                                <p class="text-[11px] text-slate-400 truncate">${escapeHtml(l.match)}</p>
+                                <p class="text-[11px] text-slate-400 group-hover:text-emerald-300 truncate">${escapeHtml(l.match)} <span class="text-[10px] text-sky-400 font-semibold">• 📋 Analyse</span></p>
                                 <p class="font-bold text-white truncate">${escapeHtml(l.pick)}</p>
                             </div>
                             <span class="px-2 py-0.5 rounded-lg bg-slate-900 border border-slate-700 font-black text-emerald-300 shrink-0">@${Number(l.odd || 1.5).toFixed(2)}</span>
-                        </div>
+                        </button>
                     `).join("")}
                 </div>
                 <div class="pt-2 border-t border-slate-800/80 flex flex-wrap items-center justify-between gap-2">
@@ -1597,101 +1729,133 @@
             `;
         }
 
-        function renderSelectionsTab() {
+        function renderSelectionsTab(forceRecalc = false) {
             const legsCount = parseInt(document.getElementById("combo-legs-count")?.value || "3", 10);
             const activePool = ALL_MATCHES.filter(m => !m.locked && m.status_short !== "FT");
+            const cycle = getDaily9amCycleKey();
 
-            // 1. Combiné Confiance : cote mini 1.18, accepte jusqu'à 1.90 si l'indice de confiance IA est fort
-            const confCandidates = [];
-            activePool.forEach(m => {
-                const odd = Number(m.bookmaker_odd || 0);
-                const bestProb = getBestProbPct(m);
-                const isHighConf = m.confidence_grade === "A+" || m.confidence_grade === "A" || bestProb >= 58;
-                if (isHighConf && odd >= 1.18 && odd <= 1.90) {
-                    confCandidates.push({
+            const schedBadge = document.getElementById("combo-daily-schedule-badge");
+            if (schedBadge) {
+                schedBadge.textContent = `🕘 Édition du ${cycle.displayDate} • Prochaine publication demain à 09h00`;
+            }
+
+            const cacheKey = `pp_daily_combos_${cycle.key}_legs_${legsCount}`;
+            let combosToDisplay = null;
+
+            if (!forceRecalc && activePool.length > 0) {
+                try {
+                    const cachedRaw = safeGetStorage(cacheKey);
+                    if (cachedRaw) {
+                        const parsed = JSON.parse(cachedRaw);
+                        if (parsed && Array.isArray(parsed.conf) && parsed.conf.length > 0) {
+                            const validIds = new Set(activePool.map(m => Number(m.fixture_id)));
+                            const stillValid = parsed.conf.every(leg => validIds.has(Number(leg.fixture_id)));
+                            if (stillValid) {
+                                combosToDisplay = parsed;
+                            }
+                        }
+                    }
+                } catch (e) {}
+            }
+
+            if (!combosToDisplay) {
+                // 1. Combiné Confiance : cote mini 1.18, accepte jusqu'à 1.90 si l'indice de confiance IA est fort
+                const confCandidates = [];
+                activePool.forEach(m => {
+                    const odd = Number(m.bookmaker_odd || 0);
+                    const bestProb = getBestProbPct(m);
+                    const isHighConf = m.confidence_grade === "A+" || m.confidence_grade === "A" || bestProb >= 58;
+                    if (isHighConf && odd >= 1.18 && odd <= 1.90) {
+                        confCandidates.push({
+                            fixture_id: m.fixture_id,
+                            match: `${m.home_team} - ${m.away_team}`,
+                            pick: m.recommended_pick || `Victoire ${m.home_team}`,
+                            odd: odd,
+                            grade: m.confidence_grade || "A",
+                            score: computeConfidenceScore(m, odd)
+                        });
+                    } else {
+                        const dc = (m.secondary_markets || {}).double_chance || {};
+                        const dc1X = Number((dc["1X"] && dc["1X"].odd) || 0);
+                        const dcX2 = Number((dc["X2"] && dc["X2"].odd) || 0);
+                        if (isHighConf && dc1X >= 1.18 && dc1X <= 1.65) {
+                            confCandidates.push({
+                                fixture_id: m.fixture_id,
+                                match: `${m.home_team} - ${m.away_team}`,
+                                pick: `Double Chance ${m.home_team} ou Nul`,
+                                odd: dc1X,
+                                grade: m.confidence_grade || "A",
+                                score: computeConfidenceScore(m, dc1X) - 2
+                            });
+                        } else if (isHighConf && dcX2 >= 1.18 && dcX2 <= 1.65) {
+                            confCandidates.push({
+                                fixture_id: m.fixture_id,
+                                match: `${m.home_team} - ${m.away_team}`,
+                                pick: `Double Chance Nul ou ${m.away_team}`,
+                                odd: dcX2,
+                                grade: m.confidence_grade || "A",
+                                score: computeConfidenceScore(m, dcX2) - 2
+                            });
+                        }
+                    }
+                });
+                confCandidates.sort((a, b) => b.score - a.score);
+                const confLegs = confCandidates.slice(0, legsCount);
+
+                // 2. Combiné Double Chance Safe (cotes >= 1.15)
+                const safeLegs = activePool.map(m => {
+                    const dc = (m.secondary_markets || {}).double_chance || {};
+                    const dc1X = Number((dc["1X"] && dc["1X"].odd) || 1.25);
+                    const dcX2 = Number((dc["X2"] && dc["X2"].odd) || 1.35);
+                    const pickHome = dc1X <= dcX2;
+                    const chosenOdd = pickHome ? dc1X : dcX2;
+                    return {
+                        fixture_id: m.fixture_id,
+                        match: `${m.home_team} - ${m.away_team}`,
+                        pick: pickHome ? `Double Chance ${m.home_team} ou Nul` : `Double Chance Nul ou ${m.away_team}`,
+                        odd: chosenOdd,
+                        grade: m.confidence_grade || "A"
+                    };
+                }).filter(x => x.odd >= 1.15 && x.odd <= 1.75).slice(0, legsCount);
+
+                // 3. Combiné Buts & Spectacle
+                const goalsLegs = activePool.map(m => {
+                    const g25 = ((m.secondary_markets || {}).goals_25 || {}).over || {};
+                    const btts = ((m.secondary_markets || {}).btts || {}).yes || {};
+                    const useOver = Number(g25.prob || 55) >= Number(btts.prob || 54);
+                    return {
+                        fixture_id: m.fixture_id,
+                        match: `${m.home_team} - ${m.away_team}`,
+                        pick: useOver ? "Plus de 2.5 buts" : "Les 2 équipes marquent : Oui",
+                        odd: Number(useOver ? (g25.odd || 1.78) : (btts.odd || 1.75)),
+                        grade: m.confidence_grade || "B"
+                    };
+                }).slice(0, legsCount);
+
+                // 4. Combiné Mixte / Value
+                const mixLegs = activePool
+                    .filter(m => Number(m.bookmaker_odd || 1.8) >= 1.55 && Number(m.bookmaker_odd || 1.8) <= 2.50)
+                    .slice(0, legsCount)
+                    .map(m => ({
                         fixture_id: m.fixture_id,
                         match: `${m.home_team} - ${m.away_team}`,
                         pick: m.recommended_pick || `Victoire ${m.home_team}`,
-                        odd: odd,
-                        grade: m.confidence_grade || "A",
-                        score: computeConfidenceScore(m, odd)
-                    });
-                } else {
-                    const dc = (m.secondary_markets || {}).double_chance || {};
-                    const dc1X = Number((dc["1X"] && dc["1X"].odd) || 0);
-                    const dcX2 = Number((dc["X2"] && dc["X2"].odd) || 0);
-                    if (isHighConf && dc1X >= 1.18 && dc1X <= 1.65) {
-                        confCandidates.push({
-                            fixture_id: m.fixture_id,
-                            match: `${m.home_team} - ${m.away_team}`,
-                            pick: `Double Chance ${m.home_team} ou Nul`,
-                            odd: dc1X,
-                            grade: m.confidence_grade || "A",
-                            score: computeConfidenceScore(m, dc1X) - 2
-                        });
-                    } else if (isHighConf && dcX2 >= 1.18 && dcX2 <= 1.65) {
-                        confCandidates.push({
-                            fixture_id: m.fixture_id,
-                            match: `${m.home_team} - ${m.away_team}`,
-                            pick: `Double Chance Nul ou ${m.away_team}`,
-                            odd: dcX2,
-                            grade: m.confidence_grade || "A",
-                            score: computeConfidenceScore(m, dcX2) - 2
-                        });
-                    }
+                        odd: Number(m.bookmaker_odd || 1.85),
+                        grade: m.confidence_grade || "B"
+                    }));
+
+                combosToDisplay = { conf: confLegs, safe: safeLegs, goals: goalsLegs, mix: mixLegs };
+                if (activePool.length > 0 && confLegs.length > 0) {
+                    safeSetStorage(cacheKey, JSON.stringify(combosToDisplay));
                 }
-            });
-            confCandidates.sort((a, b) => b.score - a.score);
-            const confLegs = confCandidates.slice(0, legsCount);
+            }
 
-            // 2. Combiné Double Chance Safe (cotes >= 1.15)
-            const safeLegs = activePool.map(m => {
-                const dc = (m.secondary_markets || {}).double_chance || {};
-                const dc1X = Number((dc["1X"] && dc["1X"].odd) || 1.25);
-                const dcX2 = Number((dc["X2"] && dc["X2"].odd) || 1.35);
-                const pickHome = dc1X <= dcX2;
-                const chosenOdd = pickHome ? dc1X : dcX2;
-                return {
-                    fixture_id: m.fixture_id,
-                    match: `${m.home_team} - ${m.away_team}`,
-                    pick: pickHome ? `Double Chance ${m.home_team} ou Nul` : `Double Chance Nul ou ${m.away_team}`,
-                    odd: chosenOdd,
-                    grade: m.confidence_grade || "A"
-                };
-            }).filter(x => x.odd >= 1.15 && x.odd <= 1.75).slice(0, legsCount);
+            GENERATED_COMBOS = combosToDisplay;
 
-            // 3. Combiné Buts & Spectacle
-            const goalsLegs = activePool.map(m => {
-                const g25 = ((m.secondary_markets || {}).goals_25 || {}).over || {};
-                const btts = ((m.secondary_markets || {}).btts || {}).yes || {};
-                const useOver = Number(g25.prob || 55) >= Number(btts.prob || 54);
-                return {
-                    fixture_id: m.fixture_id,
-                    match: `${m.home_team} - ${m.away_team}`,
-                    pick: useOver ? "Plus de 2.5 buts" : "Les 2 équipes marquent : Oui",
-                    odd: Number(useOver ? (g25.odd || 1.78) : (btts.odd || 1.75)),
-                    grade: m.confidence_grade || "B"
-                };
-            }).slice(0, legsCount);
-
-            // 4. Combiné Mixte / Value
-            const mixLegs = activePool
-                .filter(m => Number(m.bookmaker_odd || 1.8) >= 1.55 && Number(m.bookmaker_odd || 1.8) <= 2.50)
-                .slice(0, legsCount)
-                .map(m => ({
-                    fixture_id: m.fixture_id,
-                    match: `${m.home_team} - ${m.away_team}`,
-                    pick: m.recommended_pick || `Victoire ${m.home_team}`,
-                    odd: Number(m.bookmaker_odd || 1.85),
-                    grade: m.confidence_grade || "B"
-                }));
-
-            GENERATED_COMBOS = { conf: confLegs, safe: safeLegs, goals: goalsLegs, mix: mixLegs };
-
-            renderComboCard("conf-combo-container", "conf-combo-badge", confLegs, 0.05, "conf", "Combiné Confiance IA");
-            renderComboCard("safe-combo-container", "safe-combo-badge", safeLegs, 0.05, "safe", "Combiné Double Chance Safe");
-            renderComboCard("goals-combo-container", "goals-combo-badge", goalsLegs, 0.03, "goals", "Combiné Buts & Spectacle");
-            renderComboCard("mix-combo-container", "mix-combo-badge", mixLegs, 0.025, "mix", "Combiné Mixte / Value");
+            renderComboCard("conf-combo-container", "conf-combo-badge", combosToDisplay.conf, 0.05, "conf");
+            renderComboCard("safe-combo-container", "safe-combo-badge", combosToDisplay.safe, 0.05, "safe");
+            renderComboCard("goals-combo-container", "goals-combo-badge", combosToDisplay.goals, 0.03, "goals");
+            renderComboCard("mix-combo-container", "mix-combo-badge", combosToDisplay.mix, 0.025, "mix");
 
             const selList = document.getElementById("selections-list");
             if (selList) {
@@ -1707,14 +1871,14 @@
                             </div>
                             <div class="text-right shrink-0 space-y-1.5">
                                 <div class="px-3 py-1 rounded-xl bg-emerald-500/15 border border-emerald-500/30 font-black text-emerald-300 text-xs">@ ${Number(m.bookmaker_odd || 1.65).toFixed(2)}</div>
-                                <button type="button" onclick="openMatchDetailModal(${m.fixture_id})" class="block w-full px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-[10px] font-bold text-white cursor-pointer">Marchés</button>
+                                <button type="button" onclick="openMatchDetailModal(${m.fixture_id})" class="block w-full px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-[10px] font-bold text-white cursor-pointer">📋 Analyse</button>
                             </div>
                         </div>
                     `).join("");
                 }
             }
         }
-        // ==================== [FIN SOUS-BLOC 10C : CALCUL DES 4 COMBINES] ====================
+        // ==================== [FIN SOUS-BLOC 10C : PUBLICATION QUOTIDIENNE A 09H00 & CALCUL DES 4 COMBINES] ====================
 
 
         // ==================== [DEBUT SOUS-BLOC 10D : TIPSTERS, BILAN & VIP] ====================
@@ -1774,7 +1938,7 @@
                 <div class="space-y-2">
                     ${TIPSTER_PICKS.map((p, idx) => `
                         <div class="bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 flex items-center justify-between gap-2">
-                            <span class="truncate text-slate-200"><strong>${p.match}</strong> — <span class="text-emerald-300">${p.pick}</span></span>
+                            <span class="truncate text-slate-200"><strong>${escapeHtml(p.match)}</strong> — <span class="text-emerald-300">${escapeHtml(p.pick)}</span></span>
                             <div class="flex items-center gap-2 shrink-0">
                                 <span class="font-black text-amber-300">@${p.odd}</span>
                                 <button type="button" onclick="removeTipsterPick(${idx})" title="Supprimer cette sélection" class="px-2 py-0.5 rounded bg-rose-500/20 hover:bg-rose-500/35 text-rose-300 font-bold cursor-pointer">✕</button>
@@ -1821,8 +1985,8 @@
                 <div class="bg-slate-950/90 border border-slate-800 rounded-2xl p-4 space-y-2.5">
                     <div class="flex flex-wrap items-center justify-between gap-2">
                         <div>
-                            <span class="text-[11px] font-bold text-sky-300">👤 ${post.author_name || "Membre"} • ${post.bet_type || "Simple"}</span>
-                            <h4 class="font-extrabold text-sm text-white">${post.title || "Ticket Tipster"}</h4>
+                            <span class="text-[11px] font-bold text-sky-300">👤 ${escapeHtml(post.author_name || "Membre")} • ${escapeHtml(post.bet_type || "Simple")}</span>
+                            <h4 class="font-extrabold text-sm text-white">${escapeHtml(post.title || "Ticket Tipster")}</h4>
                         </div>
                         <div class="flex items-center gap-2">
                             <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold ${statusColors[post.status] || statusColors.pending}">${statusLabels[post.status] || "⏳ En cours"}</span>
@@ -1830,9 +1994,9 @@
                         </div>
                     </div>
                     <div class="space-y-1">
-                        ${sels.map(s => `<div class="text-slate-300 bg-slate-900/80 rounded-lg px-2.5 py-1.5 flex justify-between"><span>${s.match} — <strong class="text-emerald-300">${s.pick}</strong></span><span class="font-bold">@${Number(s.odd || 1.5).toFixed(2)}</span></div>`).join("")}
+                        ${sels.map(s => `<div class="text-slate-300 bg-slate-900/80 rounded-lg px-2.5 py-1.5 flex justify-between"><span>${escapeHtml(s.match)} — <strong class="text-emerald-300">${escapeHtml(s.pick)}</strong></span><span class="font-bold">@${Number(s.odd || 1.5).toFixed(2)}</span></div>`).join("")}
                     </div>
-                    ${post.analysis ? `<p class="text-slate-400 italic">« ${post.analysis} »</p>` : ""}
+                    ${post.analysis ? `<p class="text-slate-400 italic">« ${escapeHtml(post.analysis)} »</p>` : ""}
                     <p class="text-[11px] text-slate-500">Confiance : ${Number(post.stake_units || 1).toFixed(1)} U</p>
                 </div>`;
             }).join("");
@@ -1941,10 +2105,10 @@
                 listEl.innerHTML = filtered.map(m => `
                     <div class="bg-slate-950/85 border border-slate-800 rounded-xl p-3 flex items-center justify-between gap-2">
                         <div class="min-w-0">
-                            <p class="font-bold text-white truncate">${m.home_team} vs ${m.away_team}</p>
-                            <p class="text-[11px] text-slate-400">${m.league || ""} • ${m.recommended_pick || "Analyse"}</p>
+                            <p class="font-bold text-white truncate">${escapeHtml(m.home_team)} vs ${escapeHtml(m.away_team)}</p>
+                            <p class="text-[11px] text-slate-400">${escapeHtml(m.league || "")} • ${escapeHtml(m.recommended_pick || "Analyse")}</p>
                         </div>
-                        <span class="px-2.5 py-1 rounded-lg bg-slate-900 border border-slate-700 font-black text-emerald-300 shrink-0">${m.status_short || "NS"} • @${Number(m.bookmaker_odd || 1.65).toFixed(2)}</span>
+                        <span class="px-2.5 py-1 rounded-lg bg-slate-900 border border-slate-700 font-black text-emerald-300 shrink-0">${escapeHtml(m.status_short || "NS")} • @${Number(m.bookmaker_odd || 1.65).toFixed(2)}</span>
                     </div>
                 `).join("");
             }
@@ -1961,8 +2125,8 @@
                 ? `Expire le ${new Date(CURRENT_USER.vip_expires_at).toLocaleDateString("fr-FR")}`
                 : "Accès permanent / standard";
             box.innerHTML = `
-                <p class="font-bold text-white">${CURRENT_USER.email}</p>
-                <p class="text-amber-300 font-extrabold mt-0.5">Statut : ${CURRENT_USER.vip_plan || "Gratuit"} (${exp})</p>`;
+                <p class="font-bold text-white">${escapeHtml(CURRENT_USER.email)}</p>
+                <p class="text-amber-300 font-extrabold mt-0.5">Statut : ${escapeHtml(CURRENT_USER.vip_plan || "Gratuit")} (${exp})</p>`;
         }
         // ==================== [FIN SOUS-BLOC 10D : TIPSTERS, BILAN & VIP] ====================
 
@@ -2079,18 +2243,18 @@
                 <div class="bg-slate-950 border border-slate-800 rounded-xl p-3.5 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
                     <div class="space-y-0.5">
                         <div class="flex flex-wrap items-center gap-2">
-                            <p class="font-bold text-white">${u.username || u.email}</p>
+                            <p class="font-bold text-white">${escapeHtml(u.username || u.email)}</p>
                             ${statusBadge}
-                            <span class="px-2 py-0.5 rounded bg-slate-900 border border-slate-700 text-amber-300 font-bold text-[10px]">${String(u.role || "member").toUpperCase()} • ${u.vip_plan || "Gratuit"}${expInfo}</span>
+                            <span class="px-2 py-0.5 rounded bg-slate-900 border border-slate-700 text-amber-300 font-bold text-[10px]">${escapeHtml(String(u.role || "member").toUpperCase())} • ${escapeHtml(u.vip_plan || "Gratuit")}${expInfo}</span>
                         </div>
-                        <p class="text-[11px] text-slate-400">${u.email}</p>
+                        <p class="text-[11px] text-slate-400">${escapeHtml(u.email)}</p>
                     </div>
                     <div class="flex flex-wrap items-center gap-1.5">
-                        <button type="button" onclick="adminManageVip('${u.email}', 7, 'VIP 7 Jours')" class="px-2.5 py-1 rounded-lg bg-amber-500/20 hover:bg-amber-500/35 border border-amber-500/40 text-amber-300 font-bold cursor-pointer">+7j VIP</button>
-                        <button type="button" onclick="adminManageVip('${u.email}', 30, 'VIP 30 Jours')" class="px-2.5 py-1 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/35 border border-emerald-500/40 text-emerald-300 font-bold cursor-pointer">+30j VIP</button>
+                        <button type="button" onclick="adminManageVip('${escapeHtml(u.email)}', 7, 'VIP 7 Jours')" class="px-2.5 py-1 rounded-lg bg-amber-500/20 hover:bg-amber-500/35 border border-amber-500/40 text-amber-300 font-bold cursor-pointer">+7j VIP</button>
+                        <button type="button" onclick="adminManageVip('${escapeHtml(u.email)}', 30, 'VIP 30 Jours')" class="px-2.5 py-1 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/35 border border-emerald-500/40 text-emerald-300 font-bold cursor-pointer">+30j VIP</button>
                         ${!isSelfAdmin ? `
-                        <button type="button" onclick="adminManageVip('${u.email}', 0, 'Gratuit')" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold cursor-pointer">Retirer VIP</button>
-                        <button type="button" onclick="adminDeleteUser('${u.id || ""}', '${u.email}')" class="px-2.5 py-1 rounded-lg bg-rose-500/20 hover:bg-rose-500/35 border border-rose-500/40 text-rose-300 font-bold cursor-pointer">Supprimer</button>
+                        <button type="button" onclick="adminManageVip('${escapeHtml(u.email)}', 0, 'Gratuit')" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold cursor-pointer">Retirer VIP</button>
+                        <button type="button" onclick="adminDeleteUser('${escapeHtml(u.id || "")}', '${escapeHtml(u.email)}')" class="px-2.5 py-1 rounded-lg bg-rose-500/20 hover:bg-rose-500/35 border border-rose-500/40 text-rose-300 font-bold cursor-pointer">Supprimer</button>
                         ` : ""}
                     </div>
                 </div>`;
@@ -2134,7 +2298,7 @@
             if (mLive) mLive.textContent = String(liveCount);
             populateLeagueFilter();
             renderMatches();
-            renderSelectionsTab();
+            renderSelectionsTab(false);
             renderHistoryTab();
         }
 
