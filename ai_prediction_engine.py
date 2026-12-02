@@ -768,8 +768,27 @@ def fetch_all_matches(max_matches: int = 350) -> List[Dict]:
         })
         for sp_key in active_sports[:12]:
             try:
-        matches = fetch_all_matches(max_matches=350)
-    except Exception as exc:
+                if sp_key not in _ODDS_API_CACHE:
+                    r_odds = requests.get(
+                        f"https://api.the-odds-api.com/v4/sports/{sp_key}/odds",
+                        params={
+                            "apiKey": ODDS_API_KEY,
+                            "regions": "eu",
+                            "markets": "h2h",
+                            "oddsFormat": "decimal",
+                        },
+                        timeout=6,
+                    )
+                    API_USAGE_STATS["odds_api_calls"] += 1
+                    rem_hdr = r_odds.headers.get("x-requests-remaining")
+                    if rem_hdr is not None:
+                        API_USAGE_STATS["odds_requests_remaining"] = str(rem_hdr)
+                    if r_odds.status_code == 200:
+                        _ODDS_API_CACHE[sp_key] = r_odds.json() or []
+                    else:
+                        print(f"[Odds API Info:{sp_key}] HTTP {r_odds.status_code}", flush=True)
+                        _ODDS_API_CACHE[sp_key] = []
+            except Exception as exc:
                 print(f"[Odds API Err:{sp_key}] {str(exc)[:100]}", flush=True)
                 continue
 
