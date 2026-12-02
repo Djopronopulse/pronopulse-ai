@@ -148,7 +148,7 @@ def fetch_team_roster_and_injuries(slug: str, team_name: str, is_home: bool) -> 
         {"player": f"{team_name} — Attaquant 2", "team": team_name, "odd": 3.10 if is_home else 3.45, "prob": 30 if is_home else 27},
         {"player": f"{team_name} — Milieu offensif", "team": team_name, "odd": 3.85 if is_home else 4.20, "prob": 22 if is_home else 19},
     ]
-    out_data = {"scorers": fallback_scorers, "absents": []}
+    out_data = {"scorers": fallback_scorers, "absents": [], "squad_names": []}
     if not slug or not team_name:
         return out_data
 
@@ -188,11 +188,13 @@ def fetch_team_roster_and_injuries(slug: str, team_name: str, is_home: bool) -> 
         attackers: List[str] = []
         others: List[str] = []
         absents_found: List[str] = []
+        squad_names: List[str] = []
 
         for ath in athletes:
             full_name = (ath.get("fullName") or ath.get("displayName") or "").strip()
             if not full_name:
                 continue
+            squad_names.append(full_name)
 
             # Détection des blessures / suspensions sur la fiche joueur ESPN
             inj_list = ath.get("injuries") or []
@@ -228,6 +230,7 @@ def fetch_team_roster_and_injuries(slug: str, team_name: str, is_home: bool) -> 
                 for idx, p_name in enumerate(pool_names)
             ]
         out_data["absents"] = absents_found[:8]
+        out_data["squad_names"] = squad_names
     except Exception:
         pass
 
@@ -242,6 +245,8 @@ def fetch_event_injuries_and_lineups(slug: str, event_id: str, home_team: str, a
         "away_absents": [],
         "home_lineup": [],
         "away_lineup": [],
+        "home_squad_sheet": [],
+        "away_squad_sheet": [],
         "lineups_confirmed": False,
     }
     if not slug or not event_id:
@@ -272,13 +277,7 @@ def fetch_event_injuries_and_lineups(slug: str, event_id: str, home_team: str, a
                 status_txt = (item.get("status") or ((item.get("type") or {}).get("description")) or "Absent").strip()
                 detail_txt = ((item.get("details") or {}).get("detail") or (item.get("details") or {}).get("type") or "").strip()
                 label = f"{p_name} ({detail_txt} - {status_txt})" if detail_txt else f"{p_name} ({status_txt})"
-                parsed_players.append(label)
-            if is_home_grp:
-                result["home_absents"].extend(parsed_players)
-            elif is_away_grp:
-                result["away_absents"].extend(parsed_players)
-
-        # 2. Extraction des feuilles de match / titulaires (rosters ou boxscore.players)
+        # 2. Extraction des feuilles de match / titulaires + banc (rosters ou boxscore.players)
         rosters_list = data.get("rosters") or ((data.get("boxscore") or {}).get("players")) or []
         for idx_r, roster_grp in enumerate(rosters_list):
             ha = (roster_grp.get("homeAway") or "").lower()
@@ -291,28 +290,34 @@ def fetch_event_injuries_and_lineups(slug: str, event_id: str, home_team: str, a
                     ha = "away"
 
             starters: List[str] = []
+            full_sheet: List[str] = []
             for entry in roster_grp.get("roster") or []:
-                if entry.get("starter"):
-                    ath = entry.get("athlete") or {}
-                    p_name = (ath.get("displayName") or ath.get("fullName") or "").strip()
-                    if p_name:
+                ath = entry.get("athlete") or {}
+                p_name = (ath.get("displayName") or ath.get("fullName") or "").strip()
+                if p_name:
+                    full_sheet.append(p_name)
+                    if entry.get("starter"):
                         starters.append(p_name)
 
             if not starters:
                 for stat_blk in roster_grp.get("statistics") or []:
                     for ath_entry in stat_blk.get("athletes") or []:
-                        if ath_entry.get("starter"):
-                            ath = ath_entry.get("athlete") or {}
-                            p_name = (ath.get("displayName") or ath.get("fullName") or "").strip()
-                            if p_name and p_name not in starters:
+                        ath = ath_entry.get("athlete") or {}
+                        p_name = (ath.get("displayName") or ath.get("fullName") or "").strip()
+                        if p_name:
+                            if p_name not in full_sheet:
+                                full_sheet.append(p_name)
+                            if ath_entry.get("starter") and p_name not in starters:
                                 starters.append(p_name)
 
             if starters:
                 result["lineups_confirmed"] = True
                 if ha == "home":
                     result["home_lineup"] = starters[:11]
+                    result["home_squad_sheet"] = full_sheet
                 elif ha == "away":
                     result["away_lineup"] = starters[:11]
+                    result["away_squad_sheet"] = full_sheet
     except Exception:
         pass
     return result
@@ -553,22 +558,34 @@ def fetch_all_matches(max_matches: int = 250) -> List[Dict]:
         h_abs = list(dict.fromkeys(summary_info["home_absents"] + home_roster_info["absents"]))
         a_abs = list(dict.fromkeys(summary_info["away_absents"] + away_roster_info["absents"]))
 
-        # Si toujours vide et que GEMINI_API_KEY est disponible, enrichissement via Google Search pour les matchs proches (< 24h)
-        if (not h_abs and not a_abs) and GEMINI_API_KEY and HAS_GENAI_SDK:
+        # Enrichissement via Gemini + Google Search pour récupérer les blessés/suspendus réels de la presse sportive
+        if (not h_abs or not a_abs) and GEMINI_API_KEY and HAS_GENAI_SDK:
             try:
-                ko_dt = datetime.fromisoformat((m.get("kickoff") or "").replace("Z", "+00:00"))
-                if ko_dt <= (now_utc + timedelta(hours=24)):
-                    g_data = enrich_match_with_gemini_search(m)
-                    if isinstance(g_data.get("home_absents"), list):
-                        h_abs = [str(x).strip() for x in g_data["home_absents"] if str(x).strip()]
-                    if isinstance(g_data.get("away_absents"), list):
-                        a_abs = [str(x).strip() for x in g_data["away_absents"] if str(x).strip()]
-                    if g_data.get("tactical_note"):
-                        m["gemini_tactical_note"] = str(g_data["tactical_note"]).strip()
-                    if g_data.get("lineup_note"):
-                        m["gemini_lineup_note"] = str(g_data["lineup_note"]).strip()
+                g_data = enrich_match_with_gemini_search(m)
+                if not h_abs and isinstance(g_data.get("home_absents"), list):
+                    h_abs = [str(x).strip() for x in g_data["home_absents"] if str(x).strip()]
+                if not a_abs and isinstance(g_data.get("away_absents"), list):
+                    a_abs = [str(x).strip() for x in g_data["away_absents"] if str(x).strip()]
+                if g_data.get("tactical_note"):
+                    m["gemini_tactical_note"] = str(g_data["tactical_note"]).strip()
+                if g_data.get("lineup_note"):
+                    m["gemini_lineup_note"] = str(g_data["lineup_note"]).strip()
             except Exception:
                 pass
+
+        # Si la feuille de match officielle est publiée et qu'aucun blessé n'a été remonté,
+        # on compare l'effectif habituel avec la feuille du jour pour identifier les joueurs non retenus/absents
+        if summary_info["lineups_confirmed"]:
+            if not h_abs and home_roster_info.get("squad_names") and summary_info.get("home_squad_sheet"):
+                sheet_low = {s.lower() for s in summary_info["home_squad_sheet"]}
+                missing_h = [p for p in home_roster_info["squad_names"] if p.lower() not in sheet_low][:6]
+                if missing_h:
+                    h_abs = [f"{p} (absent feuille de match)" for p in missing_h]
+            if not a_abs and away_roster_info.get("squad_names") and summary_info.get("away_squad_sheet"):
+                sheet_low = {s.lower() for s in summary_info["away_squad_sheet"]}
+                missing_a = [p for p in away_roster_info["squad_names"] if p.lower() not in sheet_low][:6]
+                if missing_a:
+                    a_abs = [f"{p} (absent feuille de match)" for p in missing_a]
 
         m["home_absents"] = h_abs
         m["away_absents"] = a_abs
