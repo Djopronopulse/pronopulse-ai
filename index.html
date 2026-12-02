@@ -351,6 +351,85 @@
 
         <!-- ONGLET TIPSTERS : PUBLICATIONS SIMPLES / COMBINÉS & CLASSEMENT -->
         <section id="tab-tipsters" class="hidden space-y-6">
+            <!-- GÉNÉRATEUR DE PARIS COMBINÉ SUR-MESURE -->
+            <div class="glass-panel rounded-2xl p-5 space-y-4 border-emerald-500/35 bg-gradient-to-br from-slate-900/95 to-emerald-950/20">
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                    <div>
+                        <h2 class="text-base font-black text-white">⚡ Générateur de Combiné IA Sur-Mesure</h2>
+                        <p class="text-[11px] text-slate-300">Indiquez simplement la <strong>cote approximative souhaitée</strong> (seul champ obligatoire) : le moteur suggère automatiquement les meilleurs matchs selon vos préférences facultatives.</p>
+                    </div>
+                    <span class="px-2.5 py-1 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 text-[10px] font-extrabold self-start">
+                        100 % Automatique &amp; Personnalisable
+                    </span>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+                    <!-- 1. Cote cible (OBLIGATOIRE) -->
+                    <div class="bg-slate-950/90 border border-emerald-500/40 rounded-xl p-3 space-y-1.5">
+                        <label for="gen-target-odd" class="block font-extrabold text-emerald-300">🎯 Cote cible approximative *</label>
+                        <input id="gen-target-odd" type="number" step="0.1" min="1.3" max="200" value="4.0" placeholder="Ex: 3.50, 5.00, 10.00" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white font-black focus:outline-none focus:border-emerald-500">
+                        <p class="text-[10px] text-slate-400">Seul critère obligatoire</p>
+                    </div>
+
+                    <!-- 2. Niveau de confiance (FACULTATIF) -->
+                    <div class="bg-slate-950/90 border border-slate-800 rounded-xl p-3 space-y-1.5">
+                        <label for="gen-confidence" class="block font-bold text-slate-200">🛡️ Niveau de confiance <span class="text-slate-500 font-normal">(facultatif)</span></label>
+                        <select id="gen-confidence" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white focus:outline-none focus:border-emerald-500">
+                            <option value="ANY">Tous niveaux (Recommandé)</option>
+                            <option value="A+">Ultra-Sûr uniquement (Note A+)</option>
+                            <option value="A">Haute Confiance (Notes A+ et A)</option>
+                            <option value="B">Équilibré (Notes A+, A et B)</option>
+                        </select>
+                        <p class="text-[10px] text-slate-400">Filtre la sécurité des sélections</p>
+                    </div>
+
+                    <!-- 3. Compétitions / Coupes visées (FACULTATIF) -->
+                    <div class="bg-slate-950/90 border border-slate-800 rounded-xl p-3 space-y-1.5 relative">
+                        <label class="block font-bold text-slate-200">🏆 Compétitions / Coupes <span class="text-slate-500 font-normal">(facultatif)</span></label>
+                        <button type="button" onclick="toggleGenLeaguesPanel()" class="w-full text-left bg-slate-900 hover:bg-slate-800 border border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-200 flex items-center justify-between cursor-pointer">
+                            <span id="gen-leagues-label" class="truncate">Toutes les compétitions</span>
+                            <span>▾</span>
+                        </button>
+                        <div id="gen-leagues-panel" class="hidden absolute left-0 top-20 z-30 w-72 glass-panel rounded-xl p-3 border-slate-700 shadow-2xl space-y-2">
+                            <div class="flex items-center justify-between border-b border-slate-800 pb-1.5">
+                                <span class="text-[11px] font-bold text-white">Cibler des compétitions</span>
+                                <button type="button" onclick="clearGenLeagues()" class="text-[10px] text-rose-300 hover:underline cursor-pointer">Toutes</button>
+                            </div>
+                            <div id="gen-leagues-checkboxes" class="max-h-44 overflow-y-auto space-y-1 text-[11px]"></div>
+                        </div>
+                        <p class="text-[10px] text-slate-400">Laissez vide pour scanner tout le programme</p>
+                    </div>
+
+                    <!-- 4. Matchs souhaités (FACULTATIF) -->
+                    <div class="bg-slate-950/90 border border-slate-800 rounded-xl p-3 space-y-1.5 relative">
+                        <label for="gen-match-search" class="block font-bold text-slate-200">⚽ Matchs souhaités <span class="text-slate-500 font-normal">(facultatif)</span></label>
+                        <input id="gen-match-search" type="text" autocomplete="off" oninput="filterGenMatchSuggestions()" onfocus="filterGenMatchSuggestions()" placeholder="Optionnel : ajouter un match..." class="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white focus:outline-none focus:border-emerald-500">
+                        <div id="gen-match-suggestions" class="hidden absolute left-0 right-0 top-20 z-30 max-h-40 overflow-y-auto bg-slate-900 border border-slate-700 rounded-lg divide-y divide-slate-800 text-[11px] shadow-2xl"></div>
+                        <div id="gen-pinned-matches" class="flex flex-wrap gap-1 pt-0.5"></div>
+                        <p class="text-[10px] text-slate-400">Vide = le moteur suggère tout seul</p>
+                    </div>
+                </div>
+
+                <div class="flex flex-wrap items-center justify-between gap-3 pt-1">
+                    <button type="button" onclick="generateCustomCombo()" class="px-5 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs shadow-lg shadow-emerald-500/20 transition cursor-pointer">
+                        ⚡ Générer mon Combiné IA
+                    </button>
+                    <div id="gen-result-actions" class="hidden flex flex-wrap items-center gap-2 text-xs">
+                        <span class="px-3 py-1.5 rounded-xl bg-slate-950 border border-amber-500/40 text-amber-300 font-black">
+                            Cote générée : <span id="gen-result-odd">1.00</span>
+                        </span>
+                        <button type="button" onclick="loadGeneratedComboIntoTipsterForm()" class="px-3.5 py-2 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-extrabold cursor-pointer">
+                            ✍️ Charger dans mon ticket Tipster
+                        </button>
+                        <button type="button" onclick="copyGeneratedCombo()" class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-bold cursor-pointer">
+                            📋 Copier
+                        </button>
+                    </div>
+                </div>
+
+                <div id="gen-result-preview" class="hidden bg-slate-950/90 border border-slate-800 rounded-xl p-3.5 space-y-2 text-xs"></div>
+            </div>
+
             <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
                 <!-- FORMULAIRE DE PUBLICATION TIPSTER -->
                 <div class="glass-panel rounded-2xl p-5 space-y-4 border-sky-500/30 h-fit">
@@ -789,6 +868,8 @@
         let TIPSTER_BET_TYPE = "Simple";
         let TIPSTER_DRAFT_SELECTIONS = [];
         let TIPSTER_POSTS = [];
+        let GEN_PINNED_FIXTURE_IDS = [];
+        let LAST_GENERATED_CUSTOM_COMBO = [];
         let LIVE_ALERTS_ENABLED = false;
         let PREVIOUS_LIVE_SCORES = {};
         let ONLINE_PRESENCE_CHANNEL = null;
@@ -830,6 +911,7 @@
                 renderHighProbAndComboSections();
             }
             if (tabName === "tipsters") {
+                populateGenLeaguesList();
                 loadTipsterPosts();
             }
             if (tabName === "history") renderHistoryTab();
@@ -2209,6 +2291,207 @@
                 TIPSTER_DRAFT_SELECTIONS = [TIPSTER_DRAFT_SELECTIONS[0]];
                 renderTipsterDraftSelections();
             }
+        }
+
+        function populateGenLeaguesList() {
+            const box = document.getElementById("gen-leagues-checkboxes");
+            if (!box) return;
+            const leagues = [...new Set(ALL_MATCHES.filter(m => getEffectiveMatchStatus(m).status !== "FT").map(m => m.league).filter(Boolean))].sort();
+            box.innerHTML = leagues.map(l => `
+                <label class="flex items-center gap-2 px-2 py-1 rounded hover:bg-slate-900 cursor-pointer">
+                    <input type="checkbox" value="${l}" onchange="updateGenLeaguesLabel()" class="rounded border-slate-700 text-emerald-500">
+                    <span class="text-slate-200 truncate">${l}</span>
+                </label>`).join("") || `<p class="text-slate-400 italic">Chargement...</p>`;
+        }
+
+        function toggleGenLeaguesPanel() {
+            populateGenLeaguesList();
+            document.getElementById("gen-leagues-panel")?.classList.toggle("hidden");
+        }
+
+        function getSelectedGenLeagues() {
+            return [...document.querySelectorAll("#gen-leagues-checkboxes input[type='checkbox']:checked")].map(el => el.value);
+        }
+
+        function updateGenLeaguesLabel() {
+            const sel = getSelectedGenLeagues();
+            const lbl = document.getElementById("gen-leagues-label");
+            if (lbl) lbl.textContent = sel.length ? `${sel.length} compétition(s) ciblée(s)` : "Toutes les compétitions";
+        }
+
+        function clearGenLeagues() {
+            document.querySelectorAll("#gen-leagues-checkboxes input[type='checkbox']").forEach(el => { el.checked = false; });
+            updateGenLeaguesLabel();
+        }
+
+        function filterGenMatchSuggestions() {
+            const input = document.getElementById("gen-match-search");
+            const box = document.getElementById("gen-match-suggestions");
+            if (!input || !box) return;
+            const q = input.value.trim().toLowerCase();
+            const pool = ALL_MATCHES.filter(m => !m.locked && getEffectiveMatchStatus(m).status !== "FT" && m.recommended_pick);
+            const matches = q
+                ? pool.filter(m => `${m.home_team} ${m.away_team} ${m.league}`.toLowerCase().includes(q)).slice(0, 8)
+                : pool.slice(0, 6);
+            if (!matches.length) {
+                box.classList.add("hidden");
+                return;
+            }
+            box.innerHTML = matches.map(m => `
+                <button type="button" onclick="pinMatchForGenerator(${m.fixture_id})" class="w-full text-left px-2.5 py-1.5 hover:bg-slate-800 text-slate-200 flex items-center justify-between gap-2 cursor-pointer">
+                    <span class="font-bold truncate">${m.home_team} - ${m.away_team}</span>
+                    <span class="text-[10px] text-emerald-400 shrink-0">@${Number(m.bookmaker_odd || 1.5).toFixed(2)}</span>
+                </button>`).join("");
+            box.classList.remove("hidden");
+        }
+
+        function pinMatchForGenerator(fixtureId) {
+            if (!GEN_PINNED_FIXTURE_IDS.includes(fixtureId)) {
+                GEN_PINNED_FIXTURE_IDS.push(fixtureId);
+            }
+            const input = document.getElementById("gen-match-search");
+            const box = document.getElementById("gen-match-suggestions");
+            if (input) input.value = "";
+            if (box) box.classList.add("hidden");
+            renderGenPinnedMatches();
+        }
+
+        function unpinMatchForGenerator(fixtureId) {
+            GEN_PINNED_FIXTURE_IDS = GEN_PINNED_FIXTURE_IDS.filter(id => id !== fixtureId);
+            renderGenPinnedMatches();
+        }
+
+        function renderGenPinnedMatches() {
+            const box = document.getElementById("gen-pinned-matches");
+            if (!box) return;
+            box.innerHTML = GEN_PINNED_FIXTURE_IDS.map(id => {
+                const m = ALL_MATCHES.find(x => x.fixture_id === id);
+                if (!m) return "";
+                return `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 text-[10px] font-bold">
+                    ${m.home_team} - ${m.away_team}
+                    <button type="button" onclick="unpinMatchForGenerator(${id})" class="hover:text-white cursor-pointer">✕</button>
+                </span>`;
+            }).join("");
+        }
+
+        function generateCustomCombo() {
+            if (!isUserVip()) {
+                switchTab("vip");
+                showToast("👑 Le générateur IA sur-mesure est réservé aux membres VIP.");
+                return;
+            }
+            const targetOdd = parseFloat(document.getElementById("gen-target-odd")?.value || "0");
+            if (isNaN(targetOdd) || targetOdd < 1.25) {
+                showToast("⚠️ Veuillez indiquer une cote cible approximative valide (ex: 3.50).");
+                return;
+            }
+            const confFilter = document.getElementById("gen-confidence")?.value || "ANY";
+            const targetLeagues = getSelectedGenLeagues();
+
+            const unlocked = ALL_MATCHES.filter(m => !m.locked && getEffectiveMatchStatus(m).status !== "FT" && m.recommended_pick);
+            const selectedLegs = [];
+            const usedIds = new Set();
+            let currentOdd = 1.0;
+
+            // 1) Inclure en priorité les éventuels matchs facultatifs choisis par l'utilisateur
+            for (const fid of GEN_PINNED_FIXTURE_IDS) {
+                const m = unlocked.find(x => x.fixture_id === fid);
+                if (m) {
+                    const odd = Number(m.bookmaker_odd || 1.5);
+                    selectedLegs.push({ fixture_id: m.fixture_id, match: `${m.home_team} vs ${m.away_team}`, pick: m.recommended_pick, odd, league: m.league });
+                    usedIds.add(m.fixture_id);
+                    currentOdd *= odd;
+                }
+            }
+
+            // 2) Compléter automatiquement avec les meilleures suggestions du moteur IA jusqu'à approcher la cote cible
+            const candidates = unlocked
+                .filter(m => {
+                    if (usedIds.has(m.fixture_id)) return false;
+                    if (targetLeagues.length > 0 && !targetLeagues.includes(m.league)) return false;
+                    if (confFilter === "A+" && m.confidence_grade !== "A+") return false;
+                    if (confFilter === "A" && !["A+", "A"].includes(m.confidence_grade)) return false;
+                    if (confFilter === "B" && !["A+", "A", "B"].includes(m.confidence_grade)) return false;
+                    return true;
+                })
+                .sort((a, b) => {
+                    const rankMap = { "A+": 4, "A": 3, "B": 2, "C": 1 };
+                    return (rankMap[b.confidence_grade] || 0) - (rankMap[a.confidence_grade] || 0);
+                });
+
+            while (currentOdd < targetOdd * 0.88 && selectedLegs.length < 10) {
+                const neededRatio = targetOdd / currentOdd;
+                let bestCandidate = null;
+                let bestDiff = Infinity;
+                for (const c of candidates) {
+                    if (usedIds.has(c.fixture_id)) continue;
+                    const o = Number(c.bookmaker_odd || 1.5);
+                    const diff = Math.abs(o - neededRatio);
+                    if (diff < bestDiff) {
+                        bestDiff = diff;
+                        bestCandidate = c;
+                    }
+                }
+                if (!bestCandidate) break;
+                const o = Number(bestCandidate.bookmaker_odd || 1.5);
+                selectedLegs.push({
+                    fixture_id: bestCandidate.fixture_id,
+                    match: `${bestCandidate.home_team} vs ${bestCandidate.away_team}`,
+                    pick: bestCandidate.recommended_pick,
+                    odd: o,
+                    league: bestCandidate.league
+                });
+                usedIds.add(bestCandidate.fixture_id);
+                currentOdd *= o;
+            }
+
+            if (!selectedLegs.length) {
+                showToast("⚠️ Aucun match disponible avec ces filtres facultatifs. Élargissez vos critères.");
+                return;
+            }
+
+            LAST_GENERATED_CUSTOM_COMBO = selectedLegs;
+            document.getElementById("gen-result-odd").textContent = currentOdd.toFixed(2);
+            document.getElementById("gen-result-actions")?.classList.remove("hidden");
+            const prevBox = document.getElementById("gen-result-preview");
+            if (prevBox) {
+                prevBox.classList.remove("hidden");
+                prevBox.innerHTML = selectedLegs.map((l, idx) => `
+                    <div class="flex items-center justify-between gap-2 bg-slate-900/90 border border-slate-800 rounded-lg px-3 py-2">
+                        <div class="min-w-0">
+                            <p class="font-bold text-white truncate">${idx + 1}. ${l.match} <span class="text-[10px] text-slate-400 font-normal">(${l.league})</span></p>
+                            <p class="text-[11px] text-emerald-400 font-bold">➜ ${l.pick}</p>
+                        </div>
+                        <span class="px-2 py-0.5 rounded bg-slate-950 border border-slate-700 font-black text-white shrink-0">@${l.odd.toFixed(2)}</span>
+                    </div>`).join("");
+            }
+            showToast(`⚡ Combiné généré (${selectedLegs.length} sélections • Cote ${currentOdd.toFixed(2)}) !`);
+        }
+
+        function loadGeneratedComboIntoTipsterForm() {
+            if (!LAST_GENERATED_CUSTOM_COMBO.length) return;
+            setTipsterBetType(LAST_GENERATED_CUSTOM_COMBO.length > 1 ? "Combiné" : "Simple");
+            TIPSTER_DRAFT_SELECTIONS = LAST_GENERATED_CUSTOM_COMBO.map(l => ({
+                match: l.match,
+                pick: l.pick,
+                odd: Number(l.odd.toFixed(2))
+            }));
+            const titleEl = document.getElementById("tipster-title");
+            if (titleEl && !titleEl.value.trim()) {
+                const oddTot = TIPSTER_DRAFT_SELECTIONS.reduce((a, b) => a * b.odd, 1.0).toFixed(2);
+                titleEl.value = `Combiné IA Sur-Mesure (Cote ${oddTot})`;
+            }
+            renderTipsterDraftSelections();
+            showToast("✍️ Combiné chargé dans votre formulaire Tipster ! Cliquez sur « Publier mon pronostic ».");
+        }
+
+        function copyGeneratedCombo() {
+            if (!LAST_GENERATED_CUSTOM_COMBO.length) return;
+            const totalOdd = LAST_GENERATED_CUSTOM_COMBO.reduce((a, b) => a * b.odd, 1.0).toFixed(2);
+            const text = `⚡ COMBINÉ IA SUR-MESURE PRONOPULSE\n` +
+                LAST_GENERATED_CUSTOM_COMBO.map(l => `• ${l.match} -> ${l.pick} (@${l.odd.toFixed(2)})`).join("\n") +
+                `\nCote Totale : ${totalOdd}`;
+            copyTextFallback(text, "✅ Combiné sur-mesure copié !");
         }
 
         function filterTipsterMatchSuggestions() {
