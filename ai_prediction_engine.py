@@ -1,8 +1,10 @@
 """
-PronoPulse AI - Moteur Backend IA (ESPN Parallèle + Météo Open-Meteo + Absents & Stars + Cache Gemini Search + Modèle Poisson Calibré)
-Calcule des probabilités tranchées et réalistes (1/N/2, Buts, BTTS, Mi-Temps HT), un score de confiance (0-100 et 1-5 étoiles),
-les 3 paris les plus sûrs par match, fige strictement les pronostics dès le coup d'envoi (LIVE/FT)
-et publie les métriques de quotas API (The Odds API & Gemini) pour le tableau de bord Admin.
+PronoPulse AI - Moteur Backend IA (ESPN Parallèle + Météo Open-Meteo + Absents & Stars + Gemini Search + Modèle Poisson HT/FT)
+Calcule les espérances de buts (lambda_home, lambda_away), les probabilités d'issue (1/N/2) calibrées,
+les lignes de buts & BTTS, les résultats à la mi-temps (HT), un score de confiance sur 100
+et une note en étoiles (1 à 5), une analyse détaillée et les 3 paris les plus sûrs par match.
+Inclut un cache persistant Supabase pour économiser les quotas Gemini & The Odds API,
+un suivi des quotas enregistré pour le panneau Admin, et le figement strict LIVE / FT.
 """
 
 import json
@@ -17,16 +19,19 @@ from typing import Dict, List, Optional, Tuple
 
 import requests
 
+# Identifiant technique réservé dans `predictions` pour remonter l'état des quotas API au panneau Admin
+QUOTA_STATUS_FIXTURE_ID = -999999
+
 # Statistiques globales de consommation API durant une exécution
 API_USAGE_STATS = {
     "gemini_calls": 0,
     "gemini_cache_hits": 0,
     "odds_api_calls": 0,
+    "odds_cache_hits": 0,
     "odds_requests_remaining": "N/A",
     "odds_requests_used": "N/A",
 }
 GEMINI_QUOTA_EXHAUSTED = False
-SYSTEM_STATUS_FIXTURE_ID = 0
 
 try:
     from google import genai
@@ -114,15 +119,31 @@ ESPN_TO_ODDS_SPORT_KEY: Dict[str, str] = {
 def stars_from_confidence(score: float) -> int:
     """Convertit un score de confiance (0-100) ou une probabilité en note de 1 à 5 étoiles."""
     val = float(score or 0.0)
-    if val >= 78.0:
+    if val >= 80.0:
         return 5
-    if val >= 66.0:
+    if val >= 68.0:
         return 4
-    if val >= 55.0:
+    if val >= 56.0:
         return 3
     if val >= 45.0:
         return 2
     return 1
+
+
+def sharpen_three_way(p1: float, pn: float, p2: float, gamma: float = 1.28) -> Tuple[float, float, float]:
+    """
+    Applique une calibration de contraste modérée (gamma > 1) pour obtenir des probabilités
+    plus marquées et tranchées sur les favoris cohérents sans tomber dans des extrêmes excessifs.
+    """
+    a1 = max(0.03, float(p1)) ** gamma
+    an = max(0.03, float(pn)) ** gamma
+    a2 = max(0.03, float(p2)) ** gamma
+    tot = a1 + an + a2
+    r1 = max(0.06, min(0.88, a1 / tot))
+    rn = max(0.07, min(0.45, an / tot))
+    r2 = max(0.06, min(0.88, a2 / tot))
+    s = r1 + rn + r2
+    return r1 / s, rn / s, r2 / s
 
 
 def is_bettable_in_france(slug: str, league_label: str, event_name: str = "", stage_text: str = "") -> bool:
@@ -219,9 +240,9 @@ def resolve_available_gemini_model() -> Optional[str]:
     preferred = [
         "gemini-3-flash-preview",
         "gemini-3.0-flash",
-        "gemini-3.5-flash-lite",
         "gemini-2.5-flash-lite",
         "gemini-2.0-flash",
+        "gemini-2.0-flash-lite",
         "gemini-flash-latest",
     ]
     available: List[str] = []
@@ -534,7 +555,7 @@ def enrich_match_with_gemini_search(m: Dict) -> Dict:
                     _FAILED_GEMINI_MODELS.add(model_name)
                     _RESOLVED_GEMINI_MODEL = None
                     continue
-                if "429" in err_msg or "quota" in err_msg.lower() or "resource_exhausted" in err_msg.lower():
+                if "429" in err_msg or "quota" in err_msg.lower():
                     GEMINI_QUOTA_EXHAUSTED = True
                 return {}
         return {}
@@ -621,8 +642,25 @@ def fetch_league_standings_map(slug: str) -> Dict[str, Dict]:
     return standings_map
 
 
-def fetch_all_matches(existing_predictions: Dict[int, Dict], max_matches: int = 350) -> List[Dict]:
-    """Récupère en parallèle tous les matchs en direct et à venir sous 48h depuis ESPN."""
+def _is_iso_recent(iso_str: Optional[str], max_age_seconds: int) -> bool:
+    if not iso_str:
+        return False
+    try:
+        dt = datetime.fromisoformat(str(iso_str).replace("Z", "+00:00"))
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=timezone.utc)
+        return (datetime.now(timezone.utc) - dt).total_seconds() <= max_age_seconds
+    except Exception:
+        return False
+
+
+def fetch_all_matches(max_matches: int = 350, existing_predictions: Optional[Dict[int, Dict]] = None) -> List[Dict]:
+    """
+    Récupère en parallèle tous les matchs en direct et à venir sous 48h depuis ESPN,
+    et réutilise le cache persistant (Supabase) pour Gemini (6h) et The Odds API (60 min)
+    afin de maîtriser les quotas mensuels.
+    """
+    existing_map = existing_predictions or {}
     now_utc = datetime.now(timezone.utc)
     horizon_utc = now_utc + timedelta(hours=54)
     yesterday_str = (now_utc - timedelta(days=1)).strftime("%Y%m%d")
@@ -763,7 +801,7 @@ def fetch_all_matches(existing_predictions: Dict[int, Dict], max_matches: int = 
             return m
 
         fid = int(m["fixture_id"])
-        prev = existing_predictions.get(fid) or {}
+        prev_pl = existing_map.get(fid) or {}
 
         dest = m.get("city") or m.get("venue") or ""
         m["weather_details"] = fetch_stadium_weather(dest, m.get("kickoff") or "")
@@ -791,31 +829,20 @@ def fetch_all_matches(existing_predictions: Dict[int, Dict], max_matches: int = 
         except Exception:
             pass
 
-        # Cache de 6h sur Gemini Search pour économiser le budget mensuel de 15 €
-        use_cached_gemini = False
-        cached_at_raw = prev.get("gemini_cached_at")
-        if cached_at_raw:
-            try:
-                cached_dt = datetime.fromisoformat(str(cached_at_raw).replace("Z", "+00:00"))
-                if (datetime.now(timezone.utc) - cached_dt) < timedelta(hours=6):
-                    use_cached_gemini = True
-            except Exception:
-                pass
-
-        if use_cached_gemini:
+        # Cache persistant Gemini Search (6 heures = 21600s) pour économiser les 5000 recherches/mois et les 15€
+        gemini_cache = prev_pl.get("gemini_cache") if isinstance(prev_pl.get("gemini_cache"), dict) else None
+        if gemini_cache and _is_iso_recent(gemini_cache.get("cached_at"), 21600):
             API_USAGE_STATS["gemini_cache_hits"] += 1
-            h_abs = list(dict.fromkeys(h_abs + (prev.get("home_absents") or [])))
-            a_abs = list(dict.fromkeys(a_abs + (prev.get("away_absents") or [])))
-            pm = (prev.get("detailed_breakdown") or {}).get("press_and_morale") or {}
-            m["home_morale_delta"] = pm.get("home_delta", 0)
-            m["away_morale_delta"] = pm.get("away_delta", 0)
-            if pm.get("summary"):
-                m["press_tension_summary"] = pm.get("summary")
-            if prev.get("gemini_tactical_note"):
-                m["gemini_tactical_note"] = prev.get("gemini_tactical_note")
-            if prev.get("gemini_lineup_note"):
-                m["gemini_lineup_note"] = prev.get("gemini_lineup_note")
-            m["gemini_cached_at"] = cached_at_raw
+            if isinstance(gemini_cache.get("home_absents"), list):
+                h_abs = list(dict.fromkeys(h_abs + [str(x).strip() for x in gemini_cache["home_absents"] if str(x).strip()]))
+            if isinstance(gemini_cache.get("away_absents"), list):
+                a_abs = list(dict.fromkeys(a_abs + [str(x).strip() for x in gemini_cache["away_absents"] if str(x).strip()]))
+            m["home_morale_delta"] = int(gemini_cache.get("home_morale_delta") or 0)
+            m["away_morale_delta"] = int(gemini_cache.get("away_morale_delta") or 0)
+            m["press_tension_summary"] = str(gemini_cache.get("press_tension_summary") or "").strip()
+            m["gemini_tactical_note"] = str(gemini_cache.get("tactical_note") or "").strip()
+            m["gemini_lineup_note"] = str(gemini_cache.get("lineup_note") or "").strip()
+            m["gemini_cache"] = gemini_cache
         elif is_within_24h and GEMINI_API_KEY and HAS_GENAI_SDK:
             try:
                 g_data = enrich_match_with_gemini_search(m)
@@ -832,7 +859,16 @@ def fetch_all_matches(existing_predictions: Dict[int, Dict], max_matches: int = 
                         m["gemini_tactical_note"] = str(g_data["tactical_note"]).strip()
                     if g_data.get("lineup_note"):
                         m["gemini_lineup_note"] = str(g_data["lineup_note"]).strip()
-                    m["gemini_cached_at"] = datetime.now(timezone.utc).isoformat()
+                    m["gemini_cache"] = {
+                        "cached_at": datetime.now(timezone.utc).isoformat(),
+                        "home_absents": g_data.get("home_absents") or [],
+                        "away_absents": g_data.get("away_absents") or [],
+                        "home_morale_delta": m.get("home_morale_delta", 0),
+                        "away_morale_delta": m.get("away_morale_delta", 0),
+                        "press_tension_summary": m.get("press_tension_summary", ""),
+                        "tactical_note": m.get("gemini_tactical_note", ""),
+                        "lineup_note": m.get("gemini_lineup_note", ""),
+                    }
             except Exception:
                 pass
 
@@ -860,15 +896,28 @@ def fetch_all_matches(existing_predictions: Dict[int, Dict], max_matches: int = 
     with ThreadPoolExecutor(max_workers=10) as pool:
         ordered = list(pool.map(_attach_details, ordered))
 
+    # Cache persistant The Odds API (60 minutes = 3600s) pour rester largement sous 20 000 crédits/mois
     prematch_matches = [m for m in ordered if m.get("status_short") == "NS"]
     real_odds_applied = 0
     if ODDS_API_KEY and prematch_matches:
-        active_sports = sorted({
-            ESPN_TO_ODDS_SPORT_KEY[m["espn_slug"]]
-            for m in prematch_matches
-            if m.get("espn_slug") in ESPN_TO_ODDS_SPORT_KEY
-        })
-        for sp_key in active_sports[:15]:
+        sports_needing_fetch = set()
+        for m in prematch_matches:
+            fid = int(m["fixture_id"])
+            prev_pl = existing_map.get(fid) or {}
+            cached_odds = prev_pl.get("odds_cache") if isinstance(prev_pl.get("odds_cache"), dict) else None
+            if cached_odds and _is_iso_recent(cached_odds.get("cached_at"), 3600) and cached_odds.get("home") and cached_odds.get("away"):
+                m["bookmaker_odds_real"] = {
+                    "home": float(cached_odds["home"]),
+                    "draw": float(cached_odds.get("draw") or 3.50),
+                    "away": float(cached_odds["away"]),
+                }
+                m["odds_cache"] = cached_odds
+                API_USAGE_STATS["odds_cache_hits"] += 1
+                real_odds_applied += 1
+            elif m.get("espn_slug") in ESPN_TO_ODDS_SPORT_KEY:
+                sports_needing_fetch.add(ESPN_TO_ODDS_SPORT_KEY[m["espn_slug"]])
+
+        for sp_key in sorted(sports_needing_fetch)[:15]:
             try:
                 if sp_key not in _ODDS_API_CACHE:
                     r_odds = requests.get(
@@ -898,6 +947,8 @@ def fetch_all_matches(existing_predictions: Dict[int, Dict], max_matches: int = 
                 continue
 
         for m in prematch_matches:
+            if m.get("odds_cache"):
+                continue
             sp_key = ESPN_TO_ODDS_SPORT_KEY.get(m.get("espn_slug") or "")
             events_odds = _ODDS_API_CACHE.get(sp_key) or []
             h_full = (m.get("home_team") or "").lower().strip()
@@ -930,17 +981,22 @@ def fetch_all_matches(existing_predictions: Dict[int, Dict], max_matches: int = 
                                 elif (a_full and (a_full in oc_raw or oc_raw in a_full)) or (len(a_n) >= 3 and (oc_norm in a_n or a_n in oc_norm)):
                                     a_list.append(float(price))
                     if h_list and a_list:
-                        m["bookmaker_odds_real"] = {
+                        odds_obj = {
                             "home": round(sum(h_list) / len(h_list), 2),
                             "draw": round(sum(d_list) / len(d_list), 2) if d_list else 3.50,
                             "away": round(sum(a_list) / len(a_list), 2),
+                        }
+                        m["bookmaker_odds_real"] = odds_obj
+                        m["odds_cache"] = {
+                            "cached_at": datetime.now(timezone.utc).isoformat(),
+                            **odds_obj,
                         }
                         real_odds_applied += 1
                     break
 
     print(
-        f"[Odds API Résumé] {real_odds_applied} match(s) enrichi(s) | "
-        f"Requêtes run: {API_USAGE_STATS['odds_api_calls']} | Restantes: {API_USAGE_STATS['odds_requests_remaining']}",
+        f"[Odds API Résumé] {real_odds_applied} match(s) avec cotes (cache hits: {API_USAGE_STATS['odds_cache_hits']}) | "
+        f"Requêtes utilisées ce run: {API_USAGE_STATS['odds_api_calls']} | Restantes: {API_USAGE_STATS['odds_requests_remaining']}",
         flush=True,
     )
     return ordered
@@ -949,22 +1005,6 @@ def fetch_all_matches(existing_predictions: Dict[int, Dict], max_matches: int = 
 def _poisson_pmf(k: int, lam: float) -> float:
     lam_safe = max(0.01, float(lam))
     return math.exp(-lam_safe) * (lam_safe ** k) / math.factorial(k)
-
-
-def _sharpen_1x2_probabilities(p1: float, pn: float, p2: float, gamma: float = 1.18) -> Tuple[float, float, float]:
-    """
-    Applique une calibration modérée (gamma = 1.18) pour rendre les probabilités 1/N/2
-    plus tranchées sans excès, avec bornage strict entre 6% et 86%.
-    """
-    q1 = max(0.04, p1) ** gamma
-    qn = max(0.05, pn) ** gamma
-    q2 = max(0.04, p2) ** gamma
-    tot = max(1e-9, q1 + qn + q2)
-    r1 = max(0.06, min(0.86, q1 / tot))
-    rn = max(0.08, min(0.55, qn / tot))
-    r2 = max(0.06, min(0.86, q2 / tot))
-    s = r1 + rn + r2
-    return r1 / s, rn / s, r2 / s
 
 
 def _compute_absent_penalty(absents: List[str], scorers: List[Dict], lineup: List[str]) -> Tuple[float, List[str]]:
@@ -1004,9 +1044,9 @@ def _compute_absent_penalty(absents: List[str], scorers: List[Dict], lineup: Lis
             drop = 0.08
             flagged_stars.append(f"{txt} [Attaquant/Buteur]")
         elif is_starter:
-            drop = 0.035
+            drop = 0.04
         else:
-            drop = 0.01
+            drop = 0.015
 
         total_drop += drop
 
@@ -1016,8 +1056,8 @@ def _compute_absent_penalty(absents: List[str], scorers: List[Dict], lineup: Lis
 
 def compute_basic_payload(m: Dict) -> Dict:
     """
-    Calcule les espérances de buts (lambda_home, lambda_away) et produit des probabilités
-    calibrées et tranchées (sans excès) sur 1/N/2, buts, BTTS et mi-temps (HT).
+    Calcule les espérances de buts (lambda_home, lambda_away) et déduit des probabilités
+    affûtées et tranchées (sans excès) sur 1/N/2, Double Chance, Buts FT, BTTS et Mi-Temps (HT).
     """
     home = m["home_team"]
     away = m["away_team"]
@@ -1037,27 +1077,27 @@ def compute_basic_payload(m: Dict) -> Dict:
         inv_h, inv_n, inv_a = 1.0 / oh_raw, 1.0 / od_raw, 1.0 / oa_raw
         s_inv = inv_h + inv_n + inv_a
         base_p1, base_pn, base_p2 = inv_h / s_inv, inv_n / s_inv, inv_a / s_inv
-        total_xg = max(1.90, min(3.85, 2.60 + (0.28 if (base_p1 > 0.54 or base_p2 > 0.54) else 0.0)))
+        total_xg = max(1.90, min(3.85, 2.62 + (0.28 if (base_p1 > 0.52 or base_p2 > 0.52) else 0.0)))
         lam_h = max(0.35, total_xg * (base_p1 + 0.30 * base_pn))
         lam_a = max(0.30, total_xg * (base_p2 + 0.30 * base_pn))
     else:
-        rank_diff = (a_rank - h_rank) * 0.045
+        rank_diff = (a_rank - h_rank) * 0.042
         gd_h = int(h_st.get("gd") or 0)
         gd_a = int(a_st.get("gd") or 0)
         gd_diff = max(-0.55, min(0.55, (gd_h - gd_a) * 0.018))
         lam_h = max(0.42, min(3.35, 1.54 + rank_diff + gd_diff))
-        lam_a = max(0.32, min(3.05, 1.14 - rank_diff - gd_diff))
+        lam_a = max(0.32, min(3.05, 1.15 - rank_diff - gd_diff))
 
     gf_h = h_st.get("gf_per_game")
     ga_h = h_st.get("ga_per_game")
     gf_a = a_st.get("gf_per_game")
     ga_a = a_st.get("ga_per_game")
     if gf_h is not None and ga_a is not None:
-        att_def_h = max(0.45, min(3.45, (float(gf_h) + float(ga_a)) * 0.56))
-        lam_h = 0.65 * lam_h + 0.35 * att_def_h
+        att_def_h = max(0.45, min(3.50, (float(gf_h) + float(ga_a)) * 0.56))
+        lam_h = 0.62 * lam_h + 0.38 * att_def_h
     if gf_a is not None and ga_h is not None:
-        att_def_a = max(0.40, min(3.15, (float(gf_a) + float(ga_h)) * 0.56))
-        lam_a = 0.65 * lam_a + 0.35 * att_def_a
+        att_def_a = max(0.40, min(3.20, (float(gf_a) + float(ga_h)) * 0.56))
+        lam_a = 0.62 * lam_a + 0.38 * att_def_a
 
     h_abs = m.get("home_absents") or []
     a_abs = m.get("away_absents") or []
@@ -1078,16 +1118,24 @@ def compute_basic_payload(m: Dict) -> Dict:
     h_morale = int(m.get("home_morale_delta") or 0)
     a_morale = int(m.get("away_morale_delta") or 0)
     morale_scale = 0.025 if has_real_odds else 0.045
-    lam_h *= max(0.82, min(1.18, 1.0 + h_morale * morale_scale))
-    lam_a *= max(0.82, min(1.18, 1.0 + a_morale * morale_scale))
+    lam_h *= max(0.80, min(1.20, 1.0 + h_morale * morale_scale))
+    lam_a *= max(0.80, min(1.20, 1.0 + a_morale * morale_scale))
 
     weather_details = m.get("weather_details") or {}
     precip_mm = float(weather_details.get("precip_mm") or 0.0)
     wind_kmh = float(weather_details.get("wind_kmh") or 0.0)
-    weather_mult = 0.94 if (precip_mm > 2.5 or wind_kmh > 32.0) else 1.0
+    weather_mult = 1.0
+    if precip_mm > 2.5 or wind_kmh > 32.0:
+        weather_mult = 0.94
+    elif precip_mm > 0.8 or wind_kmh > 25.0:
+        weather_mult = 0.97
 
     travel_km = int(m.get("travel_distance_km") or 0)
-    away_travel_mult = 0.94 if travel_km >= 750 else (0.97 if travel_km >= 450 else 1.0)
+    away_travel_mult = 1.0
+    if travel_km >= 800:
+        away_travel_mult = 0.94
+    elif travel_km >= 450:
+        away_travel_mult = 0.97
 
     lam_h = max(0.25, min(3.90, lam_h * weather_mult))
     lam_a = max(0.20, min(3.70, lam_a * weather_mult * away_travel_mult))
@@ -1121,16 +1169,16 @@ def compute_basic_payload(m: Dict) -> Dict:
                     p_over[line] += prob_ij
 
     if has_real_odds:
-        p1 = 0.60 * p1 + 0.40 * base_p1
-        pn = 0.60 * pn + 0.40 * base_pn
-        p2 = 0.60 * p2 + 0.40 * base_p2
+        p1 = 0.50 * p1 + 0.50 * base_p1
+        pn = 0.50 * pn + 0.50 * base_pn
+        p2 = 0.50 * p2 + 0.50 * base_p2
 
-    # Calibration modérée (gamma = 1.18) pour des probabilités plus franches sans excès
-    p1, pn, p2 = _sharpen_1x2_probabilities(p1, pn, p2, gamma=1.18)
-
+    # Calibration pour des probabilités plus marquées et tranchées sans excès (gamma = 1.28)
+    p1, pn, p2 = sharpen_three_way(p1, pn, p2, gamma=1.28)
     p_btts_yes = max(0.06, min(0.94, p_btts_yes))
     p_btts_no = 1.0 - p_btts_yes
 
+    # Mi-temps (HT)
     ht_ratio = 0.45
     lam_h_ht = max(0.10, lam_h * ht_ratio)
     lam_a_ht = max(0.08, lam_a * ht_ratio)
@@ -1157,9 +1205,8 @@ def compute_basic_payload(m: Dict) -> Dict:
             if (i + j) > 1.5:
                 ht_over_15 += pr
 
-    s_ht = max(1e-9, ht_p1 + ht_pn + ht_p2)
-    ht_p1, ht_pn, ht_p2 = ht_p1 / s_ht, ht_pn / s_ht, ht_p2 / s_ht
-    ht_over_05 = max(0.06, min(0.95, ht_over_05))
+    ht_p1, ht_pn, ht_p2 = sharpen_three_way(ht_p1, ht_pn, ht_p2, gamma=1.18)
+    ht_over_05 = max(0.08, min(0.95, ht_over_05))
     ht_over_15 = max(0.03, min(0.85, ht_over_15))
 
     if ht_p1 >= ht_p2 and ht_p1 >= ht_pn:
@@ -1185,9 +1232,9 @@ def compute_basic_payload(m: Dict) -> Dict:
     else:
         pick, odd, prob_best = "Match Nul", od, pn
 
-    signal_bonus = 0.0
+    signal_bonus = 3.0 if has_real_odds else 0.0
     if (h_star_flags and pick == f"Victoire {away}") or (a_star_flags and pick == f"Victoire {home}"):
-        signal_bonus += 4.0
+        signal_bonus += 4.5
     if (h_morale <= -1 and pick == f"Victoire {away}") or (a_morale <= -1 and pick == f"Victoire {home}"):
         signal_bonus += 3.0
     if is_cup:
@@ -1196,20 +1243,20 @@ def compute_basic_payload(m: Dict) -> Dict:
     confidence_score = int(max(38, min(96, round(prob_best * 100 + signal_bonus))))
     match_stars = stars_from_confidence(confidence_score)
 
-    if confidence_score >= 68:
+    if confidence_score >= 70:
         conf_grade = "A+"
-    elif confidence_score >= 56:
+    elif confidence_score >= 58:
         conf_grade = "A"
     else:
         conf_grade = "B"
 
-    dc_1x_prob = round(min(97.0, (p1 + pn) * 100), 1)
-    dc_x2_prob = round(min(97.0, (pn + p2) * 100), 1)
-    dc_12_prob = round(min(97.0, (p1 + p2) * 100), 1)
+    dc_1x_prob = round(min(96.5, (p1 + pn) * 100), 1)
+    dc_x2_prob = round(min(96.5, (pn + p2) * 100), 1)
+    dc_12_prob = round(min(96.5, (p1 + p2) * 100), 1)
 
     goals_lines_payload = {}
     for line, p_ov in p_over.items():
-        pov_clamped = max(0.03, min(0.97, p_ov))
+        pov_clamped = max(0.04, min(0.96, p_ov))
         pun_clamped = 1.0 - pov_clamped
         goals_lines_payload[str(line)] = {
             "over_prob": round(pov_clamped * 100, 1),
@@ -1224,7 +1271,7 @@ def compute_basic_payload(m: Dict) -> Dict:
     btts_odd_no = round(max(1.10, 0.93 / p_btts_no), 2)
 
     dc_best_prob = max(dc_1x_prob, dc_x2_prob)
-    goals_best_prob = g15_entry["over_prob"] if g15_entry["over_prob"] >= 62.0 else max(g25_entry["over_prob"], g25_entry["under_prob"])
+    goals_best_prob = g15_entry["over_prob"] if g15_entry["over_prob"] >= 64.0 else max(g25_entry["over_prob"], g25_entry["under_prob"])
     btts_best_prob = round(max(p_btts_yes, p_btts_no) * 100, 1)
     ht_best_pct = round(ht_best_prob * 100, 1)
 
@@ -1242,15 +1289,15 @@ def compute_basic_payload(m: Dict) -> Dict:
             "selection": f"Double Chance {home} ou Nul (1X)" if dc_1x_prob >= dc_x2_prob else f"Double Chance Nul ou {away} (X2)",
             "probability_pct": dc_best_prob,
             "odd": round(max(1.05, 0.93 / max(0.10, dc_best_prob / 100.0)), 2),
-            "confidence_score": int(max(40, min(97, round(dc_best_prob)))),
+            "confidence_score": int(max(42, min(97, round(dc_best_prob)))),
             "stars": stars_from_confidence(dc_best_prob),
         },
         {
             "market": "Nombre de buts (FT)",
-            "selection": "Plus de 1.5 buts" if g15_entry["over_prob"] >= 62.0 else ("Plus de 2.5 buts" if g25_entry["over_prob"] >= g25_entry["under_prob"] else "Moins de 3.5 buts"),
+            "selection": "Plus de 1.5 buts" if g15_entry["over_prob"] >= 64.0 else ("Plus de 2.5 buts" if g25_entry["over_prob"] >= g25_entry["under_prob"] else "Moins de 3.5 buts"),
             "probability_pct": goals_best_prob,
-            "odd": g15_entry["over"] if g15_entry["over_prob"] >= 62.0 else (g25_entry["over"] if g25_entry["over_prob"] >= g25_entry["under_prob"] else goals_lines_payload["3.5"]["under"]),
-            "confidence_score": int(max(40, min(95, round(goals_best_prob)))),
+            "odd": g15_entry["over"] if g15_entry["over_prob"] >= 64.0 else (g25_entry["over"] if g25_entry["over_prob"] >= g25_entry["under_prob"] else goals_lines_payload["3.5"]["under"]),
+            "confidence_score": int(max(42, min(95, round(goals_best_prob)))),
             "stars": stars_from_confidence(goals_best_prob),
         },
         {
@@ -1258,7 +1305,7 @@ def compute_basic_payload(m: Dict) -> Dict:
             "selection": "Les 2 équipes marquent : Oui" if p_btts_yes >= p_btts_no else "Les 2 équipes marquent : Non",
             "probability_pct": btts_best_prob,
             "odd": btts_odd_yes if p_btts_yes >= p_btts_no else btts_odd_no,
-            "confidence_score": int(max(40, min(95, round(btts_best_prob)))),
+            "confidence_score": int(max(42, min(95, round(btts_best_prob)))),
             "stars": stars_from_confidence(btts_best_prob),
         },
         {
@@ -1266,7 +1313,7 @@ def compute_basic_payload(m: Dict) -> Dict:
             "selection": ht_pick,
             "probability_pct": ht_best_pct,
             "odd": round(max(1.25, 0.90 / max(0.12, ht_best_prob)), 2),
-            "confidence_score": int(max(38, min(92, round(ht_best_pct)))),
+            "confidence_score": int(max(40, min(92, round(ht_best_pct)))),
             "stars": stars_from_confidence(ht_best_pct),
         },
     ]
@@ -1307,7 +1354,7 @@ def compute_basic_payload(m: Dict) -> Dict:
         f"{weather_txt}{travel_txt}{cup_note}{gemini_note}{lineup_note}"
     )
 
-    payload_out = {
+    out = {
         "engine_v4": True,
         "prematch_locked": False,
         "prediction_frozen": False,
@@ -1389,13 +1436,11 @@ def compute_basic_payload(m: Dict) -> Dict:
         "away_scorers": away_scorers,
         "top_goalscorers": (home_scorers[:2] + away_scorers[:2]),
     }
-    if m.get("gemini_cached_at"):
-        payload_out["gemini_cached_at"] = m["gemini_cached_at"]
-    if m.get("gemini_tactical_note"):
-        payload_out["gemini_tactical_note"] = m["gemini_tactical_note"]
-    if m.get("gemini_lineup_note"):
-        payload_out["gemini_lineup_note"] = m["gemini_lineup_note"]
-    return payload_out
+    if m.get("gemini_cache"):
+        out["gemini_cache"] = m["gemini_cache"]
+    if m.get("odds_cache"):
+        out["odds_cache"] = m["odds_cache"]
+    return out
 
 
 def build_frozen_live_or_ft_payload(m: Dict, prev_payload: Optional[Dict]) -> Dict:
@@ -1485,49 +1530,62 @@ def upsert_prediction_to_supabase(fixture_id: int, match_label: str, payload: Di
         return False
 
 
-def publish_system_quota_status(prev_system_payload: Optional[Dict], duration_sec: float, synced_count: int) -> None:
-    """Enregistre l'état des quotas API (The Odds API & Gemini) dans Supabase (fixture_id = 0) pour l'onglet Admin."""
+def save_api_quota_telemetry(existing_predictions: Dict[int, Dict], synced_count: int) -> None:
+    """
+    Enregistre l'état courant et cumulé des quotas API (The Odds API + Gemini) dans Supabase
+    sous `fixture_id = -999999` pour affichage et alerte dans le panneau Administrateur.
+    """
     now_utc = datetime.now(timezone.utc)
     month_key = now_utc.strftime("%Y-%m")
-    prev_stats = (prev_system_payload or {}).get("quota_monitor") or {}
-    same_month = prev_stats.get("month_key") == month_key
+    prev_quota = existing_predictions.get(QUOTA_STATUS_FIXTURE_ID) or {}
+    prev_month = prev_quota.get("month_key")
 
-    monthly_gemini_calls = (int(prev_stats.get("monthly_gemini_calls") or 0) if same_month else 0) + API_USAGE_STATS["gemini_calls"]
-    monthly_runs = (int(prev_stats.get("monthly_runs") or 0) if same_month else 0) + 1
+    prev_gemini_month = int(prev_quota.get("gemini_calls_month") or 0) if prev_month == month_key else 0
+    prev_odds_month = int(prev_quota.get("odds_calls_month") or 0) if prev_month == month_key else 0
 
-    odds_rem_raw = API_USAGE_STATS["odds_requests_remaining"]
-    if odds_rem_raw == "N/A" and prev_stats.get("odds_remaining") is not None:
-        odds_rem_val = prev_stats.get("odds_remaining")
-    else:
-        try:
-            odds_rem_val = int(float(odds_rem_raw))
-        except Exception:
-            odds_rem_val = None
+    gemini_calls_month = prev_gemini_month + int(API_USAGE_STATS["gemini_calls"])
+    odds_calls_month = prev_odds_month + int(API_USAGE_STATS["odds_api_calls"])
 
-    quota_payload = {
-        "is_system_status": True,
+    rem_raw = str(API_USAGE_STATS.get("odds_requests_remaining") or prev_quota.get("odds_requests_remaining") or "N/A")
+    rem_int: Optional[int] = None
+    try:
+        if rem_raw.isdigit():
+            rem_int = int(rem_raw)
+    except Exception:
+        rem_int = None
+
+    alerts: List[str] = []
+    if GEMINI_QUOTA_EXHAUSTED:
+        alerts.append("Quota Gemini épuisé (erreur 429 détectée)")
+    elif gemini_calls_month >= 4500:
+        alerts.append(f"Gemini : {gemini_calls_month}/5000 recherches gratuites consommées ce mois")
+
+    if rem_int is not None and rem_int <= 2000:
+        alerts.append(f"The Odds API : seulement {rem_int} crédits restants sur 20 000")
+    elif odds_calls_month >= 18000:
+        alerts.append(f"The Odds API : {odds_calls_month}/20 000 crédits estimés consommés")
+
+    telemetry_payload = {
+        "system_telemetry": True,
         "league": "__SYSTEM_QUOTA__",
         "status_short": "SYS",
-        "quota_monitor": {
-            "month_key": month_key,
-            "last_run_at": now_utc.isoformat(),
-            "last_duration_sec": round(duration_sec, 1),
-            "last_synced_matches": synced_count,
-            "monthly_runs": monthly_runs,
-            "odds_plan_limit": 20000,
-            "odds_remaining": odds_rem_val,
-            "odds_run_calls": API_USAGE_STATS["odds_api_calls"],
-            "odds_exhausted": (odds_rem_val is not None and odds_rem_val <= 50),
-            "gemini_budget_eur": 15,
-            "gemini_free_monthly_search": 5000,
-            "monthly_gemini_calls": monthly_gemini_calls,
-            "gemini_run_calls": API_USAGE_STATS["gemini_calls"],
-            "gemini_cache_hits": API_USAGE_STATS["gemini_cache_hits"],
-            "gemini_exhausted": bool(GEMINI_QUOTA_EXHAUSTED),
-            "gemini_model": _RESOLVED_GEMINI_MODEL or "auto",
-        },
+        "month_key": month_key,
+        "last_run_utc": now_utc.isoformat(),
+        "synced_matches": synced_count,
+        "odds_monthly_limit": 20000,
+        "odds_requests_remaining": rem_raw,
+        "odds_calls_last_run": int(API_USAGE_STATS["odds_api_calls"]),
+        "odds_calls_month": odds_calls_month,
+        "odds_cache_hits": int(API_USAGE_STATS["odds_cache_hits"]),
+        "gemini_monthly_budget_eur": 15,
+        "gemini_free_search_limit": 5000,
+        "gemini_calls_last_run": int(API_USAGE_STATS["gemini_calls"]),
+        "gemini_calls_month": gemini_calls_month,
+        "gemini_cache_hits": int(API_USAGE_STATS["gemini_cache_hits"]),
+        "gemini_quota_exhausted": bool(GEMINI_QUOTA_EXHAUSTED),
+        "alerts": alerts,
     }
-    upsert_prediction_to_supabase(SYSTEM_STATUS_FIXTURE_ID, "__SYSTEM_QUOTA_MONITOR__", quota_payload)
+    upsert_prediction_to_supabase(QUOTA_STATUS_FIXTURE_ID, "SYSTEM_API_QUOTA", telemetry_payload)
 
 
 def cleanup_unsupported_leagues_from_supabase() -> int:
@@ -1547,11 +1605,11 @@ def cleanup_unsupported_leagues_from_supabase() -> int:
         to_delete: List[int] = []
         for row in r.json() or []:
             fid = row.get("fixture_id")
-            if fid == SYSTEM_STATUS_FIXTURE_ID:
+            if fid is None or int(fid) == QUOTA_STATUS_FIXTURE_ID:
                 continue
             pl = row.get("payload") or {}
             league_name = str(pl.get("league") or "").strip().lower()
-            if fid is None or not league_name:
+            if not league_name:
                 continue
             if league_name not in allowed_labels:
                 to_delete.append(int(fid))
@@ -1583,18 +1641,16 @@ def main():
         print(f"[Nettoyage] {removed} ancien(s) match(s) hors compétitions officielles supprimé(s).", flush=True)
 
     existing_predictions = fetch_existing_predictions_map()
-    prev_system_payload = existing_predictions.get(SYSTEM_STATUS_FIXTURE_ID)
 
     try:
-        matches = fetch_all_matches(existing_predictions=existing_predictions, max_matches=400)
+        matches = fetch_all_matches(max_matches=400, existing_predictions=existing_predictions)
     except Exception as exc:
         print(f"[Erreur fetch_all_matches] {exc}", flush=True)
-        publish_system_quota_status(prev_system_payload, time.time() - t0, 0)
         return
 
     if not matches:
         print("[Info] Aucun match récupéré sur 48h.", flush=True)
-        publish_system_quota_status(prev_system_payload, time.time() - t0, 0)
+        save_api_quota_telemetry(existing_predictions, 0)
         return
 
     synced = 0
@@ -1616,12 +1672,13 @@ def main():
         except Exception as exc:
             print(f"[Erreur match {m.get('fixture_id')}] {exc}", flush=True)
 
-    duration = time.time() - t0
-    publish_system_quota_status(prev_system_payload, duration, synced)
+    save_api_quota_telemetry(existing_predictions, synced)
 
     print(
-        f"[Terminé] {synced}/{len(matches)} match(s) synchronisés en {round(duration, 1)}s "
-        f"({locked_live_or_ft} pronostic(s) figés LIVE/FT | Gemini calls: {API_USAGE_STATS['gemini_calls']}, cache hits: {API_USAGE_STATS['gemini_cache_hits']}).",
+        f"[Terminé] {synced}/{len(matches)} match(s) synchronisés en {round(time.time() - t0, 1)}s "
+        f"({locked_live_or_ft} pronostic(s) d'avant-match figés LIVE/FT | "
+        f"Gemini calls: {API_USAGE_STATS['gemini_calls']} [cache: {API_USAGE_STATS['gemini_cache_hits']}] | "
+        f"Odds calls: {API_USAGE_STATS['odds_api_calls']} [cache: {API_USAGE_STATS['odds_cache_hits']}])",
         flush=True,
     )
 
