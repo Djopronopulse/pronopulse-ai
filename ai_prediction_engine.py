@@ -1,5 +1,5 @@
 """
-PronoPulse AI - Moteur Backend IA Ultra-Rapide (ESPN Parallèle + Météo Open-Meteo + Extraction Absents & Compositions + Gemini 2.5 Flash)
+PronoPulse AI - Moteur Backend IA Ultra-Rapide (ESPN Parallèle + Météo Open-Meteo + Extraction Absents & Compositions + Gemini 3 Flash)
 Analyse en parallèle les matchs en direct et à venir sous 48h, récupère la météo exacte du stade,
 extrait les absents (roster ESPN + summary + veille Gemini Search), les compositions officielles,
 les cotes et les marchés secondaires, puis synchronise dans Supabase.
@@ -332,9 +332,51 @@ def fetch_event_injuries_and_lineups(slug: str, event_id: str, home_team: str, a
 
 
 def enrich_match_with_gemini_search(m: Dict) -> Dict:
-    """Interroge Gemini 2.5 Flash avec Google Search pour récupérer les absents réels (blessés, suspendus, malades)."""
+    """Interroge Gemini 3 Flash avec Google Search pour récupérer les absents réels (blessés, suspendus, malades)."""
     global GEMINI_QUOTA_EXHAUSTED
     if not GEMINI_API_KEY or not HAS_GENAI_SDK or GEMINI_QUOTA_EXHAUSTED:
+        return {}
+    with _GEMINI_SEM:
+        if GEMINI_QUOTA_EXHAUSTED:
+            return {}
+        client = genai.Client(api_key=GEMINI_API_KEY)
+        prompt = (
+            f"Match de football ({m.get('league')}) : {m.get('home_team')} vs {m.get('away_team')} "
+            f"(date : {m.get('kickoff')}). "
+            "Liste les joueurs absents, blesses, malades ou suspendus (carton rouge) pour chaque equipe "
+            "comme affiche sur Flashscore / L'Equipe / Kicker. "
+            "Reponds uniquement par un JSON valide avec ces 4 cles : "
+            '{"home_absents": ["Nom (motif exact, ex: Blessure au mollet, Carton rouge, Malade)"], '
+            '"away_absents": ["Nom (motif exact)"], '
+            '"tactical_note": "Analyse courte 2 phrases en francais sur la forme et les enjeux", '
+            '"lineup_note": "Infos compositions probables ou officielles en 1 phrase"}.'
+        )
+        for model_name in ("gemini-3-flash-preview", "gemini-2.5-flash-lite"):
+            try:
+                response = client.models.generate_content(
+                    model=model_name,
+                    contents=prompt,
+                    config=types.GenerateContentConfig(
+                        tools=[types.Tool(google_search=types.GoogleSearch())],
+                        temperature=0.1,
+                    ),
+                )
+                API_USAGE_STATS["gemini_calls"] += 1
+                raw_txt = (response.text or "").strip()
+                json_match = re.search(r"\{.*\}", raw_txt, re.DOTALL)
+                if not json_match:
+                    return {}
+                parsed = json.loads(json_match.group(0))
+                return parsed if isinstance(parsed, dict) else {}
+            except Exception as exc:
+                err_msg = str(exc)
+                print(f"[Gemini Search Info:{model_name}] {m.get('home_team')} vs {m.get('away_team')} : {err_msg[:140]}", flush=True)
+                if "429" in err_msg or "quota" in err_msg.lower():
+                    GEMINI_QUOTA_EXHAUSTED = True
+                    return {}
+                if "404" in err_msg or "not_found" in err_msg.lower():
+                    continue
+                return {}
         return {}
     with _GEMINI_SEM:
         if GEMINI_QUOTA_EXHAUSTED:
