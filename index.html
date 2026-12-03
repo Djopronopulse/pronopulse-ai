@@ -1509,9 +1509,8 @@
                 const oddVal = Number(m.bookmaker_odd || (m.bookmaker_odds && m.bookmaker_odds.home) || 1.65).toFixed(2);
                 const isFav = favs.includes(m.fixture_id);
                 const gradeBadge = m.confidence_grade ? `<span class="px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 font-extrabold">${escapeHtml(m.confidence_grade)}</span>` : "";
-                const elapsedTxt = Number(m.elapsed || 0) > 0 ? ` ${Number(m.elapsed)}'` : "";
                 const timeOrLiveBadge = isLive
-                    ? `<span class="px-2 py-0.5 rounded-full bg-rose-500/20 border border-rose-500/50 text-rose-300 font-black live-pulse">🔴 En cours${elapsedTxt}</span>`
+                    ? `<span class="px-2 py-0.5 rounded-full bg-rose-500/20 border border-rose-500/50 text-rose-300 font-black live-pulse">🔴 En cours</span>`
                     : formatMatchScheduleBadge(m);
                 const absInfo = getMatchAbsentsInfo(m);
                 const totalAbsCount = (absInfo.hasRealAbsents ? (absInfo.home.length + absInfo.away.length) : 0);
@@ -1532,11 +1531,6 @@
                                 <p class="font-extrabold text-sm text-white truncate">${escapeHtml(m.home_team)}</p>
                                 <p class="font-extrabold text-sm text-white mt-1 truncate">${escapeHtml(m.away_team)}</p>
                             </div>
-                            ${isLive ? `
-                            <div class="text-right font-black text-base text-rose-300 shrink-0 bg-slate-950/90 border border-rose-500/30 rounded-xl px-3 py-1">
-                                <p>${m.goals_home ?? 0}</p>
-                                <p>${m.goals_away ?? 0}</p>
-                            </div>` : ""}
                         </div>
                         ${isLocked ? `
                         <div class="bg-slate-950/90 border border-amber-500/30 rounded-xl p-3 space-y-2">
