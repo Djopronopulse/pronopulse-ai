@@ -80,6 +80,9 @@
 
             <!-- Actions utilisateur -->
             <div class="flex items-center gap-2">
+                <span id="daily-quota-pill" class="hidden lg:inline-flex items-center px-2.5 py-1 rounded-full text-[10px] font-extrabold bg-slate-900 border border-slate-700 text-amber-300">
+                    🎁 1 fiche / jour
+                </span>
                 <button type="button" id="btn-live-alerts" onclick="toggleLiveAlerts()" title="Alertes buts uniquement sur vos matchs favoris" class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold text-slate-200 transition flex items-center gap-1.5 cursor-pointer">
                     <span id="live-alert-icon">🔕</span>
                     <span class="hidden sm:inline">Alertes Favoris</span>
@@ -175,8 +178,8 @@
                             🎁 1 FICHE DÉTAILLÉE / JOUR
                         </div>
                         <div>
-                            <p class="text-3xl font-black text-white">1 Fiche / Jour</p>
-                            <p class="text-xs text-amber-300 font-bold mt-0.5">Compte requis • Reste du site en VIP</p>
+                            <p id="home-quota-status-title" class="text-3xl font-black text-white">1 Fiche / Jour</p>
+                            <p id="home-quota-status-sub" class="text-xs text-amber-300 font-bold mt-0.5">Compte requis • Reste du site en VIP</p>
                         </div>
                         <button type="button" onclick="openAuthModal(); setAuthMode('signup');" class="w-full py-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs sm:text-sm shadow-lg shadow-amber-500/20 transition cursor-pointer">
                             🚀 Créer mon compte gratuit
@@ -762,6 +765,36 @@
         function setUnlockedDailyDetailFixtureId(fixtureId) {
             if (!CURRENT_USER || !fixtureId) return;
             safeSetStorage(getDailyDetailUnlockKey(), String(Number(fixtureId)));
+            refreshDailyQuotaUI();
+        }
+
+        function refreshDailyQuotaUI() {
+            const pill = document.getElementById("daily-quota-pill");
+            const homeTitle = document.getElementById("home-quota-status-title");
+            const homeSub = document.getElementById("home-quota-status-sub");
+
+            if (!CURRENT_USER) {
+                if (pill) pill.textContent = "🎁 1 fiche / jour (inscrit)";
+                if (homeTitle) homeTitle.textContent = "1 Fiche / Jour";
+                if (homeSub) homeSub.textContent = "Compte requis • Reste du site en VIP";
+                return;
+            }
+            if (isUserVip()) {
+                if (pill) pill.textContent = "👑 VIP Illimité";
+                if (homeTitle) homeTitle.textContent = "Accès VIP Actif";
+                if (homeSub) homeSub.textContent = "Toutes les fiches & sections débloquées";
+                return;
+            }
+            const usedId = getUnlockedDailyDetailFixtureId();
+            if (usedId) {
+                if (pill) pill.textContent = "🎁 Crédit jour : 0/1 restant";
+                if (homeTitle) homeTitle.textContent = "0 / 1 Fiche Restante";
+                if (homeSub) homeSub.textContent = "Crédit du jour utilisé • Passez VIP pour plus";
+            } else {
+                if (pill) pill.textContent = "🎁 Crédit jour : 1/1 restant";
+                if (homeTitle) homeTitle.textContent = "1 / 1 Fiche Restante";
+                if (homeSub) homeSub.textContent = "1 fiche détaillée offerte aujourd'hui";
+            }
         }
 
         function updateAccessNavigationState() {
@@ -787,6 +820,7 @@
 
             document.getElementById("nav-admin")?.classList.toggle("hidden", !isAdmin);
             document.getElementById("mnav-admin")?.classList.toggle("hidden", !isAdmin);
+            refreshDailyQuotaUI();
         }
 
         function getFavorites() {
@@ -2953,6 +2987,7 @@
             renderSelectionsTab(false);
             renderHistoryTab();
             renderAdminTab();
+            refreshDailyQuotaUI();
         }
 
         window.addEventListener("DOMContentLoaded", () => {
@@ -2965,6 +3000,12 @@
             startPresenceTracking();
             loadMatchesData();
             renderVipTab();
+
+            setInterval(() => {
+                if (document.visibilityState === "visible") {
+                    loadMatchesData();
+                }
+            }, 300000);
         });
         // ==================== [FIN SOUS-BLOC 10E : ADMINISTRATION, QUOTAS API & CHARGEMENT DONNEES] ====================
     </script>
