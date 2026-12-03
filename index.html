@@ -703,6 +703,7 @@
         let PRESENCE_CHANNEL = null;
         let ALL_MATCHES = [];
         let SYSTEM_QUOTA_TELEMETRY = null;
+        let SERVER_DAILY_COMBOS = null;
         let GENERATED_COMBOS = { conf: [], safe: [], goals: [], mix: [] };
         let ADMIN_USERS = [
             { id: "demo-admin", email: "admin@pronopulse.ai", username: "admin", role: "admin", is_vip: true, vip_plan: "Admin VIP", vip_expires_at: null },
@@ -1863,23 +1864,29 @@
 
             const schedBadge = document.getElementById("combo-daily-schedule-badge");
             if (schedBadge) {
-                schedBadge.textContent = `🕘 Édition du ${cycle.displayDate} • Prochaine publication demain à 09h00`;
+                const srvCycle = SERVER_DAILY_COMBOS && SERVER_DAILY_COMBOS.cycle_key;
+                schedBadge.textContent = srvCycle
+                    ? `🕘 Édition officielle figée (${escapeHtml(srvCycle)}) • Prochaine publication demain à 09h00`
+                    : `🕘 Édition du ${cycle.displayDate} • Prochaine publication demain à 09h00`;
+            }
+
+            let combosToDisplay = null;
+
+            if (SERVER_DAILY_COMBOS && SERVER_DAILY_COMBOS.by_legs && SERVER_DAILY_COMBOS.by_legs[String(legsCount)]) {
+                const srvSet = SERVER_DAILY_COMBOS.by_legs[String(legsCount)];
+                if (srvSet && Array.isArray(srvSet.conf) && srvSet.conf.length > 0) {
+                    combosToDisplay = srvSet;
+                }
             }
 
             const cacheKey = `pp_daily_combos_${cycle.key}_legs_${legsCount}`;
-            let combosToDisplay = null;
-
-            if (!forceRecalc && activePool.length > 0) {
+            if (!combosToDisplay && !forceRecalc && activePool.length > 0) {
                 try {
                     const cachedRaw = safeGetStorage(cacheKey);
                     if (cachedRaw) {
                         const parsed = JSON.parse(cachedRaw);
                         if (parsed && Array.isArray(parsed.conf) && parsed.conf.length > 0) {
-                            const validIds = new Set(activePool.map(m => Number(m.fixture_id)));
-                            const stillValid = parsed.conf.every(leg => validIds.has(Number(leg.fixture_id)));
-                            if (stillValid) {
-                                combosToDisplay = parsed;
-                            }
+                            combosToDisplay = parsed;
                         }
                     }
                 } catch (e) {}
@@ -2157,6 +2164,30 @@
             const maxAgeMs = periodFilter === "7D" ? 7 * 86400000 : (periodFilter === "30D" ? 30 * 86400000 : Infinity);
 
             const archivedCombos = [];
+            if (SERVER_DAILY_COMBOS && SERVER_DAILY_COMBOS.by_legs && SERVER_DAILY_COMBOS.by_legs["3"]) {
+                const srv3 = SERVER_DAILY_COMBOS.by_legs["3"];
+                const srvDate = SERVER_DAILY_COMBOS.cycle_date || new Date().toISOString().slice(0, 10);
+                [
+                    { key: "conf", title: "🛡️ Combiné Confiance IA (09h00)", stake: 5 },
+                    { key: "safe", title: "🔒 Combiné Double Chance Safe (09h00)", stake: 5 },
+                    { key: "goals", title: "⚽ Combiné Buts & Spectacle (09h00)", stake: 3 },
+                    { key: "mix", title: "🔥 Combiné Mixte / Value (09h00)", stake: 2.5 }
+                ].forEach(meta => {
+                    const legs = srv3[meta.key];
+                    if (Array.isArray(legs) && legs.length > 0) {
+                        const totalOdd = legs.reduce((acc, l) => acc * Number(l.odd || 1), 1);
+                        archivedCombos.push({
+                            date: srvDate,
+                            title: meta.title,
+                            legs,
+                            totalOdd,
+                            stakeUnits: meta.stake,
+                            status: "PENDING"
+                        });
+                    }
+                });
+            }
+
             try {
                 for (let i = 0; i < window.localStorage.length; i++) {
                     const k = window.localStorage.key(i) || "";
@@ -2171,15 +2202,18 @@
                         ].forEach(meta => {
                             const legs = raw[meta.key];
                             if (Array.isArray(legs) && legs.length > 0) {
-                                const totalOdd = legs.reduce((acc, l) => acc * Number(l.odd || 1), 1);
-                                archivedCombos.push({
-                                    date: dateLabel,
-                                    title: meta.title,
-                                    legs,
-                                    totalOdd,
-                                    stakeUnits: meta.stake,
-                                    status: "PENDING"
-                                });
+                                const alreadyIn = archivedCombos.some(x => x.date === dateLabel && x.title.includes(meta.title));
+                                if (!alreadyIn) {
+                                    const totalOdd = legs.reduce((acc, l) => acc * Number(l.odd || 1), 1);
+                                    archivedCombos.push({
+                                        date: dateLabel,
+                                        title: meta.title,
+                                        legs,
+                                        totalOdd,
+                                        stakeUnits: meta.stake,
+                                        status: "PENDING"
+                                    });
+                                }
                             }
                         });
                     }
@@ -2680,8 +2714,12 @@
                         if (sysRow && sysRow.payload) {
                             SYSTEM_QUOTA_TELEMETRY = sysRow.payload;
                         }
+                        const combosRow = data.find(r => Number(r.fixture_id) === -999998);
+                        if (combosRow && combosRow.payload) {
+                            SERVER_DAILY_COMBOS = combosRow.payload;
+                        }
                         const parsedRows = data
-                            .filter(r => Number(r.fixture_id) !== -999999)
+                            .filter(r => ![-999999, -999998].includes(Number(r.fixture_id)))
                             .map(row => ({
                                 fixture_id: row.fixture_id,
                                 match_label: row.match_label,
