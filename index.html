@@ -1373,6 +1373,37 @@
             return { mainSummary, tactical };
         }
 
+        function formatMatchScheduleBadge(m) {
+            if (!m || !m.kickoff) {
+                return `<span class="px-2 py-0.5 rounded-full bg-slate-800 text-slate-300 font-bold">🕒 --:--</span>`;
+            }
+            const koDate = new Date(m.kickoff);
+            if (isNaN(koDate.getTime())) {
+                return `<span class="px-2 py-0.5 rounded-full bg-slate-800 text-slate-300 font-bold">🕒 --:--</span>`;
+            }
+
+            const timeStr = koDate.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
+            const toLocalDayKey = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+
+            const now = new Date();
+            const tomorrow = new Date(now);
+            tomorrow.setDate(now.getDate() + 1);
+
+            const koKey = toLocalDayKey(koDate);
+            const todayKey = toLocalDayKey(now);
+            const tomorrowKey = toLocalDayKey(tomorrow);
+
+            if (koKey === todayKey) {
+                return `<span class="px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 font-bold">🕒 Aujourd'hui • ${timeStr}</span>`;
+            }
+            if (koKey === tomorrowKey) {
+                const dayShort = koDate.toLocaleDateString("fr-FR", { day: "2-digit", month: "2-digit" });
+                return `<span class="px-2 py-0.5 rounded-full bg-sky-500/15 border border-sky-500/30 text-sky-300 font-bold">📅 Demain ${dayShort} • ${timeStr}</span>`;
+            }
+            const fullShort = koDate.toLocaleDateString("fr-FR", { day: "2-digit", month: "2-digit" });
+            return `<span class="px-2 py-0.5 rounded-full bg-slate-800 text-slate-300 font-bold">📅 ${fullShort} • ${timeStr}</span>`;
+        }
+
         async function unlockFreeMatch(fixtureId) {
             if (!CURRENT_USER) {
                 openAuthModal();
@@ -1447,7 +1478,6 @@
 
             grid.innerHTML = list.map(m => {
                 const isLive = m.status_short === "LIVE";
-                const ko = m.kickoff ? new Date(m.kickoff).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }) : "--:--";
                 const stake = (USER_BANKROLL * 0.015).toFixed(2);
                 const isLocked = Boolean(m.locked);
                 const pickLabel = isLocked ? "Analyse verrouillée (VIP ou 1 gratuit/jour)" : (m.recommended_pick || "Analyse disponible");
@@ -1457,7 +1487,7 @@
                 const elapsedTxt = Number(m.elapsed || 0) > 0 ? ` ${Number(m.elapsed)}'` : "";
                 const timeOrLiveBadge = isLive
                     ? `<span class="px-2 py-0.5 rounded-full bg-rose-500/20 border border-rose-500/50 text-rose-300 font-black live-pulse">🔴 En cours${elapsedTxt}</span>`
-                    : `<span class="px-2 py-0.5 rounded-full bg-slate-800 text-slate-300 font-bold">🕒 ${ko}</span>`;
+                    : formatMatchScheduleBadge(m);
                 const absInfo = getMatchAbsentsInfo(m);
                 const totalAbsCount = (absInfo.hasRealAbsents ? (absInfo.home.length + absInfo.away.length) : 0);
 
