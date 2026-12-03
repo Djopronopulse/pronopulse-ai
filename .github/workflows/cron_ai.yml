@@ -1,1 +1,29 @@
-{"name":"PronoPulse AI Cron","on":{"schedule":[{"cron":"*/30 * * * *"}],"workflow_dispatch":{}},"jobs":{"run-ai-predictor":{"runs-on":"ubuntu-latest","steps":[{"uses":"actions/checkout@v4"},{"run":"pip install -r requirements.txt"},{"run":"python3 ai_prediction_engine.py","env":{"SUPABASE_URL":"${{ secrets.SUPABASE_URL }}","SUPABASE_SERVICE_KEY":"${{ secrets.SUPABASE_SERVICE_KEY }}","GEMINI_API_KEY":"${{ secrets.GEMINI_API_KEY }}","ODDS_API_KEY":"${{ secrets.ODDS_API_KEY }}"}}]}}}
+name: PronoPulse AI Cron
+
+on:
+  schedule:
+    # 01h00 à 04h00 CET (00:00 à 03:00 UTC) : créneaux tardifs & nocturnes (MLS / Liga MX / Brésil)
+    - cron: "0,30 0-2 * * *"
+    - cron: "0 3 * * *"
+    # 06h30 CET (05:30 UTC) : réveil matinal
+    - cron: "30 5 * * *"
+    # 08h45 CET (07:45 UTC) : avant la publication des combinés de 09h00
+    - cron: "45 7 * * *"
+    # 10h30 CET (09:30 UTC) : mise à jour matinale
+    - cron: "30 9 * * *"
+    # 12h00 à 23h30 CET (11:00 à 22:30 UTC) : toutes les 30 minutes sur le cœur de journée/soirée
+    - cron: "0,30 11-22 * * *"
+  workflow_dispatch:
+
+jobs:
+  run-ai-predictor:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install -r requirements.txt
+      - run: python3 ai_prediction_engine.py
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          ODDS_API_KEY: ${{ secrets.ODDS_API_KEY }}
