@@ -392,8 +392,8 @@
                 <!-- 4 Cartes KPI Globales -->
                 <div id="history-kpi-grid" class="grid grid-cols-2 lg:grid-cols-4 gap-3 text-xs"></div>
 
-                <!-- Graphique en Bâtons (Évolution des Performances sur les 7 derniers jours) -->
-                <div id="history-bar-chart" class="bg-slate-950/90 border border-slate-800 rounded-2xl p-5 space-y-4 text-xs"></div>
+                <!-- Graphiques en Bâtons Distincts (Simples IA vs Combinés sur les 7 derniers jours) -->
+                <div id="history-bar-chart" class="grid grid-cols-1 lg:grid-cols-2 gap-4 text-xs"></div>
 
                 <!-- Sélecteur de vue Bilan : Combinés vs Simples IA -->
                 <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 pb-3">
@@ -2166,6 +2166,48 @@
             renderHistoryTab();
         }
 
+        function buildSingleDayBarChartHtml({ title, subtitle, days, accentRing = "border-slate-800" }) {
+            const maxAbs = Math.max(2, ...days.map(d => Math.abs(d.units)));
+            return `
+                <div class="bg-slate-950/90 border ${accentRing} rounded-2xl p-5 space-y-4">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                            <h3 class="font-extrabold text-sm text-white">${escapeHtml(title)}</h3>
+                            <p class="text-[11px] text-slate-400">${escapeHtml(subtitle)}</p>
+                        </div>
+                        <div class="flex items-center gap-3 text-[11px]">
+                            <span class="flex items-center gap-1 text-emerald-300 font-bold"><span class="w-2.5 h-2.5 rounded-sm bg-emerald-500 inline-block"></span> Positif</span>
+                            <span class="flex items-center gap-1 text-rose-300 font-bold"><span class="w-2.5 h-2.5 rounded-sm bg-rose-500 inline-block"></span> Négatif</span>
+                            <span class="flex items-center gap-1 text-amber-300 font-bold"><span class="w-2.5 h-2.5 rounded-sm bg-amber-400/70 inline-block"></span> En cours</span>
+                        </div>
+                    </div>
+                    <div class="grid grid-cols-7 gap-2 sm:gap-3 items-end h-44 pt-6 px-2 bg-slate-900/60 border border-slate-800/80 rounded-xl">
+                        ${days.map(d => {
+                            const heightPct = d.units === 0
+                                ? (d.hasPending ? 22 : 8)
+                                : Math.max(16, Math.min(100, Math.round((Math.abs(d.units) / maxAbs) * 100)));
+                            const barColor = d.units > 0
+                                ? "bg-gradient-to-t from-emerald-600 to-emerald-400 border border-emerald-300/40"
+                                : (d.units < 0
+                                    ? "bg-gradient-to-t from-rose-600 to-rose-400 border border-rose-300/40"
+                                    : (d.hasPending ? "bg-amber-400/60 border border-amber-300/40" : "bg-slate-800"));
+                            const valText = d.units > 0
+                                ? `+${d.units.toFixed(1)}U`
+                                : (d.units < 0 ? `${d.units.toFixed(1)}U` : (d.hasPending ? "⏳" : "0U"));
+                            const valColor = d.units > 0 ? "text-emerald-300" : (d.units < 0 ? "text-rose-300" : "text-slate-400");
+                            return `
+                            <div class="flex flex-col items-center justify-end h-full gap-1.5">
+                                <span class="text-[10px] sm:text-[11px] font-black ${valColor}">${valText}</span>
+                                <div class="w-full max-w-[38px] h-28 flex items-end justify-center">
+                                    <div style="height:${heightPct}%" class="w-full rounded-t-lg transition-all duration-300 ${barColor}" title="${d.label} : ${valText} (${d.won}V / ${d.lost}D)"></div>
+                                </div>
+                                <span class="text-[10px] text-slate-400 font-semibold capitalize text-center">${escapeHtml(d.label)}</span>
+                            </div>`;
+                        }).join("")}
+                    </div>
+                </div>`;
+        }
+
         function renderHistoryTab() {
             const kpiGrid = document.getElementById("history-kpi-grid");
             const barChartEl = document.getElementById("history-bar-chart");
@@ -2342,76 +2384,72 @@
             }
 
             if (barChartEl) {
-                const days = [];
+                const singlesDays = [];
+                const combosDays = [];
+
                 for (let offset = 6; offset >= 0; offset--) {
                     const d = new Date(Date.now() - offset * 86400000);
                     const iso = d.toISOString().slice(0, 10);
                     const shortLabel = d.toLocaleDateString("fr-FR", { weekday: "short", day: "2-digit" });
 
                     const daySingles = settledSingles.filter(m => String(m.kickoff || "").slice(0, 10) === iso);
-                    const dayCombos = displayCombos.filter(c => c.date === iso);
-
-                    let dayUnits = 0;
-                    let dayWon = 0;
-                    let dayLost = 0;
+                    let sUnits = 0;
+                    let sWon = 0;
+                    let sLost = 0;
                     daySingles.forEach(m => {
                         if (m._eval === "WON") {
-                            dayUnits += Number(m.bookmaker_odd || 1.65) - 1;
-                            dayWon++;
+                            sUnits += Number(m.bookmaker_odd || 1.65) - 1;
+                            sWon++;
                         } else {
-                            dayUnits -= 1;
-                            dayLost++;
+                            sUnits -= 1;
+                            sLost++;
                         }
                     });
+                    singlesDays.push({
+                        iso,
+                        label: shortLabel,
+                        units: Number(sUnits.toFixed(2)),
+                        won: sWon,
+                        lost: sLost,
+                        hasPending: false
+                    });
+
+                    const dayCombos = displayCombos.filter(c => c.date === iso);
+                    let cUnits = 0;
+                    let cWon = 0;
+                    let cLost = 0;
                     dayCombos.forEach(c => {
                         if (c.status === "WON") {
-                            dayUnits += c.stakeUnits * (c.totalOdd - 1);
-                            dayWon++;
+                            cUnits += c.stakeUnits * (c.totalOdd - 1);
+                            cWon++;
                         } else if (c.status === "LOST") {
-                            dayUnits -= c.stakeUnits;
-                            dayLost++;
+                            cUnits -= c.stakeUnits;
+                            cLost++;
                         }
                     });
-                    days.push({ iso, label: shortLabel, units: Number(dayUnits.toFixed(2)), won: dayWon, lost: dayLost, hasPending: dayCombos.some(c => c.status === "PENDING") });
+                    combosDays.push({
+                        iso,
+                        label: shortLabel,
+                        units: Number(cUnits.toFixed(2)),
+                        won: cWon,
+                        lost: cLost,
+                        hasPending: dayCombos.some(c => c.status === "PENDING")
+                    });
                 }
 
-                const maxAbs = Math.max(2, ...days.map(d => Math.abs(d.units)));
-                barChartEl.innerHTML = `
-                    <div class="flex flex-wrap items-center justify-between gap-2">
-                        <div>
-                            <h3 class="font-extrabold text-sm text-white">📊 Graphique en Bâtons — Évolution Journalière (7 derniers jours)</h3>
-                            <p class="text-[11px] text-slate-400">Performance nette cumulée en unités (Combinés + Simples IA)</p>
-                        </div>
-                        <div class="flex items-center gap-3 text-[11px]">
-                            <span class="flex items-center gap-1 text-emerald-300 font-bold"><span class="w-2.5 h-2.5 rounded-sm bg-emerald-500 inline-block"></span> Positif</span>
-                            <span class="flex items-center gap-1 text-rose-300 font-bold"><span class="w-2.5 h-2.5 rounded-sm bg-rose-500 inline-block"></span> Négatif</span>
-                            <span class="flex items-center gap-1 text-amber-300 font-bold"><span class="w-2.5 h-2.5 rounded-sm bg-amber-400/70 inline-block"></span> En cours</span>
-                        </div>
-                    </div>
-                    <div class="grid grid-cols-7 gap-2 sm:gap-4 items-end h-44 pt-6 px-2 bg-slate-900/60 border border-slate-800/80 rounded-xl">
-                        ${days.map(d => {
-                            const heightPct = d.units === 0
-                                ? (d.hasPending ? 22 : 8)
-                                : Math.max(16, Math.min(100, Math.round((Math.abs(d.units) / maxAbs) * 100)));
-                            const barColor = d.units > 0
-                                ? "bg-gradient-to-t from-emerald-600 to-emerald-400 border border-emerald-300/40"
-                                : (d.units < 0
-                                    ? "bg-gradient-to-t from-rose-600 to-rose-400 border border-rose-300/40"
-                                    : (d.hasPending ? "bg-amber-400/60 border border-amber-300/40" : "bg-slate-800"));
-                            const valText = d.units > 0
-                                ? `+${d.units.toFixed(1)}U`
-                                : (d.units < 0 ? `${d.units.toFixed(1)}U` : (d.hasPending ? "⏳" : "0U"));
-                            const valColor = d.units > 0 ? "text-emerald-300" : (d.units < 0 ? "text-rose-300" : "text-slate-400");
-                    return `
-                    <div class="flex flex-col items-center justify-end h-full gap-1.5">
-                        <span class="text-[10px] sm:text-[11px] font-black ${valColor}">${valText}</span>
-                        <div class="w-full max-w-[42px] h-28 flex items-end justify-center">
-                            <div style="height:${heightPct}%" class="w-full rounded-t-lg transition-all duration-300 ${barColor}" title="${d.label} : ${valText} (${d.won}V / ${d.lost}D)"></div>
-                        </div>
-                        <span class="text-[10px] text-slate-400 font-semibold capitalize text-center">${escapeHtml(d.label)}</span>
-                    </div>`;
-                }).join("")}
-            </div>`;
+                barChartEl.innerHTML =
+                    buildSingleDayBarChartHtml({
+                        title: "⚽ Graphique Simples IA (7 derniers jours)",
+                        subtitle: "Performance nette journalière en unités (Pronos simples FT)",
+                        days: singlesDays,
+                        accentRing: "border-emerald-500/25"
+                    }) +
+                    buildSingleDayBarChartHtml({
+                        title: "🎟️ Graphique Combinés (7 derniers jours)",
+                        subtitle: "Performance nette journalière en unités (Tickets 09h00)",
+                        days: combosDays,
+                        accentRing: "border-amber-500/25"
+                    });
             }
 
             const filteredCombos = displayCombos.filter(c => resultFilter === "ALL" || c.status === resultFilter);
