@@ -1374,14 +1374,10 @@
             return { mainSummary, tactical };
         }
 
-        function formatMatchScheduleBadge(m) {
-            if (!m || !m.kickoff) {
-                return `<span class="px-2 py-0.5 rounded-full bg-slate-800 text-slate-300 font-bold">🕒 --:--</span>`;
-            }
+        function formatMatchScheduleText(m) {
+            if (!m || !m.kickoff) return "--:--";
             const koDate = new Date(m.kickoff);
-            if (isNaN(koDate.getTime())) {
-                return `<span class="px-2 py-0.5 rounded-full bg-slate-800 text-slate-300 font-bold">🕒 --:--</span>`;
-            }
+            if (isNaN(koDate.getTime())) return "--:--";
 
             const timeStr = koDate.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
             const toLocalDayKey = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
@@ -1395,14 +1391,42 @@
             const tomorrowKey = toLocalDayKey(tomorrow);
 
             if (koKey === todayKey) {
-                return `<span class="px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 font-bold">🕒 Aujourd'hui • ${timeStr}</span>`;
+                return `Aujourd'hui • ${timeStr}`;
             }
             if (koKey === tomorrowKey) {
                 const dayShort = koDate.toLocaleDateString("fr-FR", { day: "2-digit", month: "2-digit" });
-                return `<span class="px-2 py-0.5 rounded-full bg-sky-500/15 border border-sky-500/30 text-sky-300 font-bold">📅 Demain ${dayShort} • ${timeStr}</span>`;
+                return `Demain ${dayShort} • ${timeStr}`;
             }
             const fullShort = koDate.toLocaleDateString("fr-FR", { day: "2-digit", month: "2-digit" });
-            return `<span class="px-2 py-0.5 rounded-full bg-slate-800 text-slate-300 font-bold">📅 ${fullShort} • ${timeStr}</span>`;
+            return `${fullShort} • ${timeStr}`;
+        }
+
+        function formatMatchScheduleBadge(m) {
+            if (!m || !m.kickoff) {
+                return `<span class="px-2 py-0.5 rounded-full bg-slate-800 text-slate-300 font-bold">🕒 --:--</span>`;
+            }
+            const koDate = new Date(m.kickoff);
+            if (isNaN(koDate.getTime())) {
+                return `<span class="px-2 py-0.5 rounded-full bg-slate-800 text-slate-300 font-bold">🕒 --:--</span>`;
+            }
+
+            const toLocalDayKey = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+            const now = new Date();
+            const tomorrow = new Date(now);
+            tomorrow.setDate(now.getDate() + 1);
+
+            const koKey = toLocalDayKey(koDate);
+            const todayKey = toLocalDayKey(now);
+            const tomorrowKey = toLocalDayKey(tomorrow);
+            const labelText = formatMatchScheduleText(m);
+
+            if (koKey === todayKey) {
+                return `<span class="px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 font-bold">🕒 ${labelText}</span>`;
+            }
+            if (koKey === tomorrowKey) {
+                return `<span class="px-2 py-0.5 rounded-full bg-sky-500/15 border border-sky-500/30 text-sky-300 font-bold">📅 ${labelText}</span>`;
+            }
+            return `<span class="px-2 py-0.5 rounded-full bg-slate-800 text-slate-300 font-bold">📅 ${labelText}</span>`;
         }
 
         async function unlockFreeMatch(fixtureId) {
@@ -1815,15 +1839,20 @@
 
             container.innerHTML = `
                 <div class="space-y-1.5">
-                    ${legs.map(l => `
+                    ${legs.map(l => {
+                        const matchObj = ALL_MATCHES.find(x => Number(x.fixture_id) === Number(l.fixture_id));
+                        const schedTxt = l.kickoff || (matchObj && matchObj.kickoff)
+                            ? formatMatchScheduleText({ kickoff: l.kickoff || matchObj.kickoff })
+                            : "";
+                        return `
                         <button type="button" onclick="openMatchDetailModal(${Number(l.fixture_id)})" title="Cliquer pour voir l'analyse détaillée et les absents de ce match" class="w-full text-left bg-slate-950/90 hover:bg-slate-900 border border-slate-800 hover:border-emerald-500/50 rounded-xl px-3 py-2 flex items-center justify-between gap-2 transition cursor-pointer group">
                             <div class="min-w-0">
-                                <p class="text-[11px] text-slate-400 group-hover:text-emerald-300 truncate">${escapeHtml(l.match)} <span class="text-[10px] text-sky-400 font-semibold">• 📋 Analyse</span></p>
+                                <p class="text-[11px] text-slate-400 group-hover:text-emerald-300 truncate">${escapeHtml(l.match)}${schedTxt ? ` • <span class="text-emerald-300/90 font-semibold">${escapeHtml(schedTxt)}</span>` : ""} <span class="text-[10px] text-sky-400 font-semibold">• 📋 Analyse</span></p>
                                 <p class="font-bold text-white truncate">${escapeHtml(l.pick)}</p>
                             </div>
                             <span class="px-2 py-0.5 rounded-lg bg-slate-900 border border-slate-700 font-black text-emerald-300 shrink-0">@${Number(l.odd || 1.5).toFixed(2)}</span>
-                        </button>
-                    `).join("")}
+                        </button>`;
+                    }).join("")}
                 </div>
                 <div class="pt-2 border-t border-slate-800/80 flex flex-wrap items-center justify-between gap-2">
                     <div class="text-[11px] text-slate-300">
@@ -1871,6 +1900,7 @@
                     if (isHighConf && odd >= 1.18 && odd <= 1.90) {
                         confCandidates.push({
                             fixture_id: m.fixture_id,
+                            kickoff: m.kickoff || "",
                             match: `${m.home_team} - ${m.away_team}`,
                             pick: m.recommended_pick || `Victoire ${m.home_team}`,
                             odd: odd,
@@ -1884,6 +1914,7 @@
                         if (isHighConf && dc1X >= 1.18 && dc1X <= 1.65) {
                             confCandidates.push({
                                 fixture_id: m.fixture_id,
+                                kickoff: m.kickoff || "",
                                 match: `${m.home_team} - ${m.away_team}`,
                                 pick: `Double Chance ${m.home_team} ou Nul`,
                                 odd: dc1X,
@@ -1893,6 +1924,7 @@
                         } else if (isHighConf && dcX2 >= 1.18 && dcX2 <= 1.65) {
                             confCandidates.push({
                                 fixture_id: m.fixture_id,
+                                kickoff: m.kickoff || "",
                                 match: `${m.home_team} - ${m.away_team}`,
                                 pick: `Double Chance Nul ou ${m.away_team}`,
                                 odd: dcX2,
@@ -1913,6 +1945,7 @@
                     const chosenOdd = pickHome ? dc1X : dcX2;
                     return {
                         fixture_id: m.fixture_id,
+                        kickoff: m.kickoff || "",
                         match: `${m.home_team} - ${m.away_team}`,
                         pick: pickHome ? `Double Chance ${m.home_team} ou Nul` : `Double Chance Nul ou ${m.away_team}`,
                         odd: chosenOdd,
@@ -1926,6 +1959,7 @@
                     const useOver = Number(g25.prob || 55) >= Number(btts.prob || 54);
                     return {
                         fixture_id: m.fixture_id,
+                        kickoff: m.kickoff || "",
                         match: `${m.home_team} - ${m.away_team}`,
                         pick: useOver ? "Plus de 2.5 buts" : "Les 2 équipes marquent : Oui",
                         odd: Number(useOver ? (g25.odd || 1.78) : (btts.odd || 1.75)),
@@ -1938,6 +1972,7 @@
                     .slice(0, legsCount)
                     .map(m => ({
                         fixture_id: m.fixture_id,
+                        kickoff: m.kickoff || "",
                         match: `${m.home_team} - ${m.away_team}`,
                         pick: m.recommended_pick || `Victoire ${m.home_team}`,
                         odd: Number(m.bookmaker_odd || 1.85),
@@ -1965,7 +2000,7 @@
                     selList.innerHTML = activePool.slice(0, 8).map(m => `
                         <div class="glass-panel rounded-2xl p-4 flex items-center justify-between gap-3 border-slate-800">
                             <div>
-                                <div class="text-[11px] text-slate-400">${escapeHtml(m.league)} • Confiance <strong class="text-emerald-300">${escapeHtml(m.confidence_grade || "B")}</strong></div>
+                                <div class="text-[11px] text-slate-400">${escapeHtml(m.league)} • <span class="text-emerald-300 font-semibold">${escapeHtml(formatMatchScheduleText(m))}</span> • Confiance <strong class="text-emerald-300">${escapeHtml(m.confidence_grade || "B")}</strong></div>
                                 <div class="font-extrabold text-sm text-white">${escapeHtml(m.home_team)} vs ${escapeHtml(m.away_team)}</div>
                                 <div class="text-xs text-emerald-300 font-bold mt-0.5">${escapeHtml(m.recommended_pick || "Analyse IA")}</div>
                             </div>
