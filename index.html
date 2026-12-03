@@ -1862,12 +1862,28 @@
             const activePool = ALL_MATCHES.filter(m => !m.locked && m.status_short !== "FT");
             const cycle = getDaily9amCycleKey();
 
+            const now = new Date();
+            const next9am = new Date(now);
+            next9am.setHours(9, 0, 0, 0);
+            if (now.getHours() >= 9) {
+                next9am.setDate(next9am.getDate() + 1);
+            }
+            const next9amDateStr = next9am.toLocaleDateString("fr-FR", {
+                day: "2-digit",
+                month: "2-digit",
+                year: "numeric"
+            });
+            const next9amPrefix = next9am.toDateString() === now.toDateString()
+                ? "aujourd'hui"
+                : "demain";
+
             const schedBadge = document.getElementById("combo-daily-schedule-badge");
             if (schedBadge) {
                 const srvCycle = SERVER_DAILY_COMBOS && SERVER_DAILY_COMBOS.cycle_key;
-                schedBadge.textContent = srvCycle
-                    ? `🕘 Édition officielle figée (${escapeHtml(srvCycle)}) • Prochaine publication demain à 09h00`
-                    : `🕘 Édition du ${cycle.displayDate} • Prochaine publication demain à 09h00`;
+                const baseText = srvCycle
+                    ? `🕘 Édition officielle figée (${escapeHtml(srvCycle)})`
+                    : `🕘 Édition du ${escapeHtml(cycle.displayDate)}`;
+                schedBadge.textContent = `${baseText} • Prochaine publication ${next9amPrefix} (${next9amDateStr}) à 09h00`;
             }
 
             let combosToDisplay = null;
