@@ -2514,7 +2514,13 @@
             const totalLost = lostSingles + lostCombos;
             const winRate = totalSettled > 0 ? Math.round((totalWon / totalSettled) * 100) : 0;
 
-            const netBetsBalance = totalWon - totalLost;
+            const profitSingles = settledSingles.reduce((acc, m) => acc + (m._eval === "WON" ? (Number(m.bookmaker_odd || 1.65) - 1) : -1), 0);
+            const profitCombos = displayCombos.reduce((acc, c) => {
+                if (c.status === "WON") return acc + c.stakeUnits * (c.totalOdd - 1);
+                if (c.status === "LOST") return acc - c.stakeUnits;
+                return acc;
+            }, 0);
+            const netProfitUnits = profitSingles + profitCombos;
             const avgOdd = settledSingles.length
                 ? (settledSingles.reduce((acc, m) => acc + Number(m.bookmaker_odd || 1.65), 0) / settledSingles.length).toFixed(2)
                 : "--";
@@ -2532,9 +2538,9 @@
                         <p class="text-[11px] text-emerald-400/80 mt-0.5">${totalWon} validés / ${totalLost} perdus</p>
                     </div>
                     <div class="bg-slate-950/90 border border-amber-500/35 rounded-2xl p-4">
-                        <p class="text-slate-400">Solde Net de Paris</p>
-                        <p class="text-2xl font-black ${netBetsBalance >= 0 ? 'text-emerald-300' : 'text-rose-400'} mt-1">${netBetsBalance >= 0 ? '+' : ''}${netBetsBalance}</p>
-                        <p class="text-[11px] text-slate-400 mt-0.5">Simples : ${wonSingles - lostSingles >= 0 ? '+' : ''}${wonSingles - lostSingles} • Combinés : ${wonCombos - lostCombos >= 0 ? '+' : ''}${wonCombos - lostCombos}</p>
+                        <p class="text-slate-400">Bilan Net (Unités)</p>
+                        <p class="text-2xl font-black ${netProfitUnits >= 0 ? 'text-emerald-300' : 'text-rose-400'} mt-1">${netProfitUnits >= 0 ? '+' : ''}${netProfitUnits.toFixed(2)} U</p>
+                        <p class="text-[11px] text-slate-400 mt-0.5">Combinés : ${profitCombos >= 0 ? '+' : ''}${profitCombos.toFixed(2)} U</p>
                     </div>
                     <div class="bg-slate-950/90 border border-sky-500/35 rounded-2xl p-4">
                         <p class="text-slate-400">Cote Moyenne IA</p>
@@ -2633,10 +2639,10 @@
                         const isPending = c.status === "PENDING";
                         const blurClass = (isPending && shouldBlurPending) ? "blur-sm select-none pointer-events-none" : "";
                         const statusPill = c.status === "WON"
-                            ? `<span class="px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 font-extrabold text-[11px]">✅ Validé (+1)</span>`
+                            ? `<span class="px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 font-extrabold text-[11px]">✅ Validé (+${(c.stakeUnits * (c.totalOdd - 1)).toFixed(2)} U)</span>`
                             : (c.status === "LOST"
-                                ? `<span class="px-2.5 py-0.5 rounded-full bg-rose-500/20 text-rose-300 border border-rose-500/40 font-extrabold text-[11px]">❌ Perdu (-1)</span>`
-                                : `<span class="px-2.5 py-0.5 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/35 font-extrabold text-[11px]">⏳ En cours</span>`);
+                                ? `<span class="px-2.5 py-0.5 rounded-full bg-rose-500/20 text-rose-300 border border-rose-500/40 font-extrabold text-[11px]">❌ Perdu (-${c.stakeUnits.toFixed(1)} U)</span>`
+                                : `<span class="px-2.5 py-0.5 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/35 font-extrabold text-[11px]">⏳ En cours (${c.stakeUnits.toFixed(1)} U)</span>`);
                         return `
                         <div class="relative bg-slate-950/90 border border-slate-800 rounded-2xl p-4 space-y-3 overflow-hidden">
                             ${(isPending && shouldBlurPending) ? `
@@ -2684,7 +2690,7 @@
                         const pillClass = isWon
                             ? "bg-emerald-500/20 text-emerald-300"
                             : (isLost ? "bg-rose-500/20 text-rose-300" : "bg-amber-500/15 text-amber-300");
-                        const pillLabel = isWon ? "✅ Validé (+1)" : (isLost ? "❌ Perdu (-1)" : "⏳ En attente");
+                        const pillLabel = isWon ? "✅ Validé" : (isLost ? "❌ Perdu" : "⏳ En attente");
                         const borderClass = isWon ? "border-emerald-500/30" : (isLost ? "border-rose-500/30" : "border-slate-800");
                         return `
                         <div class="relative bg-slate-950/90 border ${borderClass} rounded-2xl p-4 flex flex-col justify-between gap-3 overflow-hidden">
