@@ -3,6 +3,8 @@ PronoPulse AI - Moteur Backend IA (ESPN Parallèle + Météo Open-Meteo + Absent
 Calcule les espérances de buts (lambda_home, lambda_away), les probabilités d'issue (1/N/2) calibrées,
 les lignes de buts & BTTS, les résultats à la mi-temps (HT), un score de confiance sur 100
 et une note en étoiles (1 à 5), une analyse détaillée et les 3 paris les plus sûrs par match.
+Bascule automatiquement le pronostic principal sur l'option ayant le plus fort taux de confiance
+(Double Chance, buts, BTTS, HT ou 1N2).
 Inclut un cache persistant Supabase pour économiser les quotas Gemini & The Odds API,
 un suivi des quotas enregistré pour le panneau Admin, et le figement strict LIVE / FT.
 """
@@ -655,11 +657,6 @@ def _is_iso_recent(iso_str: Optional[str], max_age_seconds: int) -> bool:
 
 
 def fetch_all_matches(max_matches: int = 350, existing_predictions: Optional[Dict[int, Dict]] = None) -> List[Dict]:
-    """
-    Récupère en parallèle tous les matchs en direct et à venir sous 48h depuis ESPN,
-    et réutilise le cache persistant (Supabase) pour Gemini (6h) et The Odds API (60 min)
-    afin de maîtriser les quotas mensuels.
-    """
     existing_map = existing_predictions or {}
     now_utc = datetime.now(timezone.utc)
     horizon_utc = now_utc + timedelta(hours=54)
@@ -829,7 +826,6 @@ def fetch_all_matches(max_matches: int = 350, existing_predictions: Optional[Dic
         except Exception:
             pass
 
-        # Cache persistant Gemini Search (6 heures = 21600s) pour économiser les 5000 recherches/mois et les 15€
         gemini_cache = prev_pl.get("gemini_cache") if isinstance(prev_pl.get("gemini_cache"), dict) else None
         if gemini_cache and _is_iso_recent(gemini_cache.get("cached_at"), 21600):
             API_USAGE_STATS["gemini_cache_hits"] += 1
@@ -896,7 +892,6 @@ def fetch_all_matches(max_matches: int = 350, existing_predictions: Optional[Dic
     with ThreadPoolExecutor(max_workers=10) as pool:
         ordered = list(pool.map(_attach_details, ordered))
 
-    # Cache persistant The Odds API (60 minutes = 3600s) pour rester largement sous 20 000 crédits/mois
     prematch_matches = [m for m in ordered if m.get("status_short") == "NS"]
     real_odds_applied = 0
     if ODDS_API_KEY and prematch_matches:
@@ -1056,8 +1051,8 @@ def _compute_absent_penalty(absents: List[str], scorers: List[Dict], lineup: Lis
 
 def compute_basic_payload(m: Dict) -> Dict:
     """
-    Calcule les espérances de buts (lambda_home, lambda_away) et déduit des probabilités
-    affûtées et tranchées (sans excès) sur 1/N/2, Double Chance, Buts FT, BTTS et Mi-Temps (HT).
+    Calcule les espérances de buts (lambda_home, lambda_away), les probabilités FT/HT/Buts/BTTS/Double Chance,
+    et sélectionne automatiquement le pronostic principal ayant le plus fort taux de confiance.
     """
     home = m["home_team"]
     away = m["away_team"]
@@ -1173,7 +1168,6 @@ def compute_basic_payload(m: Dict) -> Dict:
         pn = 0.50 * pn + 0.50 * base_pn
         p2 = 0.50 * p2 + 0.50 * base_p2
 
-    # Calibration pour des probabilités plus marquées et tranchées sans excès (gamma = 1.28)
     p1, pn, p2 = sharpen_three_way(p1, pn, p2, gamma=1.28)
     p_btts_yes = max(0.06, min(0.94, p_btts_yes))
     p_btts_no = 1.0 - p_btts_yes
@@ -1226,29 +1220,11 @@ def compute_basic_payload(m: Dict) -> Dict:
         oa = round(max(1.14, min(9.50, 0.94 / max(0.08, p2))), 2)
 
     if p1 >= p2 and p1 >= pn:
-        pick, odd, prob_best = f"Victoire {home}", oh, p1
+        pick_1n2, odd_1n2, prob_1n2, side_1n2 = f"Victoire {home}", oh, p1, "home"
     elif p2 > p1 and p2 >= pn:
-        pick, odd, prob_best = f"Victoire {away}", oa, p2
+        pick_1n2, odd_1n2, prob_1n2, side_1n2 = f"Victoire {away}", oa, p2, "away"
     else:
-        pick, odd, prob_best = "Match Nul", od, pn
-
-    signal_bonus = 3.0 if has_real_odds else 0.0
-    if (h_star_flags and pick == f"Victoire {away}") or (a_star_flags and pick == f"Victoire {home}"):
-        signal_bonus += 4.5
-    if (h_morale <= -1 and pick == f"Victoire {away}") or (a_morale <= -1 and pick == f"Victoire {home}"):
-        signal_bonus += 3.0
-    if is_cup:
-        signal_bonus -= 2.5
-
-    confidence_score = int(max(38, min(96, round(prob_best * 100 + signal_bonus))))
-    match_stars = stars_from_confidence(confidence_score)
-
-    if confidence_score >= 70:
-        conf_grade = "A+"
-    elif confidence_score >= 58:
-        conf_grade = "A"
-    else:
-        conf_grade = "B"
+        pick_1n2, odd_1n2, prob_1n2, side_1n2 = "Match Nul", od, pn, "draw"
 
     dc_1x_prob = round(min(96.5, (p1 + pn) * 100), 1)
     dc_x2_prob = round(min(96.5, (pn + p2) * 100), 1)
@@ -1267,65 +1243,113 @@ def compute_basic_payload(m: Dict) -> Dict:
 
     g25_entry = goals_lines_payload["2.5"]
     g15_entry = goals_lines_payload["1.5"]
+    g35_entry = goals_lines_payload["3.5"]
     btts_odd_yes = round(max(1.10, 0.93 / p_btts_yes), 2)
     btts_odd_no = round(max(1.10, 0.93 / p_btts_no), 2)
 
     dc_best_prob = max(dc_1x_prob, dc_x2_prob)
-    goals_best_prob = g15_entry["over_prob"] if g15_entry["over_prob"] >= 64.0 else max(g25_entry["over_prob"], g25_entry["under_prob"])
-    btts_best_prob = round(max(p_btts_yes, p_btts_no) * 100, 1)
-    ht_best_pct = round(ht_best_prob * 100, 1)
+    dc_best_sel = f"Double Chance {home} ou Nul (1X)" if dc_1x_prob >= dc_x2_prob else f"Double Chance Nul ou {away} (X2)"
+    dc_best_odd = round(max(1.05, 0.93 / max(0.10, dc_best_prob / 100.0)), 2)
 
-    candidate_bets = [
+    if g15_entry["over_prob"] >= 66.0:
+        goals_best_sel, goals_best_prob, goals_best_odd = "Plus de 1.5 buts", g15_entry["over_prob"], g15_entry["over"]
+    elif g25_entry["over_prob"] >= g25_entry["under_prob"]:
+        goals_best_sel, goals_best_prob, goals_best_odd = "Plus de 2.5 buts", g25_entry["over_prob"], g25_entry["over"]
+    else:
+        goals_best_sel, goals_best_prob, goals_best_odd = "Moins de 3.5 buts", g35_entry["under_prob"], g35_entry["under"]
+
+    btts_best_prob = round(max(p_btts_yes, p_btts_no) * 100, 1)
+    btts_best_sel = "Les 2 équipes marquent : Oui" if p_btts_yes >= p_btts_no else "Les 2 équipes marquent : Non"
+    btts_best_odd = btts_odd_yes if p_btts_yes >= p_btts_no else btts_odd_no
+
+    ht_best_pct = round(ht_best_prob * 100, 1)
+    ht_best_odd = round(max(1.25, 0.90 / max(0.12, ht_best_prob)), 2)
+
+    # Évaluation globale de tous les candidats pour basculer automatiquement sur le plus fort taux de confiance
+    all_prono_candidates = [
         {
             "market": "Issue du match (1N2)",
-            "selection": pick,
-            "probability_pct": round(prob_best * 100, 1),
-            "odd": odd,
-            "confidence_score": confidence_score,
-            "stars": match_stars,
+            "selection": pick_1n2,
+            "probability_pct": round(prob_1n2 * 100, 1),
+            "odd": odd_1n2,
+            "trust_score": round(prob_1n2 * 100 + (4.0 if prob_1n2 >= 0.72 else 0.0), 1),
         },
         {
             "market": "Double Chance",
-            "selection": f"Double Chance {home} ou Nul (1X)" if dc_1x_prob >= dc_x2_prob else f"Double Chance Nul ou {away} (X2)",
+            "selection": dc_best_sel,
             "probability_pct": dc_best_prob,
-            "odd": round(max(1.05, 0.93 / max(0.10, dc_best_prob / 100.0)), 2),
-            "confidence_score": int(max(42, min(97, round(dc_best_prob)))),
-            "stars": stars_from_confidence(dc_best_prob),
+            "odd": dc_best_odd,
+            "trust_score": round(dc_best_prob + 2.5, 1),
         },
         {
             "market": "Nombre de buts (FT)",
-            "selection": "Plus de 1.5 buts" if g15_entry["over_prob"] >= 64.0 else ("Plus de 2.5 buts" if g25_entry["over_prob"] >= g25_entry["under_prob"] else "Moins de 3.5 buts"),
+            "selection": goals_best_sel,
             "probability_pct": goals_best_prob,
-            "odd": g15_entry["over"] if g15_entry["over_prob"] >= 64.0 else (g25_entry["over"] if g25_entry["over_prob"] >= g25_entry["under_prob"] else goals_lines_payload["3.5"]["under"]),
-            "confidence_score": int(max(42, min(95, round(goals_best_prob)))),
-            "stars": stars_from_confidence(goals_best_prob),
+            "odd": goals_best_odd,
+            "trust_score": round(goals_best_prob + 1.5, 1),
         },
         {
             "market": "Les 2 équipes marquent (BTTS)",
-            "selection": "Les 2 équipes marquent : Oui" if p_btts_yes >= p_btts_no else "Les 2 équipes marquent : Non",
+            "selection": btts_best_sel,
             "probability_pct": btts_best_prob,
-            "odd": btts_odd_yes if p_btts_yes >= p_btts_no else btts_odd_no,
-            "confidence_score": int(max(42, min(95, round(btts_best_prob)))),
-            "stars": stars_from_confidence(btts_best_prob),
+            "odd": btts_best_odd,
+            "trust_score": round(btts_best_prob + 1.0, 1),
         },
         {
             "market": "Résultat Mi-Temps (HT)",
             "selection": ht_pick,
             "probability_pct": ht_best_pct,
-            "odd": round(max(1.25, 0.90 / max(0.12, ht_best_prob)), 2),
-            "confidence_score": int(max(40, min(92, round(ht_best_pct)))),
-            "stars": stars_from_confidence(ht_best_pct),
+            "odd": ht_best_odd,
+            "trust_score": round(ht_best_pct - 1.5, 1),
         },
+    ]
+
+    best_prono = max(all_prono_candidates, key=lambda x: x["trust_score"])
+    pick = best_prono["selection"]
+    odd = best_prono["odd"]
+    best_raw_prob_pct = best_prono["probability_pct"]
+
+    signal_bonus = 2.0 if has_real_odds else 0.0
+    if (h_star_flags and side_1n2 == "away") or (a_star_flags and side_1n2 == "home"):
+        signal_bonus += 3.5
+    if (h_morale <= -1 and side_1n2 == "away") or (a_morale <= -1 and side_1n2 == "home"):
+        signal_bonus += 2.5
+    if is_cup:
+        signal_bonus -= 2.5
+
+    confidence_score = int(max(42, min(96, round(best_raw_prob_pct + signal_bonus))))
+    match_stars = stars_from_confidence(confidence_score)
+
+    if confidence_score >= 70:
+        conf_grade = "A+"
+    elif confidence_score >= 58:
+        conf_grade = "A"
+    else:
+        conf_grade = "B"
+
+    candidate_bets_for_top3 = [
+        {
+            "market": c["market"],
+            "selection": c["selection"],
+            "probability_pct": c["probability_pct"],
+            "odd": c["odd"],
+            "confidence_score": int(max(42, min(97, round(c["probability_pct"])))),
+            "stars": stars_from_confidence(c["probability_pct"]),
+        }
+        for c in all_prono_candidates
     ]
 
     seen_sels = set()
     unique_bets = []
-    for cb in sorted(candidate_bets, key=lambda x: x["probability_pct"], reverse=True):
+    for cb in sorted(candidate_bets_for_top3, key=lambda x: x["probability_pct"], reverse=True):
         key_s = cb["selection"].lower()
         if key_s not in seen_sels:
             seen_sels.add(key_s)
             unique_bets.append(cb)
     top_3_safe_bets = unique_bets[:3]
+
+    home_scorers_out = home_scorers
+    away_scorers_out = away_scorers
 
     h_div = f" [{h_st['division']}]" if h_st.get("division") else ""
     a_div = f" [{a_st['division']}]" if a_st.get("division") else ""
@@ -1346,7 +1370,7 @@ def compute_basic_payload(m: Dict) -> Dict:
         f"En {m['league']}, {home} ({h_rank_txt}) reçoit {away} ({a_rank_txt}) au {m['venue']}. "
         f"L'espérance de buts ajustée est de {lam_h:.2f} pour {home} et {lam_a:.2f} pour {away}, "
         f"soit {round(p1*100, 1)}% (1), {round(pn*100, 1)}% (N) et {round(p2*100, 1)}% (2). "
-        f"Pronostic principal : {pick} (@{odd}, confiance {match_stars}/5 étoiles [{confidence_score}/100], note {conf_grade}).{stars_note}{press_note}"
+        f"Pronostic principal sélectionné (meilleur taux de confiance : {best_raw_prob_pct}%) : {pick} (@{odd}, confiance {match_stars}/5 étoiles [{confidence_score}/100], note {conf_grade}).{stars_note}{press_note}"
     )
     tactical_txt = (
         f"Mi-temps (HT) : {ht_pick} ({round(ht_best_prob*100, 1)}%), +0.5 but MT à {round(ht_over_05*100, 1)}%. "
@@ -1432,9 +1456,9 @@ def compute_basic_payload(m: Dict) -> Dict:
         "home_lineup": m.get("home_lineup") or [],
         "away_lineup": m.get("away_lineup") or [],
         "lineups_confirmed": bool(m.get("lineups_confirmed")),
-        "home_scorers": home_scorers,
-        "away_scorers": away_scorers,
-        "top_goalscorers": (home_scorers[:2] + away_scorers[:2]),
+        "home_scorers": home_scorers_out,
+        "away_scorers": away_scorers_out,
+        "top_goalscorers": (home_scorers_out[:2] + away_scorers_out[:2]),
     }
     if m.get("gemini_cache"):
         out["gemini_cache"] = m["gemini_cache"]
@@ -1531,10 +1555,6 @@ def upsert_prediction_to_supabase(fixture_id: int, match_label: str, payload: Di
 
 
 def save_api_quota_telemetry(existing_predictions: Dict[int, Dict], synced_count: int) -> None:
-    """
-    Enregistre l'état courant et cumulé des quotas API (The Odds API + Gemini) dans Supabase
-    sous `fixture_id = -999999` pour affichage et alerte dans le panneau Administrateur.
-    """
     now_utc = datetime.now(timezone.utc)
     month_key = now_utc.strftime("%Y-%m")
     prev_quota = existing_predictions.get(QUOTA_STATUS_FIXTURE_ID) or {}
@@ -1585,6 +1605,8 @@ def save_api_quota_telemetry(existing_predictions: Dict[int, Dict], synced_count
         "gemini_quota_exhausted": bool(GEMINI_QUOTA_EXHAUSTED),
         "alerts": alerts,
     }
+    if prev_quota.get("bilan_reset_at"):
+        telemetry_payload["bilan_reset_at"] = prev_quota["bilan_reset_at"]
     upsert_prediction_to_supabase(QUOTA_STATUS_FIXTURE_ID, "SYSTEM_API_QUOTA", telemetry_payload)
 
 
