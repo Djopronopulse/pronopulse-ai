@@ -4,7 +4,8 @@ Calcule les espérances de buts (lambda_home, lambda_away), les probabilités d'
 les lignes de buts & BTTS, les résultats à la mi-temps (HT), un score de confiance sur 100
 et une note en étoiles (1 à 5), une analyse détaillée et les 3 paris les plus sûrs par match.
 Bascule automatiquement le pronostic principal sur l'option ayant le plus fort taux de confiance
-(Double Chance, buts, BTTS, HT ou 1N2) en tenant compte du contexte, de la cote plancher et de la value.
+(Double Chance, buts, BTTS, HT ou 1N2) en intégrant le contexte, le ratio HT dynamique,
+les matchs fermés/ouverts, la value (edge) face au bookmaker et un réglage fin par marché.
 Inclut un cache persistant Supabase pour économiser les quotas Gemini & The Odds API,
 un suivi des quotas enregistré pour le panneau Admin, et le figement strict LIVE / FT.
 """
@@ -23,6 +24,15 @@ import requests
 
 # Identifiant technique réservé dans `predictions` pour remonter l'état des quotas API au panneau Admin
 QUOTA_STATUS_FIXTURE_ID = -999999
+
+# Réglages d'ajustement par marché (modifiable selon les retours du bilan réel)
+MARKET_BIAS_OVERRIDES: Dict[str, float] = {
+    "Issue du match (1N2)": 0.0,
+    "Double Chance": 2.0,
+    "Nombre de buts (FT)": 1.2,
+    "Les 2 équipes marquent (BTTS)": 0.8,
+    "Résultat Mi-Temps (HT)": -2.0,
+}
 
 # Statistiques globales de consommation API durant une exécution
 API_USAGE_STATS = {
@@ -846,7 +856,7 @@ def fetch_all_matches(max_matches: int = 350, existing_predictions: Optional[Dic
             ko_dt = datetime.fromisoformat(str(m.get("kickoff") or "").replace("Z", "+00:00"))
             delta_sec = (ko_dt - datetime.now(timezone.utc)).total_seconds()
             is_within_24h = delta_sec <= 24 * 3600
-            is_imminent_kickoff = 0 <= delta_sec <= 5400
+            is_imminent_kickoff = -600 <= delta_sec <= 5400
         except Exception:
             pass
 
@@ -1091,7 +1101,7 @@ def compute_basic_payload(m: Dict) -> Dict:
     """
     Calcule les espérances de buts (lambda_home, lambda_away), les probabilités FT/HT/Buts/BTTS/Double Chance,
     et sélectionne automatiquement le pronostic principal ayant le plus fort taux de confiance en intégrant
-    le contexte (coupe, cotes réelles vs estimées, équilibre du match, cote plancher et value).
+    le contexte, le ratio HT dynamique, les matchs fermés/ouverts, la value face au bookmaker et MARKET_BIAS_OVERRIDES.
     """
     home = m["home_team"]
     away = m["away_team"]
@@ -1104,6 +1114,16 @@ def compute_basic_payload(m: Dict) -> Dict:
     real_odds = m.get("bookmaker_odds_real")
     has_real_odds = bool(real_odds and real_odds.get("home") and real_odds.get("away"))
 
+    gf_h = h_st.get("gf_per_game")
+    ga_h = h_st.get("ga_per_game")
+    gf_a = a_st.get("gf_per_game")
+    ga_a = a_st.get("ga_per_game")
+
+    # Détection d'un match potentiellement fermé (faible volume moyen de buts) ou très ouvert
+    avg_goals_pool = [v for v in (gf_h, ga_h, gf_a, ga_a) if v is not None]
+    mean_scoring_rate = (sum(float(x) for x in avg_goals_pool) / len(avg_goals_pool)) if avg_goals_pool else 1.35
+    is_low_scoring_tie = mean_scoring_rate < 1.05
+
     if has_real_odds:
         oh_raw = round(float(real_odds["home"]), 2)
         oa_raw = round(float(real_odds["away"]), 2)
@@ -1111,7 +1131,8 @@ def compute_basic_payload(m: Dict) -> Dict:
         inv_h, inv_n, inv_a = 1.0 / oh_raw, 1.0 / od_raw, 1.0 / oa_raw
         s_inv = inv_h + inv_n + inv_a
         base_p1, base_pn, base_p2 = inv_h / s_inv, inv_n / s_inv, inv_a / s_inv
-        total_xg = max(1.90, min(3.85, 2.58 + (0.24 if (base_p1 > 0.54 or base_p2 > 0.54) else 0.0)))
+        scoring_adj = -0.18 if is_low_scoring_tie else (0.14 if mean_scoring_rate > 1.65 else 0.0)
+        total_xg = max(1.85, min(3.85, 2.58 + scoring_adj + (0.22 if (base_p1 > 0.54 or base_p2 > 0.54) else 0.0)))
         lam_h = max(0.35, total_xg * (base_p1 + 0.30 * base_pn))
         lam_a = max(0.30, total_xg * (base_p2 + 0.30 * base_pn))
     else:
@@ -1122,15 +1143,11 @@ def compute_basic_payload(m: Dict) -> Dict:
         lam_h = max(0.42, min(3.30, 1.50 + rank_diff + gd_diff))
         lam_a = max(0.32, min(3.00, 1.12 - rank_diff - gd_diff))
 
-    gf_h = h_st.get("gf_per_game")
-    ga_h = h_st.get("ga_per_game")
-    gf_a = a_st.get("gf_per_game")
-    ga_a = a_st.get("ga_per_game")
     if gf_h is not None and ga_a is not None:
-        att_def_h = max(0.45, min(3.40, (float(gf_h) + float(ga_a)) * 0.55))
+        att_def_h = max(0.42, min(3.40, (float(gf_h) + float(ga_a)) * 0.55))
         lam_h = 0.62 * lam_h + 0.38 * att_def_h
     if gf_a is not None and ga_h is not None:
-        att_def_a = max(0.40, min(3.15, (float(gf_a) + float(ga_h)) * 0.55))
+        att_def_a = max(0.38, min(3.15, (float(gf_a) + float(ga_h)) * 0.55))
         lam_a = 0.62 * lam_a + 0.38 * att_def_a
 
     # Forme récente / dynamique issue du classement
@@ -1218,8 +1235,10 @@ def compute_basic_payload(m: Dict) -> Dict:
     p_btts_yes = max(0.06, min(0.94, p_btts_yes))
     p_btts_no = 1.0 - p_btts_yes
 
-    # Mi-temps (HT)
-    ht_ratio = 0.45
+    # Ratio mi-temps (HT) dynamique selon l'espérance de buts totale et le contexte coupe
+    comb_xg = lam_h + lam_a
+    ht_ratio = 0.45 + max(-0.04, min(0.04, (comb_xg - 2.65) * 0.025)) - (0.015 if is_cup else 0.0)
+    ht_ratio = max(0.39, min(0.50, ht_ratio))
     lam_h_ht = max(0.10, lam_h * ht_ratio)
     lam_a_ht = max(0.08, lam_a * ht_ratio)
     pmf_h_ht = [_poisson_pmf(i, lam_h_ht) for i in range(5)]
@@ -1297,7 +1316,9 @@ def compute_basic_payload(m: Dict) -> Dict:
     dc_best_sel = f"Double Chance {home} ou Nul (1X)" if dc_1x_prob >= dc_x2_prob else f"Double Chance Nul ou {away} (X2)"
     dc_best_odd = round(max(1.05, 0.93 / max(0.10, dc_best_prob / 100.0)), 2)
 
-    if g15_entry["over_prob"] >= 66.0:
+    if is_low_scoring_tie and g35_entry["under_prob"] >= 66.0:
+        goals_best_sel, goals_best_prob, goals_best_odd = "Moins de 3.5 buts", g35_entry["under_prob"], g35_entry["under"]
+    elif g15_entry["over_prob"] >= 66.0 and not is_low_scoring_tie:
         goals_best_sel, goals_best_prob, goals_best_odd = "Plus de 1.5 buts", g15_entry["over_prob"], g15_entry["over"]
     elif g25_entry["over_prob"] >= g25_entry["under_prob"]:
         goals_best_sel, goals_best_prob, goals_best_odd = "Plus de 2.5 buts", g25_entry["over_prob"], g25_entry["over"]
@@ -1315,17 +1336,19 @@ def compute_basic_payload(m: Dict) -> Dict:
     sorted_1n2 = sorted([p1, pn, p2], reverse=True)
     is_tight_match = (sorted_1n2[0] - sorted_1n2[1]) < 0.11
 
-    # Calcul d'un bonus value modéré quand le modèle estime la probabilité supérieure à la cote bookmaker
-    def _value_bonus(prob_pct: float, odd_val: float) -> float:
+    # Calcul d'un bonus value pondéré quand le modèle estime la probabilité supérieure à la cote bookmaker
+    def _value_evaluation(prob_pct: float, odd_val: float) -> Tuple[float, float]:
         if not has_real_odds or odd_val <= 1.05:
-            return 0.0
+            return 0.0, 0.0
         implied_pct = (1.0 / odd_val) * 100.0
-        edge = prob_pct - implied_pct
-        if edge >= 8.0:
-            return 2.5
-        if edge >= 4.0:
-            return 1.2
-        return 0.0
+        edge = round(prob_pct - implied_pct, 1)
+        if edge >= 10.0:
+            return edge, 3.5
+        if edge >= 6.0:
+            return edge, 2.2
+        if edge >= 3.0:
+            return edge, 1.0
+        return edge, 0.0
 
     raw_candidates = [
         {
@@ -1333,43 +1356,49 @@ def compute_basic_payload(m: Dict) -> Dict:
             "selection": pick_1n2,
             "probability_pct": round(prob_1n2 * 100, 1),
             "odd": odd_1n2,
-            "base_bias": (3.0 if (prob_1n2 >= 0.72 and not is_tight_match) else (-3.0 if is_tight_match else 0.0)),
+            "context_bias": (3.0 if (prob_1n2 >= 0.72 and not is_tight_match) else (-3.5 if is_tight_match else 0.0)),
         },
         {
             "market": "Double Chance",
             "selection": dc_best_sel,
             "probability_pct": dc_best_prob,
             "odd": dc_best_odd,
-            "base_bias": 2.0,
+            "context_bias": (1.0 if is_tight_match else 0.0),
         },
         {
             "market": "Nombre de buts (FT)",
             "selection": goals_best_sel,
             "probability_pct": goals_best_prob,
             "odd": goals_best_odd,
-            "base_bias": (2.2 if is_tight_match else 1.2),
+            "context_bias": (1.5 if (is_tight_match or is_low_scoring_tie) else 0.0),
         },
         {
             "market": "Les 2 équipes marquent (BTTS)",
             "selection": btts_best_sel,
             "probability_pct": btts_best_prob,
             "odd": btts_best_odd,
-            "base_bias": (1.5 if is_tight_match else 0.8),
+            "context_bias": (1.0 if is_tight_match else 0.0),
         },
         {
             "market": "Résultat Mi-Temps (HT)",
             "selection": ht_pick,
             "probability_pct": ht_best_pct,
             "odd": ht_best_odd,
-            "base_bias": -2.0,
+            "context_bias": 0.0,
         },
     ]
 
     all_prono_candidates = []
     for c in raw_candidates:
-        v_bon = _value_bonus(c["probability_pct"], c["odd"])
-        trust_score = round(c["probability_pct"] + c["base_bias"] + v_bon, 1)
-        all_prono_candidates.append({**c, "value_bonus": v_bon, "trust_score": trust_score})
+        edge_pct, v_bon = _value_evaluation(c["probability_pct"], c["odd"])
+        m_bias = float(MARKET_BIAS_OVERRIDES.get(c["market"], 0.0))
+        trust_score = round(c["probability_pct"] + c["context_bias"] + m_bias + v_bon, 1)
+        all_prono_candidates.append({
+            **c,
+            "edge_pct": edge_pct,
+            "value_bonus": v_bon,
+            "trust_score": trust_score,
+        })
 
     min_odd_floor = 1.22
     eligible_main = [c for c in all_prono_candidates if float(c.get("odd") or 0.0) >= min_odd_floor]
@@ -1379,11 +1408,14 @@ def compute_basic_payload(m: Dict) -> Dict:
     pick = best_prono["selection"]
     odd = best_prono["odd"]
     best_raw_prob_pct = best_prono["probability_pct"]
+    best_edge_pct = best_prono["edge_pct"]
 
     # Bonus/malus contextuels plafonnés pour éviter toute sur-confiance artificielle
     signal_bonus = 0.0
     if has_real_odds:
         signal_bonus += 1.5
+        if best_edge_pct >= 6.0:
+            signal_bonus += 1.5
     else:
         signal_bonus -= 4.5
 
@@ -1396,7 +1428,7 @@ def compute_basic_payload(m: Dict) -> Dict:
     if is_cup:
         signal_bonus -= 5.0
 
-    signal_bonus = max(-10.0, min(6.0, signal_bonus))
+    signal_bonus = max(-10.0, min(6.5, signal_bonus))
     confidence_score = int(max(42, min(92, round(best_raw_prob_pct + signal_bonus))))
 
     if is_cup and confidence_score > 74:
@@ -1419,6 +1451,7 @@ def compute_basic_payload(m: Dict) -> Dict:
             "selection": c["selection"],
             "probability_pct": c["probability_pct"],
             "odd": c["odd"],
+            "edge_pct": c["edge_pct"],
             "confidence_score": int(max(42, min(95, round(c["probability_pct"])))),
             "stars": stars_from_confidence(c["probability_pct"]),
         }
@@ -1444,7 +1477,12 @@ def compute_basic_payload(m: Dict) -> Dict:
     weather_txt = weather_details.get("summary") or "Conditions standards prévues au coup d’envoi."
     travel_txt = f" Déplacement visiteur estimé à ~{travel_km} km." if travel_km >= 150 else ""
     cup_note = " Compétition à élimination directe (rotations et scénario ouvert possibles)." if is_cup else ""
-    odds_mode_note = " Cotes bookmaker réelles intégrées." if has_real_odds else " Cotes estimées (sans flux bookmaker réel)."
+    tempo_note = " Rythme bas/fermé anticipé." if is_low_scoring_tie else (" Rencontre équilibrée." if is_tight_match else "")
+    if has_real_odds:
+        edge_sign = "+" if best_edge_pct >= 0 else ""
+        odds_mode_note = f" Cotes réelles intégrées (value estimée : {edge_sign}{best_edge_pct}%)."
+    else:
+        odds_mode_note = " Cotes estimées (sans flux bookmaker réel)."
     press_txt = str(m.get("press_tension_summary") or "").strip()
     press_note = f" Actualité / vestiaire : {press_txt}" if press_txt and press_txt.lower() != "ras" else ""
     stars_note = ""
@@ -1457,10 +1495,10 @@ def compute_basic_payload(m: Dict) -> Dict:
         f"En {m['league']}, {home} ({h_rank_txt}) reçoit {away} ({a_rank_txt}) au {m['venue']}. "
         f"L'espérance de buts ajustée est de {lam_h:.2f} pour {home} et {lam_a:.2f} pour {away}, "
         f"soit {round(p1*100, 1)}% (1), {round(pn*100, 1)}% (N) et {round(p2*100, 1)}% (2). "
-        f"Pronostic principal sélectionné (meilleur taux de confiance : {best_raw_prob_pct}%) : {pick} (@{odd}, confiance {match_stars}/5 étoiles [{confidence_score}/100], note {conf_grade}).{odds_mode_note}{stars_note}{press_note}"
+        f"Pronostic principal sélectionné (meilleur taux de confiance : {best_raw_prob_pct}%) : {pick} (@{odd}, confiance {match_stars}/5 étoiles [{confidence_score}/100], note {conf_grade}).{odds_mode_note}{tempo_note}{stars_note}{press_note}"
     )
     tactical_txt = (
-        f"Mi-temps (HT) : {ht_pick} ({round(ht_best_prob*100, 1)}%), +0.5 but MT à {round(ht_over_05*100, 1)}%. "
+        f"Mi-temps (HT, ratio {ht_ratio:.2f}) : {ht_pick} ({round(ht_best_prob*100, 1)}%), +0.5 but MT à {round(ht_over_05*100, 1)}%. "
         f"Buts FT : +2.5 buts à {g25_entry['over_prob']}% et BTTS Oui à {round(p_btts_yes*100, 1)}%. "
         f"{weather_txt}{travel_txt}{cup_note}{gemini_note}{lineup_note}"
     )
@@ -1484,6 +1522,7 @@ def compute_basic_payload(m: Dict) -> Dict:
             "total": round(lam_h + lam_a, 2),
         },
         "half_time": {
+            "ratio": round(ht_ratio, 3),
             "expected_goals": {"home": round(lam_h_ht, 2), "away": round(lam_a_ht, 2)},
             "probabilities": {
                 "1": f"{round(ht_p1*100, 1)}%",
@@ -1502,6 +1541,7 @@ def compute_basic_payload(m: Dict) -> Dict:
         "confidence_score": confidence_score,
         "stars": match_stars,
         "confidence_grade": conf_grade,
+        "value_edge_pct": best_edge_pct,
         "top_3_safe_bets": top_3_safe_bets,
         "detailed_breakdown": {
             "main_analysis": detailed_reasoning,
