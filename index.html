@@ -1985,14 +1985,54 @@
             if (m.pick_result === "WON" || m.pick_result === "LOST") return m.pick_result;
             const gh = Number(m.goals_home ?? 0);
             const ga = Number(m.goals_away ?? 0);
-            const pick = String(m.recommended_pick || "").toLowerCase();
-            if (pick.includes("plus de 2.5")) return (gh + ga) >= 3 ? "WON" : "LOST";
-            if (pick.includes("plus de 1.5")) return (gh + ga) >= 2 ? "WON" : "LOST";
-            if (pick.includes("les 2 équipes marquent") || pick.includes("btts")) return (gh > 0 && ga > 0) ? "WON" : "LOST";
-            if (pick.includes("match nul")) return gh === ga ? "WON" : "LOST";
-            if (pick.includes(String(m.home_team || "").toLowerCase())) return gh > ga ? "WON" : "LOST";
-            if (pick.includes(String(m.away_team || "").toLowerCase())) return ga > gh ? "WON" : "LOST";
-            return gh >= ga ? "WON" : "LOST";
+            const totalGoals = gh + ga;
+            const pick = String(m.recommended_pick || "").toLowerCase().trim();
+            const homeName = String(m.home_team || "").toLowerCase().trim();
+            const awayName = String(m.away_team || "").toLowerCase().trim();
+
+            if (!pick) return "PENDING";
+
+            // Lignes de buts : "Plus de X.5 buts" / "Moins de X.5 buts"
+            const overMatch = pick.match(/(?:plus de|over)\s*(\d+(?:[.,]\d+)?)/i);
+            if (overMatch) {
+                const line = parseFloat(overMatch[1].replace(",", "."));
+                return totalGoals > line ? "WON" : "LOST";
+            }
+            const underMatch = pick.match(/(?:moins de|under)\s*(\d+(?:[.,]\d+)?)/i);
+            if (underMatch) {
+                const line = parseFloat(underMatch[1].replace(",", "."));
+                return totalGoals < line ? "WON" : "LOST";
+            }
+
+            // BTTS (Les 2 équipes marquent)
+            if (pick.includes("les 2 équipes marquent") || pick.includes("btts")) {
+                if (pick.includes("non") || pick.endsWith(": no")) {
+                    return (gh === 0 || ga === 0) ? "WON" : "LOST";
+                }
+                return (gh > 0 && ga > 0) ? "WON" : "LOST";
+            }
+
+            // Double Chance (1X, X2, 12 ou "... ou Nul")
+            if (pick.includes("double chance") || pick.includes(" ou nul")) {
+                if (/\b1x\b/i.test(pick)) return gh >= ga ? "WON" : "LOST";
+                if (/\bx2\b/i.test(pick)) return ga >= gh ? "WON" : "LOST";
+                if (/\b12\b/i.test(pick)) return gh !== ga ? "WON" : "LOST";
+                if (homeName && pick.includes(homeName) && pick.includes("nul")) return gh >= ga ? "WON" : "LOST";
+                if (awayName && pick.includes(awayName) && pick.includes("nul")) return ga >= gh ? "WON" : "LOST";
+            }
+
+            // Match Nul (hors mi-temps)
+            if (!pick.includes("mt") && !pick.includes("mi-temps") && pick.includes("match nul")) {
+                return gh === ga ? "WON" : "LOST";
+            }
+
+            // Victoire équipe domicile / extérieure (hors mi-temps)
+            if (!pick.includes("mt") && !pick.includes("mi-temps")) {
+                if (homeName && pick.includes(homeName)) return gh > ga ? "WON" : "LOST";
+                if (awayName && pick.includes(awayName)) return ga > gh ? "WON" : "LOST";
+            }
+
+            return "PENDING";
         }
 
         const OFFICIAL_LEAGUE_WHITELIST = new Set([
@@ -2134,8 +2174,9 @@
                 return true;
             }).map(m => ({ ...m, _eval: evaluateSinglePickResult(m) }));
 
-            const wonSingles = finishedSingles.filter(m => m._eval === "WON").length;
-            const lostSingles = finishedSingles.filter(m => m._eval === "LOST").length;
+            const settledSingles = finishedSingles.filter(m => m._eval === "WON" || m._eval === "LOST");
+            const wonSingles = settledSingles.filter(m => m._eval === "WON").length;
+            const lostSingles = settledSingles.filter(m => m._eval === "LOST").length;
             const wonCombos = displayCombos.filter(c => c.status === "WON").length;
             const lostCombos = displayCombos.filter(c => c.status === "LOST").length;
 
@@ -2144,15 +2185,15 @@
             const totalLost = lostSingles + lostCombos;
             const winRate = totalSettled > 0 ? Math.round((totalWon / totalSettled) * 100) : 0;
 
-            const profitSingles = finishedSingles.reduce((acc, m) => acc + (m._eval === "WON" ? (Number(m.bookmaker_odd || 1.65) - 1) : -1), 0);
+            const profitSingles = settledSingles.reduce((acc, m) => acc + (m._eval === "WON" ? (Number(m.bookmaker_odd || 1.65) - 1) : -1), 0);
             const profitCombos = displayCombos.reduce((acc, c) => {
                 if (c.status === "WON") return acc + c.stakeUnits * (c.totalOdd - 1);
                 if (c.status === "LOST") return acc - c.stakeUnits;
                 return acc;
             }, 0);
             const netProfitUnits = profitSingles + profitCombos;
-            const avgOdd = finishedSingles.length
-                ? (finishedSingles.reduce((acc, m) => acc + Number(m.bookmaker_odd || 1.65), 0) / finishedSingles.length).toFixed(2)
+            const avgOdd = settledSingles.length
+                ? (settledSingles.reduce((acc, m) => acc + Number(m.bookmaker_odd || 1.65), 0) / settledSingles.length).toFixed(2)
                 : "--";
 
             if (kpiGrid) {
@@ -2160,7 +2201,7 @@
                     <div class="bg-slate-950/90 border border-slate-800 rounded-2xl p-4">
                         <p class="text-slate-400">Pronostics clôturés</p>
                         <p class="text-2xl font-black text-white mt-1">${totalSettled}</p>
-                        <p class="text-[11px] text-slate-400 mt-0.5">${wonCombos + lostCombos} combinés • ${finishedSingles.length} simples</p>
+                        <p class="text-[11px] text-slate-400 mt-0.5">${wonCombos + lostCombos} combinés • ${settledSingles.length} simples</p>
                     </div>
                     <div class="bg-slate-950/90 border border-emerald-500/35 rounded-2xl p-4">
                         <p class="text-slate-400">Taux de réussite</p>
@@ -2186,7 +2227,7 @@
                     const iso = d.toISOString().slice(0, 10);
                     const shortLabel = d.toLocaleDateString("fr-FR", { weekday: "short", day: "2-digit" });
 
-                    const daySingles = finishedSingles.filter(m => String(m.kickoff || "").slice(0, 10) === iso);
+                    const daySingles = settledSingles.filter(m => String(m.kickoff || "").slice(0, 10) === iso);
                     const dayCombos = displayCombos.filter(c => c.date === iso);
 
                     let dayUnits = 0;
@@ -2307,13 +2348,19 @@
                 } else {
                     singlesPanel.innerHTML = filteredSingles.map(m => {
                         const isWon = m._eval === "WON";
+                        const isLost = m._eval === "LOST";
+                        const pillClass = isWon
+                            ? "bg-emerald-500/20 text-emerald-300"
+                            : (isLost ? "bg-rose-500/20 text-rose-300" : "bg-amber-500/15 text-amber-300");
+                        const pillLabel = isWon ? "✅ Validé" : (isLost ? "❌ Perdu" : "⏳ En attente");
+                        const borderClass = isWon ? "border-emerald-500/30" : (isLost ? "border-rose-500/30" : "border-slate-800");
                         return `
-                        <div class="bg-slate-950/90 border ${isWon ? 'border-emerald-500/30' : 'border-rose-500/30'} rounded-2xl p-4 flex flex-col justify-between gap-3">
+                        <div class="bg-slate-950/90 border ${borderClass} rounded-2xl p-4 flex flex-col justify-between gap-3">
                             <div class="space-y-1">
                                 <div class="flex items-center justify-between gap-2 text-[11px]">
                                     <span class="text-slate-400 truncate">${escapeHtml(m.league || "")}</span>
-                                    <span class="px-2 py-0.5 rounded-full font-extrabold shrink-0 ${isWon ? 'bg-emerald-500/20 text-emerald-300' : 'bg-rose-500/20 text-rose-300'}">
-                                        ${isWon ? '✅ Validé' : '❌ Perdu'}
+                                    <span class="px-2 py-0.5 rounded-full font-extrabold shrink-0 ${pillClass}">
+                                        ${pillLabel}
                                     </span>
                                 </div>
                                 <p class="font-extrabold text-sm text-white">${escapeHtml(m.home_team)} <span class="text-emerald-300">${m.goals_home ?? 0} - ${m.goals_away ?? 0}</span> ${escapeHtml(m.away_team)}</p>
