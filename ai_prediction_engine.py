@@ -4,9 +4,9 @@ Calcule les espérances de buts (lambda_home, lambda_away), les probabilités d'
 les lignes de buts & BTTS, les résultats à la mi-temps (HT), un score de confiance sur 100
 et une note en étoiles (1 à 5), une analyse détaillée et les 3 paris les plus sûrs par match.
 Bascule automatiquement le pronostic principal sur l'option ayant le plus fort taux de confiance
-(Double Chance, buts, BTTS, HT ou 1N2).
-Génère et fige chaque jour à partir de 09h00 CET (08h00 UTC) les 4 tickets combinés officiels
-dans Supabase (`fixture_id = -999998`), tout en conservant le cache persistant et le figement LIVE / FT.
+(Double Chance, buts, BTTS, HT ou 1N2) en tenant compte du contexte, de la cote plancher et de la value.
+Inclut un cache persistant Supabase pour économiser les quotas Gemini & The Odds API,
+un suivi des quotas enregistré pour le panneau Admin, et le figement strict LIVE / FT.
 """
 
 import json
@@ -21,9 +21,8 @@ from typing import Dict, List, Optional, Tuple
 
 import requests
 
-# Identifiants techniques réservés dans `predictions`
+# Identifiant technique réservé dans `predictions` pour remonter l'état des quotas API au panneau Admin
 QUOTA_STATUS_FIXTURE_ID = -999999
-DAILY_COMBOS_FIXTURE_ID = -999998
 
 # Statistiques globales de consommation API durant une exécution
 API_USAGE_STATS = {
@@ -133,18 +132,18 @@ def stars_from_confidence(score: float) -> int:
     return 1
 
 
-def sharpen_three_way(p1: float, pn: float, p2: float, gamma: float = 1.28) -> Tuple[float, float, float]:
+def sharpen_three_way(p1: float, pn: float, p2: float, gamma: float = 1.24) -> Tuple[float, float, float]:
     """
-    Applique une calibration de contraste modérée (gamma > 1) pour obtenir des probabilités
-    plus marquées et tranchées sur les favoris cohérents sans tomber dans des extrêmes excessifs.
+    Applique une calibration de contraste maîtrisée pour obtenir des probabilités
+    cohérentes sans surévaluer les extrêmes.
     """
     a1 = max(0.03, float(p1)) ** gamma
     an = max(0.03, float(pn)) ** gamma
     a2 = max(0.03, float(p2)) ** gamma
     tot = a1 + an + a2
-    r1 = max(0.06, min(0.88, a1 / tot))
-    rn = max(0.07, min(0.45, an / tot))
-    r2 = max(0.06, min(0.88, a2 / tot))
+    r1 = max(0.06, min(0.86, a1 / tot))
+    rn = max(0.08, min(0.42, an / tot))
+    r2 = max(0.06, min(0.86, a2 / tot))
     s = r1 + rn + r2
     return r1 / s, rn / s, r2 / s
 
@@ -609,6 +608,24 @@ def fetch_stadium_weather(city_or_venue: str, kickoff_iso: str) -> Dict:
         return default_weather
 
 
+def _parse_recent_form_score(streak_or_form: str) -> float:
+    """Convertit une série/forme (ex: 'WWLDW', 'W3', 'L2') en bonus/malus de forme (-0.12 à +0.12)."""
+    txt = str(streak_or_form or "").strip().upper()
+    if not txt:
+        return 0.0
+    m_streak = re.match(r"^([WDL])(\d+)$", txt)
+    if m_streak:
+        res_ch, cnt = m_streak.group(1), int(m_streak.group(2))
+        base = 0.04 if res_ch == "W" else (-0.04 if res_ch == "L" else 0.0)
+        return max(-0.12, min(0.12, base * min(3, cnt)))
+    letters = [ch for ch in txt if ch in ("W", "D", "L")][-5:]
+    if not letters:
+        return 0.0
+    pts = sum(3 if ch == "W" else (1 if ch == "D" else 0) for ch in letters)
+    avg_pts = pts / (3.0 * len(letters))
+    return round(max(-0.12, min(0.12, (avg_pts - 0.5) * 0.24)), 4)
+
+
 def fetch_league_standings_map(slug: str) -> Dict[str, Dict]:
     standings_map: Dict[str, Dict] = {}
     try:
@@ -628,6 +645,7 @@ def fetch_league_standings_map(slug: str) -> Dict[str, Dict]:
                 gp = max(1, int(stats_dict.get("gamesPlayed") or 0))
                 gf = int(stats_dict.get("pointsFor") or stats_dict.get("goalsFor") or 0)
                 ga = int(stats_dict.get("pointsAgainst") or stats_dict.get("goalsAgainst") or 0)
+                form_raw = str(disp_dict.get("streak") or disp_dict.get("form") or stats_dict.get("streak") or "")
                 standings_map[t_name.lower()] = {
                     "rank": int(stats_dict.get("rank") or idx),
                     "points": int(stats_dict.get("points") or 0),
@@ -639,6 +657,8 @@ def fetch_league_standings_map(slug: str) -> Dict[str, Dict]:
                     "ga_per_game": round(ga / gp, 2) if stats_dict.get("gamesPlayed") else None,
                     "total_teams": max(total_teams, int(stats_dict.get("rank") or idx)),
                     "record": str(disp_dict.get("overall") or disp_dict.get("total") or ""),
+                    "form_raw": form_raw,
+                    "form_delta": _parse_recent_form_score(form_raw),
                 }
     except Exception:
         pass
@@ -821,14 +841,18 @@ def fetch_all_matches(max_matches: int = 350, existing_predictions: Optional[Dic
         a_abs = list(dict.fromkeys(away_roster_info["absents"] + summary_info["away_absents"]))
 
         is_within_24h = True
+        is_imminent_kickoff = False
         try:
             ko_dt = datetime.fromisoformat(str(m.get("kickoff") or "").replace("Z", "+00:00"))
-            is_within_24h = ko_dt <= (datetime.now(timezone.utc) + timedelta(hours=24))
+            delta_sec = (ko_dt - datetime.now(timezone.utc)).total_seconds()
+            is_within_24h = delta_sec <= 24 * 3600
+            is_imminent_kickoff = 0 <= delta_sec <= 5400
         except Exception:
             pass
 
         gemini_cache = prev_pl.get("gemini_cache") if isinstance(prev_pl.get("gemini_cache"), dict) else None
-        if gemini_cache and _is_iso_recent(gemini_cache.get("cached_at"), 21600):
+        cache_ttl = 1800 if is_imminent_kickoff else 21600
+        if gemini_cache and _is_iso_recent(gemini_cache.get("cached_at"), cache_ttl):
             API_USAGE_STATS["gemini_cache_hits"] += 1
             if isinstance(gemini_cache.get("home_absents"), list):
                 h_abs = list(dict.fromkeys(h_abs + [str(x).strip() for x in gemini_cache["home_absents"] if str(x).strip()]))
@@ -1004,6 +1028,10 @@ def _poisson_pmf(k: int, lam: float) -> float:
 
 
 def _compute_absent_penalty(absents: List[str], scorers: List[Dict], lineup: List[str]) -> Tuple[float, List[str]]:
+    """
+    Calcule l'impact des absences en distinguant les forfaits/blessures/suspensions confirmés
+    des simples incertitudes ou reprises progressives.
+    """
     if not absents:
         return 1.0, []
 
@@ -1021,6 +1049,9 @@ def _compute_absent_penalty(absents: List[str], scorers: List[Dict], lineup: Lis
         "gyökeres", "wirtz", "musiala", "isak", "rodri", "valverde", "griezmann",
     )
 
+    doubt_keywords = ("incertain", "doubt", "questionable", "reprise", "ménagé", "rotation")
+    confirmed_keywords = ("blessé", "forfait", "suspendu", "carton rouge", "out", "injured", "suspended", "absent")
+
     total_drop = 0.0
     flagged_stars: List[str] = []
 
@@ -1028,32 +1059,39 @@ def _compute_absent_penalty(absents: List[str], scorers: List[Dict], lineup: Lis
         txt = str(raw_abs or "").strip()
         if not txt:
             continue
+        low_txt = txt.lower()
         p_norm = _norm_player(txt)
         is_top_star = bool(p_norm and (p_norm in top_star_norms or any(sk in p_norm for sk in star_keywords)))
         is_key_scorer = bool(p_norm and p_norm in star_norms)
         is_starter = bool(p_norm and p_norm in starter_norms)
 
+        is_doubt_only = any(dk in low_txt for dk in doubt_keywords) and not any(ck in low_txt for ck in confirmed_keywords)
+        certainty_weight = 0.45 if is_doubt_only else 1.0
+
         if is_top_star:
-            drop = 0.13
-            flagged_stars.append(f"{txt} [Star/Buteur clé]")
+            drop = 0.13 * certainty_weight
+            if not is_doubt_only:
+                flagged_stars.append(f"{txt} [Star/Buteur clé]")
         elif is_key_scorer:
-            drop = 0.08
-            flagged_stars.append(f"{txt} [Attaquant/Buteur]")
+            drop = 0.08 * certainty_weight
+            if not is_doubt_only:
+                flagged_stars.append(f"{txt} [Attaquant/Buteur]")
         elif is_starter:
-            drop = 0.04
+            drop = 0.04 * certainty_weight
         else:
-            drop = 0.015
+            drop = 0.015 * certainty_weight
 
         total_drop += drop
 
-    capped_drop = min(0.32, total_drop)
+    capped_drop = min(0.30, total_drop)
     return round(1.0 - capped_drop, 4), flagged_stars
 
 
 def compute_basic_payload(m: Dict) -> Dict:
     """
     Calcule les espérances de buts (lambda_home, lambda_away), les probabilités FT/HT/Buts/BTTS/Double Chance,
-    et sélectionne automatiquement le pronostic principal ayant le plus fort taux de confiance.
+    et sélectionne automatiquement le pronostic principal ayant le plus fort taux de confiance en intégrant
+    le contexte (coupe, cotes réelles vs estimées, équilibre du match, cote plancher et value).
     """
     home = m["home_team"]
     away = m["away_team"]
@@ -1073,27 +1111,34 @@ def compute_basic_payload(m: Dict) -> Dict:
         inv_h, inv_n, inv_a = 1.0 / oh_raw, 1.0 / od_raw, 1.0 / oa_raw
         s_inv = inv_h + inv_n + inv_a
         base_p1, base_pn, base_p2 = inv_h / s_inv, inv_n / s_inv, inv_a / s_inv
-        total_xg = max(1.90, min(3.85, 2.62 + (0.28 if (base_p1 > 0.52 or base_p2 > 0.52) else 0.0)))
+        total_xg = max(1.90, min(3.85, 2.58 + (0.24 if (base_p1 > 0.54 or base_p2 > 0.54) else 0.0)))
         lam_h = max(0.35, total_xg * (base_p1 + 0.30 * base_pn))
         lam_a = max(0.30, total_xg * (base_p2 + 0.30 * base_pn))
     else:
-        rank_diff = (a_rank - h_rank) * 0.042
+        rank_diff = (a_rank - h_rank) * 0.040
         gd_h = int(h_st.get("gd") or 0)
         gd_a = int(a_st.get("gd") or 0)
-        gd_diff = max(-0.55, min(0.55, (gd_h - gd_a) * 0.018))
-        lam_h = max(0.42, min(3.35, 1.54 + rank_diff + gd_diff))
-        lam_a = max(0.32, min(3.05, 1.15 - rank_diff - gd_diff))
+        gd_diff = max(-0.55, min(0.55, (gd_h - gd_a) * 0.017))
+        lam_h = max(0.42, min(3.30, 1.50 + rank_diff + gd_diff))
+        lam_a = max(0.32, min(3.00, 1.12 - rank_diff - gd_diff))
 
     gf_h = h_st.get("gf_per_game")
     ga_h = h_st.get("ga_per_game")
     gf_a = a_st.get("gf_per_game")
     ga_a = a_st.get("ga_per_game")
     if gf_h is not None and ga_a is not None:
-        att_def_h = max(0.45, min(3.50, (float(gf_h) + float(ga_a)) * 0.56))
+        att_def_h = max(0.45, min(3.40, (float(gf_h) + float(ga_a)) * 0.55))
         lam_h = 0.62 * lam_h + 0.38 * att_def_h
     if gf_a is not None and ga_h is not None:
-        att_def_a = max(0.40, min(3.20, (float(gf_a) + float(ga_h)) * 0.56))
+        att_def_a = max(0.40, min(3.15, (float(gf_a) + float(ga_h)) * 0.55))
         lam_a = 0.62 * lam_a + 0.38 * att_def_a
+
+    # Forme récente / dynamique issue du classement
+    h_form = float(h_st.get("form_delta") or 0.0)
+    a_form = float(a_st.get("form_delta") or 0.0)
+    form_scale = 0.55 if has_real_odds else 0.85
+    lam_h *= max(0.85, min(1.15, 1.0 + h_form * form_scale))
+    lam_a *= max(0.85, min(1.15, 1.0 + a_form * form_scale))
 
     h_abs = m.get("home_absents") or []
     a_abs = m.get("away_absents") or []
@@ -1104,18 +1149,18 @@ def compute_basic_payload(m: Dict) -> Dict:
     a_abs_mult, a_star_flags = _compute_absent_penalty(a_abs, away_scorers, m.get("away_lineup") or [])
 
     if a_star_flags:
-        lam_h *= 1.05
+        lam_h *= 1.04
     if h_star_flags:
-        lam_a *= 1.05
+        lam_a *= 1.04
 
     lam_h *= h_abs_mult
     lam_a *= a_abs_mult
 
     h_morale = int(m.get("home_morale_delta") or 0)
     a_morale = int(m.get("away_morale_delta") or 0)
-    morale_scale = 0.025 if has_real_odds else 0.045
-    lam_h *= max(0.80, min(1.20, 1.0 + h_morale * morale_scale))
-    lam_a *= max(0.80, min(1.20, 1.0 + a_morale * morale_scale))
+    morale_scale = 0.022 if has_real_odds else 0.040
+    lam_h *= max(0.82, min(1.18, 1.0 + h_morale * morale_scale))
+    lam_a *= max(0.82, min(1.18, 1.0 + a_morale * morale_scale))
 
     weather_details = m.get("weather_details") or {}
     precip_mm = float(weather_details.get("precip_mm") or 0.0)
@@ -1133,8 +1178,8 @@ def compute_basic_payload(m: Dict) -> Dict:
     elif travel_km >= 450:
         away_travel_mult = 0.97
 
-    lam_h = max(0.25, min(3.90, lam_h * weather_mult))
-    lam_a = max(0.20, min(3.70, lam_a * weather_mult * away_travel_mult))
+    lam_h = max(0.25, min(3.85, lam_h * weather_mult))
+    lam_a = max(0.20, min(3.65, lam_a * weather_mult * away_travel_mult))
 
     max_g = 6
     pmf_h = [_poisson_pmf(i, lam_h) for i in range(max_g + 1)]
@@ -1165,11 +1210,11 @@ def compute_basic_payload(m: Dict) -> Dict:
                     p_over[line] += prob_ij
 
     if has_real_odds:
-        p1 = 0.50 * p1 + 0.50 * base_p1
-        pn = 0.50 * pn + 0.50 * base_pn
-        p2 = 0.50 * p2 + 0.50 * base_p2
+        p1 = 0.52 * p1 + 0.48 * base_p1
+        pn = 0.52 * pn + 0.48 * base_pn
+        p2 = 0.52 * p2 + 0.48 * base_p2
 
-    p1, pn, p2 = sharpen_three_way(p1, pn, p2, gamma=1.28)
+    p1, pn, p2 = sharpen_three_way(p1, pn, p2, gamma=1.24)
     p_btts_yes = max(0.06, min(0.94, p_btts_yes))
     p_btts_no = 1.0 - p_btts_yes
 
@@ -1200,7 +1245,7 @@ def compute_basic_payload(m: Dict) -> Dict:
             if (i + j) > 1.5:
                 ht_over_15 += pr
 
-    ht_p1, ht_pn, ht_p2 = sharpen_three_way(ht_p1, ht_pn, ht_p2, gamma=1.18)
+    ht_p1, ht_pn, ht_p2 = sharpen_three_way(ht_p1, ht_pn, ht_p2, gamma=1.16)
     ht_over_05 = max(0.08, min(0.95, ht_over_05))
     ht_over_15 = max(0.03, min(0.85, ht_over_15))
 
@@ -1216,9 +1261,9 @@ def compute_basic_payload(m: Dict) -> Dict:
         od = round(float(real_odds.get("draw") or 3.50), 2)
         oa = round(float(real_odds["away"]), 2)
     else:
-        oh = round(max(1.14, min(8.50, 0.94 / max(0.08, p1))), 2)
+        oh = round(max(1.15, min(8.50, 0.94 / max(0.08, p1))), 2)
         od = round(max(2.50, min(7.00, 0.94 / max(0.08, pn))), 2)
-        oa = round(max(1.14, min(9.50, 0.94 / max(0.08, p2))), 2)
+        oa = round(max(1.15, min(9.50, 0.94 / max(0.08, p2))), 2)
 
     if p1 >= p2 and p1 >= pn:
         pick_1n2, odd_1n2, prob_1n2, side_1n2 = f"Victoire {home}", oh, p1, "home"
@@ -1227,9 +1272,9 @@ def compute_basic_payload(m: Dict) -> Dict:
     else:
         pick_1n2, odd_1n2, prob_1n2, side_1n2 = "Match Nul", od, pn, "draw"
 
-    dc_1x_prob = round(min(96.5, (p1 + pn) * 100), 1)
-    dc_x2_prob = round(min(96.5, (pn + p2) * 100), 1)
-    dc_12_prob = round(min(96.5, (p1 + p2) * 100), 1)
+    dc_1x_prob = round(min(95.5, (p1 + pn) * 100), 1)
+    dc_x2_prob = round(min(95.5, (pn + p2) * 100), 1)
+    dc_12_prob = round(min(95.5, (p1 + p2) * 100), 1)
 
     goals_lines_payload = {}
     for line, p_ov in p_over.items():
@@ -1266,62 +1311,102 @@ def compute_basic_payload(m: Dict) -> Dict:
     ht_best_pct = round(ht_best_prob * 100, 1)
     ht_best_odd = round(max(1.25, 0.90 / max(0.12, ht_best_prob)), 2)
 
-    # Évaluation globale de tous les candidats pour basculer automatiquement sur le plus fort taux de confiance
-    all_prono_candidates = [
+    # Détection d'un choc très équilibré (écart faible entre les 2 issues 1N2 dominantes)
+    sorted_1n2 = sorted([p1, pn, p2], reverse=True)
+    is_tight_match = (sorted_1n2[0] - sorted_1n2[1]) < 0.11
+
+    # Calcul d'un bonus value modéré quand le modèle estime la probabilité supérieure à la cote bookmaker
+    def _value_bonus(prob_pct: float, odd_val: float) -> float:
+        if not has_real_odds or odd_val <= 1.05:
+            return 0.0
+        implied_pct = (1.0 / odd_val) * 100.0
+        edge = prob_pct - implied_pct
+        if edge >= 8.0:
+            return 2.5
+        if edge >= 4.0:
+            return 1.2
+        return 0.0
+
+    raw_candidates = [
         {
             "market": "Issue du match (1N2)",
             "selection": pick_1n2,
             "probability_pct": round(prob_1n2 * 100, 1),
             "odd": odd_1n2,
-            "trust_score": round(prob_1n2 * 100 + (4.0 if prob_1n2 >= 0.72 else 0.0), 1),
+            "base_bias": (3.0 if (prob_1n2 >= 0.72 and not is_tight_match) else (-3.0 if is_tight_match else 0.0)),
         },
         {
             "market": "Double Chance",
             "selection": dc_best_sel,
             "probability_pct": dc_best_prob,
             "odd": dc_best_odd,
-            "trust_score": round(dc_best_prob + 2.5, 1),
+            "base_bias": 2.0,
         },
         {
             "market": "Nombre de buts (FT)",
             "selection": goals_best_sel,
             "probability_pct": goals_best_prob,
             "odd": goals_best_odd,
-            "trust_score": round(goals_best_prob + 1.5, 1),
+            "base_bias": (2.2 if is_tight_match else 1.2),
         },
         {
             "market": "Les 2 équipes marquent (BTTS)",
             "selection": btts_best_sel,
             "probability_pct": btts_best_prob,
             "odd": btts_best_odd,
-            "trust_score": round(btts_best_prob + 1.0, 1),
+            "base_bias": (1.5 if is_tight_match else 0.8),
         },
         {
             "market": "Résultat Mi-Temps (HT)",
             "selection": ht_pick,
             "probability_pct": ht_best_pct,
             "odd": ht_best_odd,
-            "trust_score": round(ht_best_pct - 1.5, 1),
+            "base_bias": -2.0,
         },
     ]
 
-    best_prono = max(all_prono_candidates, key=lambda x: x["trust_score"])
+    all_prono_candidates = []
+    for c in raw_candidates:
+        v_bon = _value_bonus(c["probability_pct"], c["odd"])
+        trust_score = round(c["probability_pct"] + c["base_bias"] + v_bon, 1)
+        all_prono_candidates.append({**c, "value_bonus": v_bon, "trust_score": trust_score})
+
+    min_odd_floor = 1.22
+    eligible_main = [c for c in all_prono_candidates if float(c.get("odd") or 0.0) >= min_odd_floor]
+    pool_main = eligible_main if eligible_main else all_prono_candidates
+
+    best_prono = max(pool_main, key=lambda x: x["trust_score"])
     pick = best_prono["selection"]
     odd = best_prono["odd"]
     best_raw_prob_pct = best_prono["probability_pct"]
 
-    signal_bonus = 2.0 if has_real_odds else 0.0
-    if (h_star_flags and side_1n2 == "away") or (a_star_flags and side_1n2 == "home"):
-        signal_bonus += 3.5
-    if (h_morale <= -1 and side_1n2 == "away") or (a_morale <= -1 and side_1n2 == "home"):
-        signal_bonus += 2.5
-    if is_cup:
-        signal_bonus -= 2.5
+    # Bonus/malus contextuels plafonnés pour éviter toute sur-confiance artificielle
+    signal_bonus = 0.0
+    if has_real_odds:
+        signal_bonus += 1.5
+    else:
+        signal_bonus -= 4.5
 
-    confidence_score = int(max(42, min(96, round(best_raw_prob_pct + signal_bonus))))
+    if (h_star_flags and side_1n2 == "away") or (a_star_flags and side_1n2 == "home"):
+        signal_bonus += 2.5
+    if (h_morale <= -1 and side_1n2 == "away") or (a_morale <= -1 and side_1n2 == "home"):
+        signal_bonus += 2.0
+    if is_tight_match:
+        signal_bonus -= 3.5
+    if is_cup:
+        signal_bonus -= 5.0
+
+    signal_bonus = max(-10.0, min(6.0, signal_bonus))
+    confidence_score = int(max(42, min(92, round(best_raw_prob_pct + signal_bonus))))
+
+    if is_cup and confidence_score > 74:
+        confidence_score = 74
+    if not has_real_odds and confidence_score > 72:
+        confidence_score = 72
+
     match_stars = stars_from_confidence(confidence_score)
 
-    if confidence_score >= 70:
+    if confidence_score >= 70 and not is_cup and has_real_odds:
         conf_grade = "A+"
     elif confidence_score >= 58:
         conf_grade = "A"
@@ -1334,7 +1419,7 @@ def compute_basic_payload(m: Dict) -> Dict:
             "selection": c["selection"],
             "probability_pct": c["probability_pct"],
             "odd": c["odd"],
-            "confidence_score": int(max(42, min(97, round(c["probability_pct"])))),
+            "confidence_score": int(max(42, min(95, round(c["probability_pct"])))),
             "stars": stars_from_confidence(c["probability_pct"]),
         }
         for c in all_prono_candidates
@@ -1358,7 +1443,8 @@ def compute_basic_payload(m: Dict) -> Dict:
     a_rank_txt = f"{a_rank}e{a_div} ({a_st.get('points', '--')} pts)" if a_st.get("rank") else ("coupe nationale" if is_cup else "classement intermédiaire")
     weather_txt = weather_details.get("summary") or "Conditions standards prévues au coup d’envoi."
     travel_txt = f" Déplacement visiteur estimé à ~{travel_km} km." if travel_km >= 150 else ""
-    cup_note = " Compétition à élimination directe (rotations possibles)." if is_cup else ""
+    cup_note = " Compétition à élimination directe (rotations et scénario ouvert possibles)." if is_cup else ""
+    odds_mode_note = " Cotes bookmaker réelles intégrées." if has_real_odds else " Cotes estimées (sans flux bookmaker réel)."
     press_txt = str(m.get("press_tension_summary") or "").strip()
     press_note = f" Actualité / vestiaire : {press_txt}" if press_txt and press_txt.lower() != "ras" else ""
     stars_note = ""
@@ -1371,7 +1457,7 @@ def compute_basic_payload(m: Dict) -> Dict:
         f"En {m['league']}, {home} ({h_rank_txt}) reçoit {away} ({a_rank_txt}) au {m['venue']}. "
         f"L'espérance de buts ajustée est de {lam_h:.2f} pour {home} et {lam_a:.2f} pour {away}, "
         f"soit {round(p1*100, 1)}% (1), {round(pn*100, 1)}% (N) et {round(p2*100, 1)}% (2). "
-        f"Pronostic principal sélectionné (meilleur taux de confiance : {best_raw_prob_pct}%) : {pick} (@{odd}, confiance {match_stars}/5 étoiles [{confidence_score}/100], note {conf_grade}).{stars_note}{press_note}"
+        f"Pronostic principal sélectionné (meilleur taux de confiance : {best_raw_prob_pct}%) : {pick} (@{odd}, confiance {match_stars}/5 étoiles [{confidence_score}/100], note {conf_grade}).{odds_mode_note}{stars_note}{press_note}"
     )
     tactical_txt = (
         f"Mi-temps (HT) : {ht_pick} ({round(ht_best_prob*100, 1)}%), +0.5 but MT à {round(ht_over_05*100, 1)}%. "
@@ -1555,162 +1641,6 @@ def upsert_prediction_to_supabase(fixture_id: int, match_label: str, payload: Di
         return False
 
 
-def _get_daily_cycle_info() -> Tuple[str, str]:
-    """
-    Calcule le cycle quotidien basé sur 08h00 UTC (= 09h00 CET).
-    Avant 08h00 UTC, on reste sur le cycle de la veille.
-    """
-    now_utc = datetime.now(timezone.utc)
-    cycle_dt = now_utc if now_utc.hour >= 8 else (now_utc - timedelta(days=1))
-    cycle_date = cycle_dt.strftime("%Y-%m-%d")
-    cycle_key = f"{cycle_date}_09h00"
-    return cycle_date, cycle_key
-
-
-def _build_combos_for_legs(ns_payloads: List[Dict], legs_count: int) -> Dict[str, List[Dict]]:
-    """Construit les 4 tickets combinés (conf, safe, goals, mix) pour un nombre de sélections donné."""
-    conf_candidates = []
-    for pl in ns_payloads:
-        odd = float(pl.get("bookmaker_odd") or 0)
-        conf_score = float(pl.get("confidence_score") or 0)
-        grade = str(pl.get("confidence_grade") or "B")
-        is_high = grade in ("A+", "A") or conf_score >= 58.0
-        fid = int(pl.get("fixture_id") or 0)
-        match_lbl = f"{pl.get('home_team')} - {pl.get('away_team')}"
-        ko = pl.get("kickoff") or ""
-
-        if is_high and 1.18 <= odd <= 1.90:
-            conf_candidates.append({
-                "fixture_id": fid,
-                "kickoff": ko,
-                "match": match_lbl,
-                "pick": pl.get("recommended_pick") or f"Victoire {pl.get('home_team')}",
-                "odd": round(odd, 2),
-                "grade": grade,
-                "_score": conf_score + (4.0 if 1.35 <= odd <= 1.85 else 0.0),
-            })
-        else:
-            dc = ((pl.get("secondary_markets") or {}).get("double_chance") or {})
-            dc1x = float((dc.get("1X") or {}).get("odd") or 0)
-            dcx2 = float((dc.get("X2") or {}).get("odd") or 0)
-            if is_high and 1.18 <= dc1x <= 1.65:
-                conf_candidates.append({
-                    "fixture_id": fid,
-                    "kickoff": ko,
-                    "match": match_lbl,
-                    "pick": f"Double Chance {pl.get('home_team')} ou Nul",
-                    "odd": round(dc1x, 2),
-                    "grade": grade,
-                    "_score": conf_score - 2.0,
-                })
-            elif is_high and 1.18 <= dcx2 <= 1.65:
-                conf_candidates.append({
-                    "fixture_id": fid,
-                    "kickoff": ko,
-                    "match": match_lbl,
-                    "pick": f"Double Chance Nul ou {pl.get('away_team')}",
-                    "odd": round(dcx2, 2),
-                    "grade": grade,
-                    "_score": conf_score - 2.0,
-                })
-
-    conf_candidates.sort(key=lambda x: x["_score"], reverse=True)
-    conf_legs = [{k: v for k, v in item.items() if k != "_score"} for item in conf_candidates[:legs_count]]
-
-    safe_legs = []
-    for pl in ns_payloads:
-        dc = ((pl.get("secondary_markets") or {}).get("double_chance") or {})
-        dc1x = float((dc.get("1X") or {}).get("odd") or 1.25)
-        dcx2 = float((dc.get("X2") or {}).get("odd") or 1.35)
-        pick_home = dc1x <= dcx2
-        chosen_odd = dc1x if pick_home else dcx2
-        if 1.15 <= chosen_odd <= 1.75:
-            safe_legs.append({
-                "fixture_id": int(pl.get("fixture_id") or 0),
-                "kickoff": pl.get("kickoff") or "",
-                "match": f"{pl.get('home_team')} - {pl.get('away_team')}",
-                "pick": f"Double Chance {pl.get('home_team')} ou Nul" if pick_home else f"Double Chance Nul ou {pl.get('away_team')}",
-                "odd": round(chosen_odd, 2),
-                "grade": str(pl.get("confidence_grade") or "A"),
-            })
-        if len(safe_legs) >= legs_count:
-            break
-
-    goals_legs = []
-    for pl in ns_payloads:
-        g25 = (((pl.get("secondary_markets") or {}).get("goals_25") or {}).get("over") or {})
-        btts = (((pl.get("secondary_markets") or {}).get("btts") or {}).get("yes") or {})
-        use_over = float(g25.get("prob") or 55) >= float(btts.get("prob") or 54)
-        goals_legs.append({
-            "fixture_id": int(pl.get("fixture_id") or 0),
-            "kickoff": pl.get("kickoff") or "",
-            "match": f"{pl.get('home_team')} - {pl.get('away_team')}",
-            "pick": "Plus de 2.5 buts" if use_over else "Les 2 équipes marquent : Oui",
-            "odd": round(float(g25.get("odd") or 1.78) if use_over else float(btts.get("odd") or 1.75), 2),
-            "grade": str(pl.get("confidence_grade") or "B"),
-        })
-        if len(goals_legs) >= legs_count:
-            break
-
-    mix_legs = []
-    for pl in ns_payloads:
-        odd = float(pl.get("bookmaker_odd") or 1.8)
-        if 1.55 <= odd <= 2.50:
-            mix_legs.append({
-                "fixture_id": int(pl.get("fixture_id") or 0),
-                "kickoff": pl.get("kickoff") or "",
-                "match": f"{pl.get('home_team')} - {pl.get('away_team')}",
-                "pick": pl.get("recommended_pick") or f"Victoire {pl.get('home_team')}",
-                "odd": round(odd, 2),
-                "grade": str(pl.get("confidence_grade") or "B"),
-            })
-        if len(mix_legs) >= legs_count:
-            break
-
-    return {
-        "conf": conf_legs,
-        "safe": safe_legs,
-        "goals": goals_legs,
-        "mix": mix_legs,
-    }
-
-
-def save_daily_combos_if_needed(ns_payloads: List[Dict], existing_predictions: Dict[int, Dict]) -> None:
-    """
-    Génère et fige les 4 combinés du jour une seule fois par cycle de 09h00 CET (08h00 UTC)
-    dans Supabase (`fixture_id = -999998`), afin qu'ils ne changent plus en cours de journée.
-    """
-    cycle_date, cycle_key = _get_daily_cycle_info()
-    prev_combos = existing_predictions.get(DAILY_COMBOS_FIXTURE_ID) or {}
-
-    if isinstance(prev_combos, dict) and prev_combos.get("cycle_key") == cycle_key:
-        by_legs = prev_combos.get("by_legs") or {}
-        if isinstance(by_legs.get("3"), dict) and len(by_legs["3"].get("conf") or []) > 0:
-            print(f"[Combinés 09h00] Déjà figés pour le cycle {cycle_key} (aucune modification).", flush=True)
-            return
-
-    if not ns_payloads:
-        print("[Combinés 09h00] Aucun match NS éligible pour figer les tickets.", flush=True)
-        return
-
-    by_legs_payload = {
-        str(k): _build_combos_for_legs(ns_payloads, k)
-        for k in (2, 3, 4)
-    }
-
-    combos_doc = {
-        "system_daily_combos": True,
-        "league": "__SYSTEM_DAILY_COMBOS__",
-        "status_short": "SYS",
-        "cycle_date": cycle_date,
-        "cycle_key": cycle_key,
-        "published_at_utc": datetime.now(timezone.utc).isoformat(),
-        "by_legs": by_legs_payload,
-    }
-    if upsert_prediction_to_supabase(DAILY_COMBOS_FIXTURE_ID, "SYSTEM_DAILY_COMBOS", combos_doc):
-        print(f"[Combinés 09h00] Tickets figés avec succès pour le cycle {cycle_key}.", flush=True)
-
-
 def save_api_quota_telemetry(existing_predictions: Dict[int, Dict], synced_count: int) -> None:
     now_utc = datetime.now(timezone.utc)
     month_key = now_utc.strftime("%Y-%m")
@@ -1784,7 +1714,7 @@ def cleanup_unsupported_leagues_from_supabase() -> int:
         to_delete: List[int] = []
         for row in r.json() or []:
             fid = row.get("fixture_id")
-            if fid is None or int(fid) in (QUOTA_STATUS_FIXTURE_ID, DAILY_COMBOS_FIXTURE_ID):
+            if fid is None or int(fid) == QUOTA_STATUS_FIXTURE_ID:
                 continue
             pl = row.get("payload") or {}
             league_name = str(pl.get("league") or "").strip().lower()
@@ -1834,8 +1764,6 @@ def main():
 
     synced = 0
     locked_live_or_ft = 0
-    ns_payloads_for_combos: List[Dict] = []
-
     for m in matches:
         try:
             fid = int(m["fixture_id"])
@@ -1847,16 +1775,12 @@ def main():
                 locked_live_or_ft += 1
             else:
                 payload = compute_basic_payload(m)
-                payload_with_id = dict(payload)
-                payload_with_id["fixture_id"] = fid
-                ns_payloads_for_combos.append(payload_with_id)
 
             if upsert_prediction_to_supabase(fid, label, payload):
                 synced += 1
         except Exception as exc:
             print(f"[Erreur match {m.get('fixture_id')}] {exc}", flush=True)
 
-    save_daily_combos_if_needed(ns_payloads_for_combos, existing_predictions)
     save_api_quota_telemetry(existing_predictions, synced)
 
     print(
