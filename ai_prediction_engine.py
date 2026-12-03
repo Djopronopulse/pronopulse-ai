@@ -5,8 +5,8 @@ les lignes de buts & BTTS, les résultats à la mi-temps (HT), un score de confi
 et une note en étoiles (1 à 5), une analyse détaillée et les 3 paris les plus sûrs par match.
 Bascule automatiquement le pronostic principal sur l'option ayant le plus fort taux de confiance
 (Double Chance, buts, BTTS, HT ou 1N2).
-Inclut un cache persistant Supabase pour économiser les quotas Gemini & The Odds API,
-un suivi des quotas enregistré pour le panneau Admin, et le figement strict LIVE / FT.
+Génère et fige chaque jour à partir de 09h00 CET (08h00 UTC) les 4 tickets combinés officiels
+dans Supabase (`fixture_id = -999998`), tout en conservant le cache persistant et le figement LIVE / FT.
 """
 
 import json
@@ -21,8 +21,9 @@ from typing import Dict, List, Optional, Tuple
 
 import requests
 
-# Identifiant technique réservé dans `predictions` pour remonter l'état des quotas API au panneau Admin
+# Identifiants techniques réservés dans `predictions`
 QUOTA_STATUS_FIXTURE_ID = -999999
+DAILY_COMBOS_FIXTURE_ID = -999998
 
 # Statistiques globales de consommation API durant une exécution
 API_USAGE_STATS = {
@@ -1554,6 +1555,162 @@ def upsert_prediction_to_supabase(fixture_id: int, match_label: str, payload: Di
         return False
 
 
+def _get_daily_cycle_info() -> Tuple[str, str]:
+    """
+    Calcule le cycle quotidien basé sur 08h00 UTC (= 09h00 CET).
+    Avant 08h00 UTC, on reste sur le cycle de la veille.
+    """
+    now_utc = datetime.now(timezone.utc)
+    cycle_dt = now_utc if now_utc.hour >= 8 else (now_utc - timedelta(days=1))
+    cycle_date = cycle_dt.strftime("%Y-%m-%d")
+    cycle_key = f"{cycle_date}_09h00"
+    return cycle_date, cycle_key
+
+
+def _build_combos_for_legs(ns_payloads: List[Dict], legs_count: int) -> Dict[str, List[Dict]]:
+    """Construit les 4 tickets combinés (conf, safe, goals, mix) pour un nombre de sélections donné."""
+    conf_candidates = []
+    for pl in ns_payloads:
+        odd = float(pl.get("bookmaker_odd") or 0)
+        conf_score = float(pl.get("confidence_score") or 0)
+        grade = str(pl.get("confidence_grade") or "B")
+        is_high = grade in ("A+", "A") or conf_score >= 58.0
+        fid = int(pl.get("fixture_id") or 0)
+        match_lbl = f"{pl.get('home_team')} - {pl.get('away_team')}"
+        ko = pl.get("kickoff") or ""
+
+        if is_high and 1.18 <= odd <= 1.90:
+            conf_candidates.append({
+                "fixture_id": fid,
+                "kickoff": ko,
+                "match": match_lbl,
+                "pick": pl.get("recommended_pick") or f"Victoire {pl.get('home_team')}",
+                "odd": round(odd, 2),
+                "grade": grade,
+                "_score": conf_score + (4.0 if 1.35 <= odd <= 1.85 else 0.0),
+            })
+        else:
+            dc = ((pl.get("secondary_markets") or {}).get("double_chance") or {})
+            dc1x = float((dc.get("1X") or {}).get("odd") or 0)
+            dcx2 = float((dc.get("X2") or {}).get("odd") or 0)
+            if is_high and 1.18 <= dc1x <= 1.65:
+                conf_candidates.append({
+                    "fixture_id": fid,
+                    "kickoff": ko,
+                    "match": match_lbl,
+                    "pick": f"Double Chance {pl.get('home_team')} ou Nul",
+                    "odd": round(dc1x, 2),
+                    "grade": grade,
+                    "_score": conf_score - 2.0,
+                })
+            elif is_high and 1.18 <= dcx2 <= 1.65:
+                conf_candidates.append({
+                    "fixture_id": fid,
+                    "kickoff": ko,
+                    "match": match_lbl,
+                    "pick": f"Double Chance Nul ou {pl.get('away_team')}",
+                    "odd": round(dcx2, 2),
+                    "grade": grade,
+                    "_score": conf_score - 2.0,
+                })
+
+    conf_candidates.sort(key=lambda x: x["_score"], reverse=True)
+    conf_legs = [{k: v for k, v in item.items() if k != "_score"} for item in conf_candidates[:legs_count]]
+
+    safe_legs = []
+    for pl in ns_payloads:
+        dc = ((pl.get("secondary_markets") or {}).get("double_chance") or {})
+        dc1x = float((dc.get("1X") or {}).get("odd") or 1.25)
+        dcx2 = float((dc.get("X2") or {}).get("odd") or 1.35)
+        pick_home = dc1x <= dcx2
+        chosen_odd = dc1x if pick_home else dcx2
+        if 1.15 <= chosen_odd <= 1.75:
+            safe_legs.append({
+                "fixture_id": int(pl.get("fixture_id") or 0),
+                "kickoff": pl.get("kickoff") or "",
+                "match": f"{pl.get('home_team')} - {pl.get('away_team')}",
+                "pick": f"Double Chance {pl.get('home_team')} ou Nul" if pick_home else f"Double Chance Nul ou {pl.get('away_team')}",
+                "odd": round(chosen_odd, 2),
+                "grade": str(pl.get("confidence_grade") or "A"),
+            })
+        if len(safe_legs) >= legs_count:
+            break
+
+    goals_legs = []
+    for pl in ns_payloads:
+        g25 = (((pl.get("secondary_markets") or {}).get("goals_25") or {}).get("over") or {})
+        btts = (((pl.get("secondary_markets") or {}).get("btts") or {}).get("yes") or {})
+        use_over = float(g25.get("prob") or 55) >= float(btts.get("prob") or 54)
+        goals_legs.append({
+            "fixture_id": int(pl.get("fixture_id") or 0),
+            "kickoff": pl.get("kickoff") or "",
+            "match": f"{pl.get('home_team')} - {pl.get('away_team')}",
+            "pick": "Plus de 2.5 buts" if use_over else "Les 2 équipes marquent : Oui",
+            "odd": round(float(g25.get("odd") or 1.78) if use_over else float(btts.get("odd") or 1.75), 2),
+            "grade": str(pl.get("confidence_grade") or "B"),
+        })
+        if len(goals_legs) >= legs_count:
+            break
+
+    mix_legs = []
+    for pl in ns_payloads:
+        odd = float(pl.get("bookmaker_odd") or 1.8)
+        if 1.55 <= odd <= 2.50:
+            mix_legs.append({
+                "fixture_id": int(pl.get("fixture_id") or 0),
+                "kickoff": pl.get("kickoff") or "",
+                "match": f"{pl.get('home_team')} - {pl.get('away_team')}",
+                "pick": pl.get("recommended_pick") or f"Victoire {pl.get('home_team')}",
+                "odd": round(odd, 2),
+                "grade": str(pl.get("confidence_grade") or "B"),
+            })
+        if len(mix_legs) >= legs_count:
+            break
+
+    return {
+        "conf": conf_legs,
+        "safe": safe_legs,
+        "goals": goals_legs,
+        "mix": mix_legs,
+    }
+
+
+def save_daily_combos_if_needed(ns_payloads: List[Dict], existing_predictions: Dict[int, Dict]) -> None:
+    """
+    Génère et fige les 4 combinés du jour une seule fois par cycle de 09h00 CET (08h00 UTC)
+    dans Supabase (`fixture_id = -999998`), afin qu'ils ne changent plus en cours de journée.
+    """
+    cycle_date, cycle_key = _get_daily_cycle_info()
+    prev_combos = existing_predictions.get(DAILY_COMBOS_FIXTURE_ID) or {}
+
+    if isinstance(prev_combos, dict) and prev_combos.get("cycle_key") == cycle_key:
+        by_legs = prev_combos.get("by_legs") or {}
+        if isinstance(by_legs.get("3"), dict) and len(by_legs["3"].get("conf") or []) > 0:
+            print(f"[Combinés 09h00] Déjà figés pour le cycle {cycle_key} (aucune modification).", flush=True)
+            return
+
+    if not ns_payloads:
+        print("[Combinés 09h00] Aucun match NS éligible pour figer les tickets.", flush=True)
+        return
+
+    by_legs_payload = {
+        str(k): _build_combos_for_legs(ns_payloads, k)
+        for k in (2, 3, 4)
+    }
+
+    combos_doc = {
+        "system_daily_combos": True,
+        "league": "__SYSTEM_DAILY_COMBOS__",
+        "status_short": "SYS",
+        "cycle_date": cycle_date,
+        "cycle_key": cycle_key,
+        "published_at_utc": datetime.now(timezone.utc).isoformat(),
+        "by_legs": by_legs_payload,
+    }
+    if upsert_prediction_to_supabase(DAILY_COMBOS_FIXTURE_ID, "SYSTEM_DAILY_COMBOS", combos_doc):
+        print(f"[Combinés 09h00] Tickets figés avec succès pour le cycle {cycle_key}.", flush=True)
+
+
 def save_api_quota_telemetry(existing_predictions: Dict[int, Dict], synced_count: int) -> None:
     now_utc = datetime.now(timezone.utc)
     month_key = now_utc.strftime("%Y-%m")
@@ -1627,7 +1784,7 @@ def cleanup_unsupported_leagues_from_supabase() -> int:
         to_delete: List[int] = []
         for row in r.json() or []:
             fid = row.get("fixture_id")
-            if fid is None or int(fid) == QUOTA_STATUS_FIXTURE_ID:
+            if fid is None or int(fid) in (QUOTA_STATUS_FIXTURE_ID, DAILY_COMBOS_FIXTURE_ID):
                 continue
             pl = row.get("payload") or {}
             league_name = str(pl.get("league") or "").strip().lower()
@@ -1677,6 +1834,8 @@ def main():
 
     synced = 0
     locked_live_or_ft = 0
+    ns_payloads_for_combos: List[Dict] = []
+
     for m in matches:
         try:
             fid = int(m["fixture_id"])
@@ -1688,12 +1847,16 @@ def main():
                 locked_live_or_ft += 1
             else:
                 payload = compute_basic_payload(m)
+                payload_with_id = dict(payload)
+                payload_with_id["fixture_id"] = fid
+                ns_payloads_for_combos.append(payload_with_id)
 
             if upsert_prediction_to_supabase(fid, label, payload):
                 synced += 1
         except Exception as exc:
             print(f"[Erreur match {m.get('fixture_id')}] {exc}", flush=True)
 
+    save_daily_combos_if_needed(ns_payloads_for_combos, existing_predictions)
     save_api_quota_telemetry(existing_predictions, synced)
 
     print(
