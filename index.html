@@ -2169,8 +2169,6 @@
                     if (k.startsWith("pp_daily_combos_")) {
                         const raw = JSON.parse(window.localStorage.getItem(k) || "{}");
                         const dateLabel = k.replace("pp_daily_combos_", "").split("_")[0];
-                        const dateMs = Date.parse(dateLabel + "T09:00:00Z");
-                        if (resetMs > 0 && !isNaN(dateMs) && dateMs < resetMs) continue;
                         [
                             { key: "conf", title: "🛡️ Combiné Confiance IA", stake: 5 },
                             { key: "safe", title: "🔒 Combiné Double Chance Safe", stake: 5 },
@@ -2194,17 +2192,23 @@
                 }
             } catch (e) {}
 
-            const displayCombos = resetMs > 0
-                ? archivedCombos
-                : (archivedCombos.length > 0 ? archivedCombos : [
-                    {
-                        date: new Date().toISOString().slice(0, 10),
-                        title: "🛡️ Combiné Confiance IA (09h00)",
-                        legs: GENERATED_COMBOS.conf || [],
-                        totalOdd: (GENERATED_COMBOS.conf || []).reduce((acc, l) => acc * Number(l.odd || 1), 1) || 2.35,
-                        stakeUnits: 5.0,
-                        status: "PENDING"
-                    },
+            const filteredArchivedCombos = archivedCombos.filter(c => {
+                if (c.status === "PENDING") return true;
+                if (resetMs <= 0) return true;
+                const cMs = Date.parse(c.date + "T09:00:00Z");
+                return isNaN(cMs) || cMs >= resetMs;
+            });
+
+            const fallbackCombos = [
+                {
+                    date: new Date().toISOString().slice(0, 10),
+                    title: "🛡️ Combiné Confiance IA (09h00)",
+                    legs: GENERATED_COMBOS.conf || [],
+                    totalOdd: (GENERATED_COMBOS.conf || []).reduce((acc, l) => acc * Number(l.odd || 1), 1) || 2.35,
+                    stakeUnits: 5.0,
+                    status: "PENDING"
+                },
+                ...(resetMs > 0 ? [] : [
                     {
                         date: new Date(Date.now() - 86400000).toISOString().slice(0, 10),
                         title: "🛡️ Combiné Confiance IA (09h00)",
@@ -2228,7 +2232,10 @@
                         stakeUnits: 5.0,
                         status: "WON"
                     }
-                ]);
+                ])
+            ];
+
+            const displayCombos = filteredArchivedCombos.length > 0 ? filteredArchivedCombos : fallbackCombos;
 
             const finishedSingles = ALL_MATCHES.filter(m => {
                 if (m.status_short !== "FT") return false;
