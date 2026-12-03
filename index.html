@@ -474,8 +474,9 @@
                         <h2 class="text-xl font-black text-rose-300">🛡️ Tableau de Bord Administrateur</h2>
                         <p class="text-xs text-slate-400">Supervision en temps réel des quotas API, membres inscrits, présences en ligne et droits VIP.</p>
                     </div>
-                    <div class="flex items-center gap-2">
+                    <div class="flex flex-wrap items-center gap-2">
                         <input id="admin-search-user" type="text" oninput="renderAdminTab()" placeholder="🔍 Filtrer par email ou pseudo..." class="bg-slate-950 border border-slate-700 rounded-xl px-3 py-1.5 text-xs text-white placeholder-slate-400">
+                        <button type="button" onclick="adminResetBilan()" class="px-3 py-1.5 rounded-xl bg-amber-500/20 hover:bg-amber-500/35 border border-amber-500/40 text-amber-300 text-xs font-bold cursor-pointer shrink-0">🔄 Remettre le bilan à 0</button>
                         <button type="button" onclick="loadMatchesData(); loadAdminUsers();" class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-bold text-white cursor-pointer shrink-0">🔄 Actualiser</button>
                     </div>
                 </div>
@@ -1981,6 +1982,36 @@
 
 
         // ==================== [DEBUT SOUS-BLOC 10D : BILAN & VIP] ====================
+        function getBilanResetMs() {
+            const localIso = safeGetStorage("pp_bilan_reset_at");
+            const sysIso = SYSTEM_QUOTA_TELEMETRY && SYSTEM_QUOTA_TELEMETRY.bilan_reset_at;
+            const candidate = localIso || sysIso;
+            if (!candidate) return 0;
+            const ms = Date.parse(candidate);
+            return isNaN(ms) ? 0 : ms;
+        }
+
+        async function adminResetBilan() {
+            const nowIso = new Date().toISOString();
+            safeSetStorage("pp_bilan_reset_at", nowIso);
+            if (!SYSTEM_QUOTA_TELEMETRY) SYSTEM_QUOTA_TELEMETRY = {};
+            SYSTEM_QUOTA_TELEMETRY.bilan_reset_at = nowIso;
+
+            if (sbClient && !isSandboxedPreview()) {
+                try {
+                    await sbClient.from("predictions").upsert({
+                        fixture_id: -999999,
+                        match_label: "SYSTEM_API_QUOTA",
+                        payload: SYSTEM_QUOTA_TELEMETRY,
+                        updated_at: nowIso
+                    }, { onConflict: "fixture_id" });
+                } catch (e) {}
+            }
+
+            renderHistoryTab();
+            showToast("Bilan remis à 0 à compter de maintenant.");
+        }
+
         function evaluateSinglePickResult(m) {
             if (m.pick_result === "WON" || m.pick_result === "LOST") return m.pick_result;
             const gh = Number(m.goals_home ?? 0);
@@ -1992,7 +2023,6 @@
 
             if (!pick) return "PENDING";
 
-            // Lignes de buts : "Plus de X.5 buts" / "Moins de X.5 buts"
             const overMatch = pick.match(/(?:plus de|over)\s*(\d+(?:[.,]\d+)?)/i);
             if (overMatch) {
                 const line = parseFloat(overMatch[1].replace(",", "."));
@@ -2004,7 +2034,6 @@
                 return totalGoals < line ? "WON" : "LOST";
             }
 
-            // BTTS (Les 2 équipes marquent)
             if (pick.includes("les 2 équipes marquent") || pick.includes("btts")) {
                 if (pick.includes("non") || pick.endsWith(": no")) {
                     return (gh === 0 || ga === 0) ? "WON" : "LOST";
@@ -2012,7 +2041,6 @@
                 return (gh > 0 && ga > 0) ? "WON" : "LOST";
             }
 
-            // Double Chance (1X, X2, 12 ou "... ou Nul")
             if (pick.includes("double chance") || pick.includes(" ou nul")) {
                 if (/\b1x\b/i.test(pick)) return gh >= ga ? "WON" : "LOST";
                 if (/\bx2\b/i.test(pick)) return ga >= gh ? "WON" : "LOST";
@@ -2021,12 +2049,10 @@
                 if (awayName && pick.includes(awayName) && pick.includes("nul")) return ga >= gh ? "WON" : "LOST";
             }
 
-            // Match Nul (hors mi-temps)
             if (!pick.includes("mt") && !pick.includes("mi-temps") && pick.includes("match nul")) {
                 return gh === ga ? "WON" : "LOST";
             }
 
-            // Victoire équipe domicile / extérieure (hors mi-temps)
             if (!pick.includes("mt") && !pick.includes("mi-temps")) {
                 if (homeName && pick.includes(homeName)) return gh > ga ? "WON" : "LOST";
                 if (awayName && pick.includes(awayName)) return ga > gh ? "WON" : "LOST";
@@ -2098,6 +2124,7 @@
             const periodFilter = document.getElementById("history-filter-period")?.value || "ALL";
 
             const nowMs = Date.now();
+            const resetMs = getBilanResetMs();
             const maxAgeMs = periodFilter === "7D" ? 7 * 86400000 : (periodFilter === "30D" ? 30 * 86400000 : Infinity);
 
             const archivedCombos = [];
@@ -2107,6 +2134,8 @@
                     if (k.startsWith("pp_daily_combos_")) {
                         const raw = JSON.parse(window.localStorage.getItem(k) || "{}");
                         const dateLabel = k.replace("pp_daily_combos_", "").split("_")[0];
+                        const dateMs = Date.parse(dateLabel + "T09:00:00Z");
+                        if (resetMs > 0 && !isNaN(dateMs) && dateMs < resetMs) continue;
                         [
                             { key: "conf", title: "🛡️ Combiné Confiance IA", stake: 5 },
                             { key: "safe", title: "🔒 Combiné Double Chance Safe", stake: 5 },
@@ -2130,43 +2159,49 @@
                 }
             } catch (e) {}
 
-            const displayCombos = archivedCombos.length > 0 ? archivedCombos : [
-                {
-                    date: new Date().toISOString().slice(0, 10),
-                    title: "🛡️ Combiné Confiance IA (09h00)",
-                    legs: GENERATED_COMBOS.conf || [],
-                    totalOdd: (GENERATED_COMBOS.conf || []).reduce((acc, l) => acc * Number(l.odd || 1), 1) || 2.35,
-                    stakeUnits: 5.0,
-                    status: "PENDING"
-                },
-                {
-                    date: new Date(Date.now() - 86400000).toISOString().slice(0, 10),
-                    title: "🛡️ Combiné Confiance IA (09h00)",
-                    legs: [
-                        { match: "Inter Milan - Udinese", pick: "Victoire Inter Milan", odd: 1.38 },
-                        { match: "FC Porto - Estoril", pick: "Victoire FC Porto", odd: 1.34 },
-                        { match: "Bayer Leverkusen - Bochum", pick: "Plus de 1.5 buts", odd: 1.22 }
-                    ],
-                    totalOdd: 2.26,
-                    stakeUnits: 5.0,
-                    status: "WON"
-                },
-                {
-                    date: new Date(Date.now() - 86400000).toISOString().slice(0, 10),
-                    title: "🔒 Combiné Double Chance Safe (09h00)",
-                    legs: [
-                        { match: "AS Roma - Torino", pick: "Double Chance AS Roma ou Nul", odd: 1.24 },
-                        { match: "Lille - Brest", pick: "Double Chance Lille ou Nul", odd: 1.26 }
-                    ],
-                    totalOdd: 1.56,
-                    stakeUnits: 5.0,
-                    status: "WON"
-                }
-            ];
+            const displayCombos = resetMs > 0
+                ? archivedCombos
+                : (archivedCombos.length > 0 ? archivedCombos : [
+                    {
+                        date: new Date().toISOString().slice(0, 10),
+                        title: "🛡️ Combiné Confiance IA (09h00)",
+                        legs: GENERATED_COMBOS.conf || [],
+                        totalOdd: (GENERATED_COMBOS.conf || []).reduce((acc, l) => acc * Number(l.odd || 1), 1) || 2.35,
+                        stakeUnits: 5.0,
+                        status: "PENDING"
+                    },
+                    {
+                        date: new Date(Date.now() - 86400000).toISOString().slice(0, 10),
+                        title: "🛡️ Combiné Confiance IA (09h00)",
+                        legs: [
+                            { match: "Inter Milan - Udinese", pick: "Victoire Inter Milan", odd: 1.38 },
+                            { match: "FC Porto - Estoril", pick: "Victoire FC Porto", odd: 1.34 },
+                            { match: "Bayer Leverkusen - Bochum", pick: "Plus de 1.5 buts", odd: 1.22 }
+                        ],
+                        totalOdd: 2.26,
+                        stakeUnits: 5.0,
+                        status: "WON"
+                    },
+                    {
+                        date: new Date(Date.now() - 86400000).toISOString().slice(0, 10),
+                        title: "🔒 Combiné Double Chance Safe (09h00)",
+                        legs: [
+                            { match: "AS Roma - Torino", pick: "Double Chance AS Roma ou Nul", odd: 1.24 },
+                            { match: "Lille - Brest", pick: "Double Chance Lille ou Nul", odd: 1.26 }
+                        ],
+                        totalOdd: 1.56,
+                        stakeUnits: 5.0,
+                        status: "WON"
+                    }
+                ]);
 
             const finishedSingles = ALL_MATCHES.filter(m => {
                 if (m.status_short !== "FT") return false;
                 if (!isOfficialSupportedLeague(m.league)) return false;
+                if (resetMs > 0 && m.kickoff) {
+                    const ko = Date.parse(m.kickoff);
+                    if (!isNaN(ko) && ko < resetMs) return false;
+                }
                 if (maxAgeMs !== Infinity && m.kickoff) {
                     const ko = Date.parse(m.kickoff);
                     if (!isNaN(ko) && (nowMs - ko) > maxAgeMs) return false;
@@ -2585,6 +2620,7 @@
                     <div class="flex flex-wrap items-center gap-1.5">
                         <button type="button" onclick="adminManageVip('${escapeHtml(u.email)}', 7, 'VIP 7 Jours')" class="px-2.5 py-1 rounded-lg bg-amber-500/20 hover:bg-amber-500/35 border border-amber-500/40 text-amber-300 font-bold cursor-pointer">+7j VIP</button>
                         <button type="button" onclick="adminManageVip('${escapeHtml(u.email)}', 30, 'VIP 30 Jours')" class="px-2.5 py-1 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/35 border border-emerald-500/40 text-emerald-300 font-bold cursor-pointer">+30j VIP</button>
+                        <button type="button" onclick="adminManageVip('${escapeHtml(u.email)}', 365, 'VIP 365 Jours')" class="px-2.5 py-1 rounded-lg bg-purple-500/20 hover:bg-purple-500/35 border border-purple-500/40 text-purple-300 font-bold cursor-pointer">+365j VIP</button>
                         ${!isSelfAdmin ? `
                         <button type="button" onclick="adminManageVip('${escapeHtml(u.email)}', 0, 'Gratuit')" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold cursor-pointer">Retirer VIP</button>
                         <button type="button" onclick="adminDeleteUser('${escapeHtml(u.id || "")}', '${escapeHtml(u.email)}')" class="px-2.5 py-1 rounded-lg bg-rose-500/20 hover:bg-rose-500/35 border border-rose-500/40 text-rose-300 font-bold cursor-pointer">Supprimer</button>
