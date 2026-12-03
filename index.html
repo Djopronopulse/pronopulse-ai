@@ -1429,6 +1429,50 @@
             return `<span class="text-amber-400 tracking-tight" aria-label="${safeCount} étoiles sur 5">${"★".repeat(safeCount)}<span class="text-slate-600">${"★".repeat(5 - safeCount)}</span></span>`;
         }
 
+        function getSimple1N2PickForMatch(m) {
+            const fp = m.final_probabilities || {};
+            const p1 = parseFloat(String(fp["1"] || "0").replace("%", "")) || 0;
+            const pn = parseFloat(String(fp["N"] || "0").replace("%", "")) || 0;
+            const p2 = parseFloat(String(fp["2"] || "0").replace("%", "")) || 0;
+            const odds = m.bookmaker_odds || {};
+
+            const options = [
+                {
+                    code: "1",
+                    label: `Victoire ${m.home_team}`,
+                    prob: p1,
+                    odd: Number(odds.home || 2.00)
+                },
+                {
+                    code: "N",
+                    label: "Match Nul",
+                    prob: pn,
+                    odd: Number(odds.draw || 3.40)
+                },
+                {
+                    code: "2",
+                    label: `Victoire ${m.away_team}`,
+                    prob: p2,
+                    odd: Number(odds.away || 3.20)
+                }
+            ];
+
+            const hasAnyProb = options.some(o => o.prob > 0);
+            const chosen = hasAnyProb
+                ? options.reduce((best, cur) => (cur.prob > best.prob ? cur : best), options[0])
+                : options.reduce((best, cur) => (cur.odd < best.odd ? cur : best), options[0]);
+
+            const isOutsider = chosen.odd >= 2.30 || chosen.prob < 48;
+            return {
+                code: chosen.code,
+                selection: chosen.label,
+                probability_pct: chosen.prob > 0 ? chosen.prob.toFixed(1) : "--",
+                odd: Number(chosen.odd || 2.00).toFixed(2),
+                stars: fallbackStarsFromScore(chosen.prob || 50),
+                tag: isOutsider ? "⚡ Outsider / Cote haute" : "🎯 Issue 1N2"
+            };
+        }
+
         function getTop3SafeBetsForMatch(m) {
             if (Array.isArray(m.top_3_safe_bets) && m.top_3_safe_bets.length > 0) {
                 return m.top_3_safe_bets.slice(0, 3).map(b => {
@@ -1795,6 +1839,7 @@
                 m.confidence_score || parseFloat(String(fp["1"] || "60").replace("%", ""))
             );
             const top3Safe = getTop3SafeBetsForMatch(m);
+            const simple1N2 = getSimple1N2PickForMatch(m);
 
             const goalLines = [
                 { line: "0.5", over: (gAll["0.5"] && gAll["0.5"].over) || 1.08, under: (gAll["0.5"] && gAll["0.5"].under) || 7.50 },
@@ -1845,6 +1890,26 @@
                                 </div>
                             </div>
                         `).join("")}
+                    </div>
+                </div>
+
+                <!-- Case Pari Simple 1N2 (Outsiders / Issue sèche — Hors Bilan) -->
+                <div class="bg-slate-950/90 border border-amber-500/30 rounded-2xl p-4 space-y-2">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <h4 class="font-extrabold text-amber-300 text-sm">🎲 Pari Simple 1N2 (Outsiders &amp; Issue Sèche)</h4>
+                        <span class="px-2 py-0.5 rounded-full bg-slate-900 border border-slate-700 text-[10px] font-bold text-slate-300">Hors bilan officiel</span>
+                    </div>
+                    <div class="bg-slate-900/90 border border-slate-800 rounded-xl p-3 flex flex-wrap items-center justify-between gap-3">
+                        <div class="space-y-1">
+                            <div class="flex flex-wrap items-center gap-2 text-[10px]">
+                                <span class="px-2 py-0.5 rounded bg-amber-500/15 text-amber-300 font-extrabold">${escapeHtml(simple1N2.tag)}</span>
+                                <span>${renderStarsHtml(simple1N2.stars)}</span>
+                                <span class="text-sky-300 font-bold">Proba 1N2 : ${escapeHtml(simple1N2.probability_pct)}%</span>
+                            </div>
+                            <p class="font-black text-white text-xs sm:text-sm">${escapeHtml(simple1N2.selection)}</p>
+                            <p class="text-[11px] text-slate-400">Cotes 1N2 : 1 (@${Number(odds1n2.home || 2.0).toFixed(2)}) • N (@${Number(odds1n2.draw || 3.4).toFixed(2)}) • 2 (@${Number(odds1n2.away || 3.5).toFixed(2)})</p>
+                        </div>
+                        <span class="px-3 py-1 rounded-xl bg-amber-500 text-slate-950 font-black text-sm shrink-0">@${escapeHtml(simple1N2.odd)}</span>
                     </div>
                 </div>
 
