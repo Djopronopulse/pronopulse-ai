@@ -4,8 +4,7 @@ Calcule les espérances de buts (lambda_home, lambda_away), les probabilités d'
 les lignes de buts & BTTS, les résultats à la mi-temps (HT), un score de confiance sur 100
 et une note en étoiles (1 à 5), une analyse détaillée et les 3 paris les plus sûrs par match.
 Bascule automatiquement le pronostic principal sur l'option ayant le plus fort taux de confiance
-(Double Chance, buts, BTTS, HT ou 1N2) en intégrant le contexte, le ratio HT dynamique,
-les matchs fermés/ouverts, la value (edge) face au bookmaker et un réglage fin par marché.
+(Double Chance, buts, BTTS, HT ou 1N2) avec plancher de cote à @1.30 et poids renforcé sur la value (edge).
 Fige les combinés quotidiens de 09h00 dans Supabase (-999998), évalue les résultats FT (WON/LOST),
 enregistre les quotas & statistiques par marché (-999999), et fige strictement LIVE / FT.
 """
@@ -1102,7 +1101,7 @@ def compute_basic_payload(m: Dict) -> Dict:
     """
     Calcule les espérances de buts (lambda_home, lambda_away), les probabilités FT/HT/Buts/BTTS/Double Chance,
     et sélectionne automatiquement le pronostic principal ayant le plus fort taux de confiance en intégrant
-    le contexte, le ratio HT dynamique, les matchs fermés/ouverts, la value face au bookmaker et MARKET_BIAS_OVERRIDES.
+    le plancher de cote à @1.30 et un poids renforcé sur la value (edge) face au bookmaker.
     """
     home = m["home_team"]
     away = m["away_team"]
@@ -1333,17 +1332,21 @@ def compute_basic_payload(m: Dict) -> Dict:
     sorted_1n2 = sorted([p1, pn, p2], reverse=True)
     is_tight_match = (sorted_1n2[0] - sorted_1n2[1]) < 0.11
 
+    # Bonus de value renforcé pour favoriser les cotes intéressantes avec un edge positif
     def _value_evaluation(prob_pct: float, odd_val: float) -> Tuple[float, float]:
         if not has_real_odds or odd_val <= 1.05:
             return 0.0, 0.0
         implied_pct = (1.0 / odd_val) * 100.0
         edge = round(prob_pct - implied_pct, 1)
+        odd_sweet_spot = 1.5 if (1.45 <= odd_val <= 2.40 and edge > 0.0) else 0.0
         if edge >= 10.0:
-            return edge, 3.5
+            return edge, round(6.5 + odd_sweet_spot, 1)
         if edge >= 6.0:
-            return edge, 2.2
+            return edge, round(4.5 + odd_sweet_spot, 1)
         if edge >= 3.0:
-            return edge, 1.0
+            return edge, round(2.5 + odd_sweet_spot, 1)
+        if edge >= 1.0:
+            return edge, round(1.0 + odd_sweet_spot, 1)
         return edge, 0.0
 
     raw_candidates = [
@@ -1396,7 +1399,7 @@ def compute_basic_payload(m: Dict) -> Dict:
             "trust_score": trust_score,
         })
 
-    min_odd_floor = 1.22
+    min_odd_floor = 1.30
     eligible_main = [c for c in all_prono_candidates if float(c.get("odd") or 0.0) >= min_odd_floor]
     pool_main = eligible_main if eligible_main else all_prono_candidates
 
@@ -1410,7 +1413,9 @@ def compute_basic_payload(m: Dict) -> Dict:
     if has_real_odds:
         signal_bonus += 1.5
         if best_edge_pct >= 6.0:
-            signal_bonus += 1.5
+            signal_bonus += 2.0
+        elif best_edge_pct >= 3.0:
+            signal_bonus += 1.0
     else:
         signal_bonus -= 4.5
 
@@ -1423,7 +1428,7 @@ def compute_basic_payload(m: Dict) -> Dict:
     if is_cup:
         signal_bonus -= 5.0
 
-    signal_bonus = max(-10.0, min(6.5, signal_bonus))
+    signal_bonus = max(-10.0, min(7.0, signal_bonus))
     confidence_score = int(max(42, min(92, round(best_raw_prob_pct + signal_bonus))))
 
     if is_cup and confidence_score > 74:
