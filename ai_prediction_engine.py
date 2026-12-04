@@ -1,8 +1,8 @@
 """
 PronoPulse AI - Moteur Backend IA (ESPN Parallèle + Météo Open-Meteo + Absents & Stars + Gemini Search + Modèle Poisson HT/FT)
 Calcule les espérances de buts (lambda_home, lambda_away), les probabilités d'issue (1/N/2) calibrées,
-les lignes de buts & BTTS, les résultats à la mi-temps (HT), un score de confiance sur 100
-et une note en étoiles (1 à 5), une analyse détaillée et les 3 paris les plus sûrs par match.
+les lignes de buts & BTTS (avec cotes réelles bookmaker 'totals' via The Odds API), les résultats à la mi-temps (HT),
+un score de confiance sur 100 et une note en étoiles (1 à 5), une analyse détaillée et les 3 paris les plus sûrs par match.
 Bascule automatiquement le pronostic principal sur l'option ayant le plus fort taux de confiance
 (Double Chance, buts, BTTS, HT ou 1N2) avec plancher de cote à @1.30 et poids renforcé sur la value (edge).
 Fige les combinés quotidiens de 09h00 dans Supabase (-999998), évalue les résultats FT (WON/LOST),
@@ -58,7 +58,7 @@ GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY", "").strip()
 ODDS_API_KEY = os.environ.get("ODDS_API_KEY", "").strip()
 
 BROWSER_HEADERS = {
-    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36",
+    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/107.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/126.0.0.0",
     "Accept": "application/json, text/plain, */*",
     "Accept-Language": "fr-FR,fr;q=0.9,en;q=0.8",
 }
@@ -941,6 +941,8 @@ def fetch_all_matches(max_matches: int = 350, existing_predictions: Optional[Dic
                     "draw": float(cached_odds.get("draw") or 3.50),
                     "away": float(cached_odds["away"]),
                 }
+                if isinstance(cached_odds.get("totals"), dict):
+                    m["bookmaker_totals_real"] = cached_odds["totals"]
                 m["odds_cache"] = cached_odds
                 API_USAGE_STATS["odds_cache_hits"] += 1
                 real_odds_applied += 1
@@ -955,7 +957,7 @@ def fetch_all_matches(max_matches: int = 350, existing_predictions: Optional[Dic
                         params={
                             "apiKey": ODDS_API_KEY,
                             "regions": "eu",
-                            "markets": "h2h",
+                            "markets": "h2h,totals",
                             "oddsFormat": "decimal",
                         },
                         timeout=6,
@@ -994,22 +996,47 @@ def fetch_all_matches(max_matches: int = 350, existing_predictions: Optional[Dic
                 match_a = (a_full and o_a_full and (a_full in o_a_full or o_a_full in a_full)) or (len(a_n) >= 3 and (a_n in o_a or o_a in a_n))
                 if match_h and match_a:
                     h_list, d_list, a_list = [], [], []
+                    totals_buckets: Dict[str, Dict[str, List[float]]] = {}
                     for bm in ev_o.get("bookmakers") or []:
                         for mkt in bm.get("markets") or []:
-                            if mkt.get("key") != "h2h":
-                                continue
-                            for oc in mkt.get("outcomes") or []:
-                                oc_raw = (oc.get("name") or "").lower().strip()
-                                oc_norm = _norm_team(oc.get("name") or "")
-                                price = oc.get("price")
-                                if not isinstance(price, (int, float)) or price <= 1.01:
-                                    continue
-                                if oc_norm == "draw" or "nul" in oc_raw or "draw" in oc_raw:
-                                    d_list.append(float(price))
-                                elif (h_full and (h_full in oc_raw or oc_raw in h_full)) or (len(h_n) >= 3 and (oc_norm in h_n or h_n in oc_norm)):
-                                    h_list.append(float(price))
-                                elif (a_full and (a_full in oc_raw or oc_raw in a_full)) or (len(a_n) >= 3 and (oc_norm in a_n or a_n in oc_norm)):
-                                    a_list.append(float(price))
+                            m_key = mkt.get("key")
+                            if m_key == "h2h":
+                                for oc in mkt.get("outcomes") or []:
+                                    oc_raw = (oc.get("name") or "").lower().strip()
+                                    oc_norm = _norm_team(oc.get("name") or "")
+                                    price = oc.get("price")
+                                    if not isinstance(price, (int, float)) or price <= 1.01:
+                                        continue
+                                    if oc_norm == "draw" or "nul" in oc_raw or "draw" in oc_raw:
+                                        d_list.append(float(price))
+                                    elif (h_full and (h_full in oc_raw or oc_raw in h_full)) or (len(h_n) >= 3 and (oc_norm in h_n or h_n in oc_norm)):
+                                        h_list.append(float(price))
+                                    elif (a_full and (a_full in oc_raw or oc_raw in a_full)) or (len(a_n) >= 3 and (oc_norm in a_n or a_n in oc_norm)):
+                                        a_list.append(float(price))
+                            elif m_key == "totals":
+                                for oc in mkt.get("outcomes") or []:
+                                    pt = oc.get("point")
+                                    price = oc.get("price")
+                                    if pt is None or not isinstance(price, (int, float)) or price <= 1.01:
+                                        continue
+                                    pt_key = str(float(pt))
+                                    side = (oc.get("name") or "").strip().lower()
+                                    slot = totals_buckets.setdefault(pt_key, {"over": [], "under": []})
+                                    if side == "over":
+                                        slot["over"].append(float(price))
+                                    elif side == "under":
+                                        slot["under"].append(float(price))
+
+                    totals_real: Dict[str, Dict[str, float]] = {}
+                    for pt_key, sides in totals_buckets.items():
+                        entry_t: Dict[str, float] = {}
+                        if sides["over"]:
+                            entry_t["over"] = round(sum(sides["over"]) / len(sides["over"]), 2)
+                        if sides["under"]:
+                            entry_t["under"] = round(sum(sides["under"]) / len(sides["under"]), 2)
+                        if entry_t:
+                            totals_real[pt_key] = entry_t
+
                     if h_list and a_list:
                         odds_obj = {
                             "home": round(sum(h_list) / len(h_list), 2),
@@ -1017,9 +1044,12 @@ def fetch_all_matches(max_matches: int = 350, existing_predictions: Optional[Dic
                             "away": round(sum(a_list) / len(a_list), 2),
                         }
                         m["bookmaker_odds_real"] = odds_obj
+                        if totals_real:
+                            m["bookmaker_totals_real"] = totals_real
                         m["odds_cache"] = {
                             "cached_at": datetime.now(timezone.utc).isoformat(),
                             **odds_obj,
+                            "totals": totals_real,
                         }
                         real_odds_applied += 1
                     break
@@ -1100,8 +1130,8 @@ def _compute_absent_penalty(absents: List[str], scorers: List[Dict], lineup: Lis
 def compute_basic_payload(m: Dict) -> Dict:
     """
     Calcule les espérances de buts (lambda_home, lambda_away), les probabilités FT/HT/Buts/BTTS/Double Chance,
-    et sélectionne automatiquement le pronostic principal ayant le plus fort taux de confiance en intégrant
-    le plancher de cote à @1.30 et un poids renforcé sur la value (edge) face au bookmaker.
+    intègre les vraies cotes bookmaker ('h2h' et 'totals') quand disponibles,
+    et sélectionne le pronostic principal avec plancher de cote @1.30 et poids renforcé sur la value.
     """
     home = m["home_team"]
     away = m["away_team"]
@@ -1196,9 +1226,21 @@ def compute_basic_payload(m: Dict) -> Dict:
     lam_h = max(0.25, min(3.85, lam_h * weather_mult))
     lam_a = max(0.20, min(3.65, lam_a * weather_mult * away_travel_mult))
 
-    max_g = 6
+    max_g = 10
     pmf_h = [_poisson_pmf(i, lam_h) for i in range(max_g + 1)]
     pmf_a = [_poisson_pmf(j, lam_a) for j in range(max_g + 1)]
+
+    if has_real_odds:
+        oh_chk = round(float(real_odds["home"]), 2)
+        oa_chk = round(float(real_odds["away"]), 2)
+        if min(oh_chk, oa_chk) <= 1.25:
+            mismatch_boost = 0.14
+        elif min(oh_chk, oa_chk) <= 1.45:
+            mismatch_boost = 0.07
+        else:
+            mismatch_boost = 0.0
+    else:
+        mismatch_boost = 0.0
 
     p1 = 0.0
     pn = 0.0
@@ -1292,15 +1334,31 @@ def compute_basic_payload(m: Dict) -> Dict:
     dc_x2_prob = round(min(95.5, (pn + p2) * 100), 1)
     dc_12_prob = round(min(95.5, (p1 + p2) * 100), 1)
 
+    real_totals = m.get("bookmaker_totals_real") or {}
     goals_lines_payload = {}
     for line, p_ov in p_over.items():
-        pov_clamped = max(0.04, min(0.96, p_ov))
-        pun_clamped = 1.0 - pov_clamped
+        pt_str = str(float(line))
+        real_line = real_totals.get(pt_str) or {}
+        if real_line.get("over"):
+            ov_odd = round(float(real_line["over"]), 2)
+            pov_clamped = max(0.02, min(0.99, round(0.93 / ov_odd, 3)))
+        else:
+            boost = mismatch_boost if line in (1.5, 2.5) else (mismatch_boost * 0.5 if line == 3.5 else 0.0)
+            pov_clamped = max(0.04, min(0.97, p_ov + boost))
+            ov_odd = round(max(1.01, 0.93 / pov_clamped), 2)
+
+        if real_line.get("under"):
+            un_odd = round(float(real_line["under"]), 2)
+            pun_clamped = max(0.02, min(0.99, round(0.93 / un_odd, 3)))
+        else:
+            pun_clamped = 1.0 - pov_clamped
+            un_odd = round(max(1.04, 0.93 / pun_clamped), 2)
+
         goals_lines_payload[str(line)] = {
             "over_prob": round(pov_clamped * 100, 1),
             "under_prob": round(pun_clamped * 100, 1),
-            "over": round(max(1.04, 0.93 / pov_clamped), 2),
-            "under": round(max(1.04, 0.93 / pun_clamped), 2),
+            "over": ov_odd,
+            "under": un_odd,
         }
 
     g25_entry = goals_lines_payload["2.5"]
@@ -1332,7 +1390,6 @@ def compute_basic_payload(m: Dict) -> Dict:
     sorted_1n2 = sorted([p1, pn, p2], reverse=True)
     is_tight_match = (sorted_1n2[0] - sorted_1n2[1]) < 0.11
 
-    # Bonus de value renforcé pour favoriser les cotes intéressantes avec un edge positif
     def _value_evaluation(prob_pct: float, odd_val: float) -> Tuple[float, float]:
         if not has_real_odds or odd_val <= 1.05:
             return 0.0, 0.0
