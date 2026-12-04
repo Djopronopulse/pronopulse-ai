@@ -142,7 +142,7 @@ ESPN_TO_ODDS_SPORT_KEY: Dict[str, str] = {
     "esp.copa_del_rey": "soccer_spain_copa_del_rey",
     "ita.1": "soccer_italy_serie_a",
     "ita.coppa_italia": "soccer_italy_coppa_italia",
-    "ger.1": "soccer_germany_bundesliga",
+    "ger.1": "soccer_germany_bundliga",
     "ger.dfb_pokal": "soccer_germany_dfb_pokal",
     "por.1": "soccer_portugal_primeira_liga",
     "ned.1": "soccer_netherlands_eredivisie",
@@ -1382,7 +1382,6 @@ def fetch_all_matches(max_matches: int = 350, existing_predictions: Optional[Dic
                         real_odds_applied += 1
                     break
 
-    # Vérification finale sur les matchs NS sans cache Odds API si "2.5" manque
     for m in prematch_matches:
         if m.get("odds_cache"):
             continue
@@ -1965,9 +1964,6 @@ def compute_basic_payload(m: Dict) -> Dict:
             unique_bets.append(cb)
     top_3_safe_bets = unique_bets[:3]
 
-    home_scorers_out = home_scorers
-    away_scorers_out = away_scorers
-
     h_div = f" [{h_st['division']}]" if h_st.get("division") else ""
     a_div = f" [{a_st['division']}]" if a_st.get("division") else ""
     h_rank_txt = f"{h_rank}e{h_div} ({h_st.get('points', '--')} pts)" if h_st.get("rank") else ("coupe nationale" if is_cup else "classement intermédiaire")
@@ -2092,9 +2088,6 @@ def compute_basic_payload(m: Dict) -> Dict:
         "home_lineup": m.get("home_lineup") or [],
         "away_lineup": m.get("away_lineup") or [],
         "lineups_confirmed": bool(m.get("lineups_confirmed")),
-        "home_scorers": home_scorers_out,
-        "away_scorers": away_scorers_out,
-        "top_goalscorers": (home_scorers_out[:2] + away_scorers_out[:2]),
     }
     if m.get("gemini_cache"):
         out["gemini_cache"] = m["gemini_cache"]
@@ -2435,8 +2428,8 @@ def save_api_quota_telemetry(existing_predictions: Dict[int, Dict], synced_count
     elif odds_calls_month >= 18000:
         alerts.append(f"The Odds API : {odds_calls_month}/20 000 crédits estimés consommés")
 
-    if API_FOOTBALL_KEY and apifb_rem_day is not None and int(apifb_rem_day) <= 15:
-        alerts.append(f"API-Football : seulement {apifb_rem_day} requêtes restantes aujourd'hui")
+    if API_FOOTBALL_KEY and apifb_rem_day is not None and int(apifb_rem_day) <= 500:
+        alerts.append(f"API-Football : seulement {apifb_rem_day} requêtes restantes aujourd'hui sur 7 500")
     if API_FOOTBALL_QUOTA["last_error"]:
         alerts.append(f"API-Football : {API_FOOTBALL_QUOTA['last_error']}")
 
@@ -2460,7 +2453,7 @@ def save_api_quota_telemetry(existing_predictions: Dict[int, Dict], synced_count
         "gemini_quota_exhausted": bool(GEMINI_QUOTA_EXHAUSTED),
         "apifootball_enabled": bool(API_FOOTBALL_KEY),
         "apifootball_day_key": day_key,
-        "apifootball_daily_limit": 100,
+        "apifootball_daily_limit": 7500,
         "apifootball_used_this_run": int(API_FOOTBALL_QUOTA["used_this_run"]),
         "apifootball_calls_day": apifb_calls_day,
         "apifootball_remaining_daily": apifb_rem_day,
