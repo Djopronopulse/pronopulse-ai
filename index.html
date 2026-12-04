@@ -1503,7 +1503,8 @@
             const p2 = parseFloat(String(fp["2"] || "0").replace("%", "")) || 0;
             const dc = (m.secondary_markets && m.secondary_markets.double_chance) || {};
             const gLines = (m.secondary_markets && m.secondary_markets.goals_lines) || {};
-            const firstGL = Object.values(gLines)[0] || {};
+            const firstPt = Object.keys(gLines).sort((a, b) => parseFloat(a) - parseFloat(b))[0];
+            const firstGL = firstPt ? gLines[firstPt] : {};
             const btts = ((m.secondary_markets && m.secondary_markets.btts) || {}).yes || {};
 
             const candidates = [
@@ -1521,7 +1522,7 @@
                 },
                 ...(firstGL.over ? [{
                     market: "Buts (FT)",
-                    selection: `Plus de ${Object.keys(gLines)[0]} buts`,
+                    selection: `Plus de ${firstPt} buts`,
                     probNum: Number(firstGL.over_prob || 55),
                     odd: Number(firstGL.over)
                 }] : []),
