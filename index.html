@@ -656,6 +656,8 @@
         </div>
     </div>
 <!-- ==================== [FIN BLOC 9 : MODALES & PIED DE PAGE LEGAL] ==================== -->
+
+
 <!-- ==================== [DEBUT BLOC 10 : LOGIQUE JAVASCRIPT & SUPABASE] ==================== -->
     <script>
         // ==================== [DEBUT SOUS-BLOC 10A : CONFIG, ETAT GLOBAL & AUTHENTIFICATION] ====================
@@ -1786,7 +1788,9 @@
             const top3Safe = getTop3SafeBetsForMatch(m);
             const simple1N2 = getSimple1N2PickForMatch(m);
 
+            const ALLOWED_GOAL_LINES = new Set(["0.5", "1.5", "2.5", "3.5", "4.5", "5.5"]);
             const goalLines = Object.keys(gAll)
+                .filter(pt => ALLOWED_GOAL_LINES.has(String(pt)))
                 .sort((a, b) => parseFloat(a) - parseFloat(b))
                 .filter(pt => gAll[pt] && (gAll[pt].over || gAll[pt].under))
                 .map(pt => ({
@@ -2140,8 +2144,11 @@
                 const goalsLegs = [];
                 for (const m of activePool) {
                     const sec = m.secondary_markets || {};
+                    const ALLOWED_GOAL_LINES_SEL = new Set(["0.5", "1.5", "2.5", "3.5", "4.5", "5.5"]);
                     const gLines = sec.goals_lines || {};
-                    const sortedPts = Object.keys(gLines).sort((a, b) => parseFloat(a) - parseFloat(b));
+                    const sortedPts = Object.keys(gLines)
+                        .filter(pt => ALLOWED_GOAL_LINES_SEL.has(String(pt)))
+                        .sort((a, b) => parseFloat(a) - parseFloat(b));
                     const firstPt = sortedPts[0];
                     const gEntry = firstPt ? gLines[firstPt] : null;
                     const bttsY = (sec.btts || {}).yes || {};
@@ -3095,4 +3102,3 @@
 </body>
 </html>
 <!-- ==================== [FIN BLOC 10 : LOGIQUE JAVASCRIPT & SUPABASE] ==================== -->
-```[cite: 3]
