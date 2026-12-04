@@ -1,7 +1,7 @@
 """
 PronoPulse AI - Moteur Backend IA (ESPN Parallèle + Météo Open-Meteo + Absents & Stars + Gemini Search + Modèle Poisson HT/FT)
 Calcule les espérances de buts (lambda_home, lambda_away), les probabilités d'issue (1/N/2) calibrées,
-les lignes de buts & BTTS (strictement limitées aux seuils proposés par les bookmakers FR/EU via The Odds API),
+les lignes de buts & BTTS (strictement limitées aux bookmakers agréés en France via The Odds API regions='fr'),
 les résultats à la mi-temps (HT), un score de confiance sur 100 et une note en étoiles (1 à 5),
 une analyse détaillée et les 3 paris les plus sûrs par match.
 Bascule automatiquement le pronostic principal sur l'option ayant le plus fort taux de confiance
@@ -26,7 +26,7 @@ import requests
 QUOTA_STATUS_FIXTURE_ID = -999999
 DAILY_COMBOS_FIXTURE_ID = -999998
 
-# Clés bookmakers français prioritaires dans The Odds API (regions="fr,eu")
+# Clés bookmakers français agréés ANJ dans The Odds API (regions="fr")
 FRENCH_BOOKMAKER_KEYS = {
     "winamax_fr",
     "betclic_fr",
@@ -948,8 +948,8 @@ def fetch_all_matches(max_matches: int = 350, existing_predictions: Optional[Dic
             fid = int(m["fixture_id"])
             prev_pl = existing_map.get(fid) or {}
             cached_odds = prev_pl.get("odds_cache") if isinstance(prev_pl.get("odds_cache"), dict) else None
-            has_fr_source = bool(cached_odds and cached_odds.get("source_region") == "fr_eu")
-            if cached_odds and has_fr_source and _is_iso_recent(cached_odds.get("cached_at"), 3600) and cached_odds.get("home") and cached_odds.get("away"):
+            has_fr_only_source = bool(cached_odds and cached_odds.get("source_region") == "fr_only")
+            if cached_odds and has_fr_only_source and _is_iso_recent(cached_odds.get("cached_at"), 3600) and cached_odds.get("home") and cached_odds.get("away"):
                 m["bookmaker_odds_real"] = {
                     "home": float(cached_odds["home"]),
                     "draw": float(cached_odds.get("draw") or 3.50),
@@ -972,7 +972,7 @@ def fetch_all_matches(max_matches: int = 350, existing_predictions: Optional[Dic
                         f"https://api.the-odds-api.com/v4/sports/{sp_key}/odds",
                         params={
                             "apiKey": ODDS_API_KEY,
-                            "regions": "fr,eu",
+                            "regions": "fr",
                             "markets": "h2h,totals",
                             "oddsFormat": "decimal",
                         },
@@ -1014,6 +1014,8 @@ def fetch_all_matches(max_matches: int = 350, existing_predictions: Optional[Dic
                     all_bms = ev_o.get("bookmakers") or []
                     fr_bms = [bm for bm in all_bms if (bm.get("key") or "").lower() in FRENCH_BOOKMAKER_KEYS]
                     selected_bms = fr_bms if fr_bms else all_bms
+                    if not selected_bms:
+                        break
 
                     h_list, d_list, a_list = [], [], []
                     totals_buckets: Dict[str, Dict[str, List[float]]] = {}
@@ -1069,7 +1071,7 @@ def fetch_all_matches(max_matches: int = 350, existing_predictions: Optional[Dic
                             totals_applied += 1
                         m["odds_cache"] = {
                             "cached_at": datetime.now(timezone.utc).isoformat(),
-                            "source_region": "fr_eu",
+                            "source_region": "fr_only",
                             **odds_obj,
                             "totals": totals_real,
                         }
@@ -1077,7 +1079,7 @@ def fetch_all_matches(max_matches: int = 350, existing_predictions: Optional[Dic
                     break
 
     print(
-        f"[Odds API Résumé] {real_odds_applied} match(s) avec cotes FR/EU (totals: {totals_applied} | cache hits: {API_USAGE_STATS['odds_cache_hits']}) | "
+        f"[Odds API Résumé] {real_odds_applied} match(s) avec cotes FR (totals: {totals_applied} | cache hits: {API_USAGE_STATS['odds_cache_hits']}) | "
         f"Requêtes utilisées ce run: {API_USAGE_STATS['odds_api_calls']} | Restantes: {API_USAGE_STATS['odds_requests_remaining']}",
         flush=True,
     )
@@ -1214,8 +1216,8 @@ def _calibrate_totals_scale_from_market(lam_h: float, lam_a: float, real_totals:
 def compute_basic_payload(m: Dict) -> Dict:
     """
     Calcule les espérances de buts (lambda_home, lambda_away), les probabilités FT/HT/Buts/BTTS/Double Chance,
-    intègre les vraies cotes bookmaker FR/EU ('h2h' et 'totals') et n'expose dans goals_lines que les seuils
-    réellement ouverts chez les bookmakers quand un flux totals existe.
+    intègre les vraies cotes bookmakers français ('h2h' et 'totals') lorsqu'elles sont disponibles,
+    et n'expose dans goals_lines que les seuils réellement ouverts chez les bookmakers FR.
     """
     home = m["home_team"]
     away = m["away_team"]
@@ -1416,7 +1418,6 @@ def compute_basic_payload(m: Dict) -> Dict:
     dc_x2_prob = round(min(95.5, (pn + p2) * 100), 1)
     dc_12_prob = round(min(95.5, (p1 + p2) * 100), 1)
 
-    # Si le bookmaker fournit des lignes totals réelles, on n'expose QUE les seuils réellement disponibles chez lui
     goals_lines_payload: Dict[str, Dict] = {}
     if real_totals:
         sorted_real_pts = sorted(real_totals.keys(), key=lambda x: float(x))
@@ -1462,7 +1463,6 @@ def compute_basic_payload(m: Dict) -> Dict:
     dc_best_sel = f"Double Chance {home} ou Nul (1X)" if dc_1x_prob >= dc_x2_prob else f"Double Chance Nul ou {away} (X2)"
     dc_best_odd = round(max(1.05, 0.93 / max(0.10, dc_best_prob / 100.0)), 2)
 
-    # Sélection du meilleur pari buts uniquement parmi les lignes réellement disponibles dans goals_lines_payload
     goals_candidate: Optional[Dict] = None
     if goals_lines_payload:
         best_goal_opt = None
@@ -1646,9 +1646,9 @@ def compute_basic_payload(m: Dict) -> Dict:
     tempo_note = " Rythme bas/fermé anticipé." if is_low_scoring_tie else (" Rencontre équilibrée." if is_tight_match else "")
     if has_real_odds:
         edge_sign = "+" if best_edge_pct >= 0 else ""
-        odds_mode_note = f" Cotes réelles FR/EU intégrées (value estimée : {edge_sign}{best_edge_pct}%)."
+        odds_mode_note = f" Cotes réelles FR intégrées (value estimée : {edge_sign}{best_edge_pct}%)."
     else:
-        odds_mode_note = " Cotes estimées (sans flux bookmaker réel)."
+        odds_mode_note = " Cotes estimées (sans flux bookmaker FR)."
     press_txt = str(m.get("press_tension_summary") or "").strip()
     press_note = f" Actualité / vestiaire : {press_txt}" if press_txt and press_txt.lower() != "ras" else ""
     stars_note = ""
