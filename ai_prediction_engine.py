@@ -50,6 +50,9 @@ MARKET_BIAS_OVERRIDES: Dict[str, float] = {
     "Résultat Mi-Temps (HT)": -2.0,
 }
 
+# Seuils de buts (+ / -) autorisés uniquement : 0.5 à 5.5 par pas de 1.0
+ALLOWED_GOAL_LINES = {"0.5", "1.5", "2.5", "3.5", "4.5", "5.5"}
+
 # Statistiques globales de consommation API durant une exécution
 API_USAGE_STATS = {
     "gemini_calls": 0,
@@ -142,7 +145,7 @@ ESPN_TO_ODDS_SPORT_KEY: Dict[str, str] = {
     "esp.copa_del_rey": "soccer_spain_copa_del_rey",
     "ita.1": "soccer_italy_serie_a",
     "ita.coppa_italia": "soccer_italy_coppa_italia",
-    "ger.1": "soccer_germany_bundliga",
+    "ger.1": "soccer_germany_bundesliga",
     "ger.dfb_pokal": "soccer_germany_dfb_pokal",
     "por.1": "soccer_portugal_primeira_liga",
     "ned.1": "soccer_netherlands_eredivisie",
@@ -368,7 +371,7 @@ def fetch_apifootball_goals_lines_for_match(
             for entry in bet.get("values") or []:
                 pt_key, side = _apifb_parse_ou_label(str(entry.get("value") or ""))
                 odd_raw = entry.get("odd")
-                if not pt_key or not side or odd_raw is None:
+                if not pt_key or pt_key not in ALLOWED_GOAL_LINES or not side or odd_raw is None:
                     continue
                 try:
                     odd_val = round(float(str(odd_raw).replace(",", ".")), 2)
@@ -915,6 +918,8 @@ def _fetch_fr_alternate_totals_for_event(sp_key: str, odd_event_id: str) -> Dict
                         if pt is None or not isinstance(price, (int, float)) or price <= 1.01:
                             continue
                         pt_key = f"{float(pt):.1f}"
+                        if pt_key not in ALLOWED_GOAL_LINES:
+                            continue
                         side = (oc.get("name") or "").strip().lower()
                         slot = buckets.setdefault(pt_key, {"over": [], "under": []})
                         if side == "over":
@@ -1330,6 +1335,8 @@ def fetch_all_matches(max_matches: int = 350, existing_predictions: Optional[Dic
                                     if pt is None or not isinstance(price, (int, float)) or price <= 1.01:
                                         continue
                                     pt_key = f"{float(pt):.1f}"
+                                    if pt_key not in ALLOWED_GOAL_LINES:
+                                        continue
                                     side = (oc.get("name") or "").strip().lower()
                                     slot = totals_buckets.setdefault(pt_key, {"over": [], "under": []})
                                     if side == "over":
@@ -1737,7 +1744,10 @@ def compute_basic_payload(m: Dict) -> Dict:
 
     goals_lines_payload: Dict[str, Dict] = {}
     if real_totals:
-        sorted_real_pts = sorted(real_totals.keys(), key=lambda x: float(x))
+        sorted_real_pts = sorted(
+            [k for k in real_totals.keys() if str(k) in ALLOWED_GOAL_LINES],
+            key=lambda x: float(x),
+        )
         for pt_str in sorted_real_pts:
             real_line = real_totals.get(pt_str) or {}
             pt_val = float(pt_str)
