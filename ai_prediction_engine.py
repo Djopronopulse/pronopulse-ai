@@ -1,13 +1,14 @@
 """
 PronoPulse AI - Moteur Backend IA (ESPN Parallèle + Météo Open-Meteo + Absents & Stars + Gemini Search + Modèle Poisson HT/FT)
 Calcule les espérances de buts (lambda_home, lambda_away), les probabilités d'issue (1/N/2) calibrées,
-les lignes de buts & BTTS (strictement limitées aux seuils proposés par les bookmakers FR via The Odds API h2h, totals & alternate_totals),
+les lignes de buts & BTTS (strictement limitées aux bookmakers FR via The Odds API h2h, totals & alternate_totals),
 les résultats à la mi-temps (HT), un score de confiance sur 100 et une note en étoiles (1 à 5),
 une analyse détaillée et les 3 paris les plus sûrs par match.
 Bascule automatiquement le pronostic principal sur l'option ayant le plus fort taux de confiance
 (Double Chance, buts, BTTS, HT ou 1N2) avec plancher de cote à @1.30 et poids renforcé sur la value (edge).
 Fige les combinés quotidiens de 09h00 dans Supabase (-999998), évalue les résultats FT (WON/LOST),
-enregistre les quotas & statistiques par marché (-999999), et fige strictement LIVE / FT.
+enregistre les quotas & statistiques par marché (-999999), gère le rafraîchissement ponctuel des cotes demandé
+par l'Admin, et fige strictement LIVE / FT.
 """
 
 import json
@@ -1012,6 +1013,21 @@ def fetch_all_matches(max_matches: int = 350, existing_predictions: Optional[Dic
     with ThreadPoolExecutor(max_workers=10) as pool:
         ordered = list(pool.map(_attach_details, ordered))
 
+    # Vérifie si l'Admin a demandé un rafraîchissement ponctuel (fenêtre de 15 min)
+    quota_row_prev = existing_map.get(QUOTA_STATUS_FIXTURE_ID) or {}
+    force_refresh_until = str(quota_row_prev.get("force_odds_refresh_until") or "").strip()
+    force_odds_now = False
+    if force_refresh_until:
+        try:
+            exp_dt = datetime.fromisoformat(force_refresh_until.replace("Z", "+00:00"))
+            if exp_dt.tzinfo is None:
+                exp_dt = exp_dt.replace(tzinfo=timezone.utc)
+            force_odds_now = exp_dt >= now_utc
+        except Exception:
+            force_odds_now = False
+    if force_odds_now:
+        print("[Odds API] ⚡ Rafraîchissement forcé demandé depuis le panel Admin (cache 3600s ignoré pour ce run).", flush=True)
+
     prematch_matches = [m for m in ordered if m.get("status_short") == "NS"]
     real_odds_applied = 0
     totals_applied = 0
@@ -1022,7 +1038,7 @@ def fetch_all_matches(max_matches: int = 350, existing_predictions: Optional[Dic
             prev_pl = existing_map.get(fid) or {}
             cached_odds = prev_pl.get("odds_cache") if isinstance(prev_pl.get("odds_cache"), dict) else None
             has_fr_alt_source = bool(cached_odds and cached_odds.get("source_region") == "fr_alt")
-            if cached_odds and has_fr_alt_source and _is_iso_recent(cached_odds.get("cached_at"), 3600) and cached_odds.get("home") and cached_odds.get("away"):
+            if (not force_odds_now) and cached_odds and has_fr_alt_source and _is_iso_recent(cached_odds.get("cached_at"), 3600) and cached_odds.get("home") and cached_odds.get("away"):
                 m["bookmaker_odds_real"] = {
                     "home": float(cached_odds["home"]),
                     "draw": float(cached_odds.get("draw") or 3.50),
@@ -1502,7 +1518,6 @@ def compute_basic_payload(m: Dict) -> Dict:
     dc_x2_prob = round(min(95.5, (pn + p2) * 100), 1)
     dc_12_prob = round(min(95.5, (p1 + p2) * 100), 1)
 
-    # N'expose QUE les seuils réellement présents chez les bookmakers FR, triés par ordre croissant
     goals_lines_payload: Dict[str, Dict] = {}
     if real_totals:
         sorted_real_pts = sorted(real_totals.keys(), key=lambda x: float(x))
@@ -1533,6 +1548,24 @@ def compute_basic_payload(m: Dict) -> Dict:
                 line_entry["under_prob"] = round(max(0.01, 1.0 - p_ov_est) * 100, 1)
 
             goals_lines_payload[pt_str] = line_entry
+    elif not has_real_odds:
+        p_over_all = {line: 0.0 for line in (0.5, 1.5, 2.5, 3.5, 4.5)}
+        for i in range(max_g + 1):
+            for j in range(max_g + 1):
+                pr_g = pmf_h_goals[i] * pmf_a_goals[j]
+                tot_g = i + j
+                for line in p_over_all:
+                    if tot_g > line:
+                        p_over_all[line] += pr_g
+        for line, p_ov in p_over_all.items():
+            pov_clamped = max(0.03, min(0.985, p_ov))
+            pun_clamped = max(0.015, 1.0 - pov_clamped)
+            goals_lines_payload[str(line)] = {
+                "over_prob": round(pov_clamped * 100, 1),
+                "under_prob": round(pun_clamped * 100, 1),
+                "over": round(max(1.01, 0.945 / pov_clamped), 2),
+                "under": round(max(1.03, 0.945 / pun_clamped), 2),
+            }
 
     btts_odd_yes = round(max(1.10, 0.93 / p_btts_yes), 2)
     btts_odd_no = round(max(1.10, 0.93 / p_btts_no), 2)
@@ -2196,6 +2229,7 @@ def save_api_quota_telemetry(existing_predictions: Dict[int, Dict], synced_count
         "gemini_quota_exhausted": bool(GEMINI_QUOTA_EXHAUSTED),
         "alerts": alerts,
         "market_performance": _compute_market_performance_summary(all_payloads or []),
+        "force_odds_refresh_until": None,
     }
     if prev_quota.get("bilan_reset_at"):
         telemetry_payload["bilan_reset_at"] = prev_quota["bilan_reset_at"]
