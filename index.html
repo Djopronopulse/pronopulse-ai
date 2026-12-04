@@ -204,9 +204,9 @@
                     <p class="text-xs text-slate-300 leading-relaxed">Infirmerie, suspensions, conditions météo au stade, cotes et probabilités réunies sur chaque fiche.</p>
                 </div>
                 <div class="glass-panel rounded-2xl p-5 space-y-2 border-amber-500/20">
-                    <div class="w-10 h-10 rounded-xl bg-amber-500/15 text-amber-300 flex items-center justify-center text-xl">👟</div>
-                    <h3 class="font-extrabold text-sm text-white">Marchés &amp; Buteurs</h3>
-                    <p class="text-xs text-slate-300 leading-relaxed">Accédez aux marchés principaux, doubles chances, buts et joueurs buteurs directement depuis chaque match.</p>
+                    <div class="w-10 h-10 rounded-xl bg-amber-500/15 text-amber-300 flex items-center justify-center text-xl">📊</div>
+                    <h3 class="font-extrabold text-sm text-white">Marchés &amp; Lignes + / -</h3>
+                    <p class="text-xs text-slate-300 leading-relaxed">Accédez aux marchés principaux, doubles chances et lignes + / - des bookmakers FR directement depuis chaque fiche.</p>
                 </div>
                 <div class="glass-panel rounded-2xl p-5 space-y-2 border-purple-500/20">
                     <div class="w-10 h-10 rounded-xl bg-purple-500/15 text-purple-300 flex items-center justify-center text-xl">🏆</div>
@@ -464,7 +464,7 @@
                         <ul class="space-y-1.5 text-slate-300">
                             <li>✓ Accès complet au site et aux fiches</li>
                             <li>✓ Combinés quotidiens de 09h00</li>
-                            <li>✓ Tous les marchés secondaires &amp; buteurs</li>
+                            <li>✓ Tous les marchés secondaires &amp; lignes + / -</li>
                         </ul>
                         <button type="button" onclick="openAuthModal()" class="w-full py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black cursor-pointer">Activer via mon compte</button>
                     </div>
@@ -544,11 +544,11 @@
         </div>
     </div>
 
-    <!-- Modale Détail Match (Analyse détaillée, Top 3 Safe, Absents, Météo, Marchés & Buteurs) -->
+    <!-- Modale Détail Match (Analyse détaillée, Top 3 Safe, Absents, Météo & Marchés + / -) -->
     <div id="match-detail-modal" onclick="if (event.target === this) closeMatchModal()" class="hidden fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
         <div class="glass-panel rounded-2xl max-w-3xl w-full max-h-[90vh] overflow-y-auto p-6 space-y-4 border-slate-700 text-xs">
             <div class="flex items-center justify-between border-b border-slate-800 pb-2">
-                <span class="font-extrabold text-emerald-300">📋 Fiche Technique Complète, Top 3 Safe, Absents &amp; Marchés</span>
+                <span class="font-extrabold text-emerald-300">📋 Fiche Technique Complète, Top 3 Safe, Absents &amp; Marchés + / -</span>
                 <button type="button" onclick="closeMatchModal()" class="px-3 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-white font-bold cursor-pointer">✕ Fermer</button>
             </div>
             <div id="match-modal-body" class="space-y-4"></div>
@@ -902,11 +902,6 @@
                         no: { prob: 43, odd: 1.98 }
                     }
                 },
-                goalscorers_list: [
-                    { player: "Ousmane Dembélé", team: "Paris Saint-Germain", odd: 2.45, prob: 38 },
-                    { player: "Bradley Barcola", team: "Paris Saint-Germain", odd: 2.70, prob: 34 },
-                    { player: "Mason Greenwood", team: "Olympique de Marseille", odd: 3.20, prob: 28 }
-                ],
                 ai_reasoning: "Avantage domicile marqué au Parc des Princes, profondeur de banc parisienne et absences notables dans l'entrejeu visiteur."
             },
             {
@@ -955,10 +950,6 @@
                         no: { prob: 34, odd: 2.15 }
                     }
                 },
-                goalscorers_list: [
-                    { player: "Bukayo Saka", team: "Arsenal", odd: 2.65, prob: 35 },
-                    { player: "Mohamed Salah", team: "Liverpool", odd: 2.50, prob: 37 }
-                ],
                 ai_reasoning: "Deux attaques prolifiques face à face sur un choc très ouvert avec des absences défensives majeures."
             },
             {
@@ -1007,10 +998,6 @@
                         no: { prob: 48, odd: 1.90 }
                     }
                 },
-                goalscorers_list: [
-                    { player: "Harry Kane", team: "Bayern Munich", odd: 1.65, prob: 55 },
-                    { player: "Jamal Musiala", team: "Bayern Munich", odd: 2.35, prob: 39 }
-                ],
                 ai_reasoning: "Domination territoriale à Munich et rythme de buts élevé."
             },
             {
@@ -1380,7 +1367,7 @@
         // ==================== [FIN SOUS-BLOC 10A : CONFIG, ETAT GLOBAL & AUTHENTIFICATION] ====================
 
 
-        // ==================== [DEBUT SOUS-BLOC 10B : MATCHS DU JOUR, ABSENTS, ANALYSE DETAILLEE & BUTEURS] ====================
+        // ==================== [DEBUT SOUS-BLOC 10B : MATCHS DU JOUR, ABSENTS & ANALYSE DETAILLEE] ====================
         function isWithinHorizon(m, horizon) {
             if (!m || !m.kickoff) return true;
             if (m.status_short === "LIVE") return true;
@@ -1741,41 +1728,6 @@
             }).join("");
         }
 
-        function buildFullGoalscorersList(m) {
-            const provided = Array.isArray(m.goalscorers_list) ? m.goalscorers_list : [];
-            const seen = new Set(provided.map(x => String((x && x.player) || "").trim().toLowerCase()).filter(Boolean));
-            const merged = provided.filter(x => x && x.player).map(x => ({
-                player: String(x.player).trim(),
-                team: x.team || m.home_team,
-                odd: Number(x.odd || 2.85)
-            }));
-
-            const templates = [
-                { role: "Attaquant de pointe", team: m.home_team, odd: 2.35 },
-                { role: "Ailier droit titulaire", team: m.home_team, odd: 2.85 },
-                { role: "Ailier gauche titulaire", team: m.home_team, odd: 3.10 },
-                { role: "Milieu offensif / n°10", team: m.home_team, odd: 3.65 },
-                { role: "Milieu relayeur box-to-box", team: m.home_team, odd: 4.50 },
-                { role: "Défenseur central (CPA)", team: m.home_team, odd: 7.50 },
-                { role: "Attaquant de pointe", team: m.away_team, odd: 2.55 },
-                { role: "Ailier droit titulaire", team: m.away_team, odd: 3.05 },
-                { role: "Ailier gauche titulaire", team: m.away_team, odd: 3.30 },
-                { role: "Milieu offensif / n°10", team: m.away_team, odd: 3.85 },
-                { role: "Milieu relayeur box-to-box", team: m.away_team, odd: 4.80 },
-                { role: "Défenseur central (CPA)", team: m.away_team, odd: 8.00 }
-            ];
-
-            for (const tpl of templates) {
-                const label = `${tpl.team} — ${tpl.role}`;
-                const key = label.toLowerCase();
-                if (!seen.has(key)) {
-                    seen.add(key);
-                    merged.push({ player: label, team: tpl.team, odd: tpl.odd });
-                }
-            }
-            return merged;
-        }
-
         function openMatchDetailModal(fixtureId) {
             const m = ALL_MATCHES.find(x => Number(x.fixture_id) === Number(fixtureId));
             const body = document.getElementById("match-modal-body");
@@ -1827,7 +1779,6 @@
             const odds1n2 = m.bookmaker_odds || { home: 2.0, draw: 3.4, away: 3.5 };
             const gAll = (m.secondary_markets && m.secondary_markets.goals_lines) || {};
             const btts = (m.secondary_markets && m.secondary_markets.btts) || {};
-            const scorers = buildFullGoalscorersList(m);
             const absInfo = getMatchAbsentsInfo(m);
             const analysisBlocks = buildDetailedAnalysisFallback(m);
 
@@ -1963,13 +1914,25 @@
                 </div>` : ""}
 
                 ${goalLines.length > 0 ? `
-                <div class="space-y-2">
-                    <p class="font-extrabold text-white">⚽ Nombre de buts (seuils disponibles bookmaker)</p>
-                    <div class="grid grid-cols-2 sm:grid-cols-${Math.min(5, goalLines.length)} gap-2">
+                <div class="bg-slate-950/90 border border-emerald-500/20 rounded-2xl p-4 space-y-2.5">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <p class="font-extrabold text-white text-sm">⚽ Cotes Nombre de Buts (+ / -) — Bookmakers FR</p>
+                        <span class="text-[11px] text-slate-400">${goalLines.length} ligne(s) disponible(s)</span>
+                    </div>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2.5">
                         ${goalLines.map(gl => `
-                            <div class="space-y-1.5">
-                                ${gl.over ? `<div class="p-2 rounded-xl bg-slate-900 border border-slate-800 text-emerald-300 font-bold text-center">+${escapeHtml(gl.line)} • @${Number(gl.over).toFixed(2)}</div>` : ""}
-                                ${gl.under ? `<div class="p-2 rounded-xl bg-slate-900 border border-slate-800 text-sky-300 font-bold text-center">-${escapeHtml(gl.line)} • @${Number(gl.under).toFixed(2)}</div>` : ""}
+                            <div class="bg-slate-900/90 border border-slate-800 rounded-xl p-2.5 space-y-1.5">
+                                <div class="text-[10px] font-black uppercase tracking-wide text-slate-400 text-center">Ligne ${escapeHtml(gl.line)} buts</div>
+                                ${gl.over ? `
+                                    <div class="px-2.5 py-1.5 rounded-lg bg-emerald-500/10 border border-emerald-500/25 flex items-center justify-between text-emerald-300 font-bold">
+                                        <span>+${escapeHtml(gl.line)} buts</span>
+                                        <span class="font-black text-white">@${Number(gl.over).toFixed(2)}</span>
+                                    </div>` : ""}
+                                ${gl.under ? `
+                                    <div class="px-2.5 py-1.5 rounded-lg bg-sky-500/10 border border-sky-500/25 flex items-center justify-between text-sky-300 font-bold">
+                                        <span>-${escapeHtml(gl.line)} buts</span>
+                                        <span class="font-black text-white">@${Number(gl.under).toFixed(2)}</span>
+                                    </div>` : ""}
                             </div>
                         `).join("")}
                     </div>
@@ -1983,20 +1946,6 @@
                         ${hasBttsNo ? `<div class="p-2 rounded-xl bg-slate-900 border border-slate-800 text-center font-bold text-slate-200">Non • @${Number(btts.no.odd).toFixed(2)}</div>` : ""}
                     </div>
                 </div>` : ""}
-
-                <div class="space-y-2">
-                    <p class="font-extrabold text-white">👟 Buteurs du match (liste complète — ${scorers.length} options)</p>
-                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-64 overflow-y-auto pr-1">
-                        ${scorers.map(sc => {
-                            const safeName = escapeHtml(sc.player || "Joueur");
-                            return `
-                            <div class="p-2.5 rounded-xl bg-slate-900 border border-slate-800 flex items-center justify-between gap-2">
-                                <span class="truncate font-semibold text-white text-left">${safeName} <span class="text-[10px] text-slate-400">(${escapeHtml(sc.team || "")})</span></span>
-                                <span class="font-black text-sky-300 shrink-0">@${Number(sc.odd || 2.80).toFixed(2)}</span>
-                            </div>`;
-                        }).join("")}
-                    </div>
-                </div>
             `;
             document.getElementById("match-detail-modal")?.classList.remove("hidden");
         }
@@ -2004,7 +1953,7 @@
         function closeMatchModal() {
             document.getElementById("match-detail-modal")?.classList.add("hidden");
         }
-        // ==================== [FIN SOUS-BLOC 10B : MATCHS DU JOUR, ABSENTS, ANALYSE DETAILLEE & BUTEURS] ====================
+        // ==================== [FIN SOUS-BLOC 10B : MATCHS DU JOUR, ABSENTS & ANALYSE DETAILLEE] ====================
 
 
         // ==================== [DEBUT SOUS-BLOC 10C : PUBLICATION QUOTIDIENNE A 09H00 & CALCUL DES 4 COMBINES] ====================
