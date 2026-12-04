@@ -656,9 +656,7 @@
         </div>
     </div>
 <!-- ==================== [FIN BLOC 9 : MODALES & PIED DE PAGE LEGAL] ==================== -->
-
-
-<!-- ==================== [DEBUT BLOC 10 : LOGIQUE JAVASCRIPT & SUPABASE] ==================== -->
+    <!-- ==================== [DEBUT BLOC 10 : LOGIQUE JAVASCRIPT & SUPABASE] ==================== -->
     <script>
         // ==================== [DEBUT SOUS-BLOC 10A : CONFIG, ETAT GLOBAL & AUTHENTIFICATION] ====================
         const MEMORY_STORAGE = {};
@@ -2863,7 +2861,7 @@
             const geminiExhausted = Boolean(q.gemini_quota_exhausted);
 
             const apifbEnabled = Boolean(q.apifootball_enabled);
-            const apifbDailyLimit = Number(q.apifootball_daily_limit || 100);
+            const apifbDailyLimit = Number(q.apifootball_daily_limit || 7500);
             const apifbRemRaw = q.apifootball_remaining_daily;
             const apifbRemNum = (apifbRemRaw !== null && apifbRemRaw !== undefined && /^\d+$/.test(String(apifbRemRaw)))
                 ? parseInt(String(apifbRemRaw), 10)
@@ -2935,11 +2933,11 @@
 
                     <div class="bg-slate-900/90 border border-slate-800 rounded-xl p-3.5 space-y-2">
                         <div class="flex items-center justify-between gap-2">
-                            <span class="font-extrabold text-amber-300">⚽ API-Football (Secours 2.5)</span>
+                            <span class="font-extrabold text-amber-300">⚽ API-Football (7 500/j)</span>
                             <span class="font-black shrink-0 ${apifbEnabled ? 'text-white' : 'text-slate-400'}">${
                                 !apifbEnabled
                                     ? "Clé absente"
-                                    : (apifbRemNum !== null ? apifbRemNum + " / " + apifbDailyLimit + " /j" : apifbCallsDay + " / " + apifbDailyLimit + " /j")
+                                    : (apifbRemNum !== null ? apifbRemNum.toLocaleString("fr-FR") + " / " + apifbDailyLimit.toLocaleString("fr-FR") + " /j" : apifbCallsDay + " / " + apifbDailyLimit.toLocaleString("fr-FR") + " /j")
                             }</span>
                         </div>
                         <div class="w-full h-2 bg-slate-800 rounded-full overflow-hidden">
@@ -3097,3 +3095,4 @@
 </body>
 </html>
 <!-- ==================== [FIN BLOC 10 : LOGIQUE JAVASCRIPT & SUPABASE] ==================== -->
+```[cite: 3]
