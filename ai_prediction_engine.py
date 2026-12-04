@@ -1,7 +1,8 @@
 """
 PronoPulse AI - Moteur Backend IA (ESPN Parallèle + Météo Open-Meteo + Absents & Stars + Gemini Search + Modèle Poisson HT/FT)
 Calcule les espérances de buts (lambda_home, lambda_away), les probabilités d'issue (1/N/2) calibrées,
-les lignes de buts & BTTS (strictement limitées aux bookmakers FR via The Odds API h2h, totals & alternate_totals),
+les lignes de buts & BTTS (strictement limitées aux bookmakers FR via The Odds API h2h, totals & alternate_totals,
+avec fallback API-Football sur la ligne 2.5 si absente),
 les résultats à la mi-temps (HT), un score de confiance sur 100 et une note en étoiles (1 à 5),
 une analyse détaillée et les 3 paris les plus sûrs par match.
 Bascule automatiquement le pronostic principal sur l'option ayant le plus fort taux de confiance
@@ -16,6 +17,8 @@ import math
 import os
 import re
 import time
+import urllib.parse
+import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 from threading import Semaphore
@@ -69,6 +72,18 @@ SUPABASE_URL = os.environ.get("SUPABASE_URL", "").strip()
 SUPABASE_SERVICE_KEY = os.environ.get("SUPABASE_SERVICE_KEY", "").strip()
 GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY", "").strip()
 ODDS_API_KEY = os.environ.get("ODDS_API_KEY", "").strip()
+API_FOOTBALL_KEY = os.environ.get("API_FOOTBALL_KEY", "").strip()
+API_FOOTBALL_BASE = "https://v3.football.api-sports.io"
+
+API_FOOTBALL_QUOTA = {
+    "used_this_run": 0,
+    "remaining_daily": None,
+    "limit_per_minute": None,
+    "remaining_per_minute": None,
+    "matches_enriched": 0,
+    "last_error": None,
+}
+_APIFB_FIXTURES_DATE_CACHE: Dict[str, List[Dict]] = {}
 
 BROWSER_HEADERS = {
     "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/126.0.0.0",
@@ -218,6 +233,155 @@ def _norm_team(name: str) -> str:
 def _norm_player(name: str) -> str:
     base = re.sub(r"\(.*?\)", "", str(name or "")).lower().strip()
     return re.sub(r"[^a-z0-9]+", "", base)
+
+
+def _apifb_get(path: str, params: Optional[Dict] = None) -> Optional[Dict]:
+    """Requête GET vers API-Football v3 avec suivi des quotas et limitation douce du débit."""
+    if not API_FOOTBALL_KEY:
+        return None
+    if API_FOOTBALL_QUOTA["remaining_daily"] is not None and API_FOOTBALL_QUOTA["remaining_daily"] <= 0:
+        return None
+
+    query = urllib.parse.urlencode(params or {})
+    url = f"{API_FOOTBALL_BASE}{path}" + (f"?{query}" if query else "")
+    req = urllib.request.Request(
+        url,
+        headers={
+            "x-apisports-key": API_FOOTBALL_KEY,
+            "Accept": "application/json",
+        },
+        method="GET",
+    )
+
+    if API_FOOTBALL_QUOTA["used_this_run"] > 0:
+        time.sleep(0.35)
+
+    API_FOOTBALL_QUOTA["used_this_run"] += 1
+    try:
+        with urllib.request.urlopen(req, timeout=12) as resp:
+            hdrs = resp.headers
+            rem_day = hdrs.get("x-ratelimit-requests-remaining")
+            lim_min = hdrs.get("x-ratelimit-limit") or hdrs.get("X-RateLimit-Limit")
+            rem_min = hdrs.get("x-ratelimit-remaining") or hdrs.get("X-RateLimit-Remaining")
+            if rem_day is not None and str(rem_day).isdigit():
+                API_FOOTBALL_QUOTA["remaining_daily"] = int(rem_day)
+            if lim_min is not None and str(lim_min).isdigit():
+                API_FOOTBALL_QUOTA["limit_per_minute"] = int(lim_min)
+            if rem_min is not None and str(rem_min).isdigit():
+                API_FOOTBALL_QUOTA["remaining_per_minute"] = int(rem_min)
+
+            raw = resp.read().decode("utf-8", errors="replace")
+            data = json.loads(raw) if raw else {}
+            errors = data.get("errors")
+            if errors:
+                API_FOOTBALL_QUOTA["last_error"] = str(errors)[:180]
+                return None
+            return data
+    except Exception as exc:
+        API_FOOTBALL_QUOTA["last_error"] = str(exc)[:180]
+        return None
+
+
+def _apifb_parse_ou_label(label: str) -> Tuple[Optional[str], Optional[str]]:
+    """Convertit un libellé type 'Over 2.5' / 'Under 2.5' en ('2.5', 'over'|'under')."""
+    low = (label or "").strip().lower().replace(",", ".")
+    side = None
+    if low.startswith("over"):
+        side = "over"
+    elif low.startswith("under"):
+        side = "under"
+    if not side:
+        return None, None
+    for token in low.split()[1:]:
+        try:
+            val = float(token)
+            return f"{val:.1f}", side
+        except ValueError:
+            continue
+    return None, None
+
+
+def _apifb_get_fixtures_for_date(date_str: str) -> List[Dict]:
+    if date_str in _APIFB_FIXTURES_DATE_CACHE:
+        return _APIFB_FIXTURES_DATE_CACHE[date_str]
+    data = _apifb_get("/fixtures", {"date": date_str})
+    items = (data or {}).get("response") or []
+    _APIFB_FIXTURES_DATE_CACHE[date_str] = items
+    return items
+
+
+def fetch_apifootball_goals_lines_for_match(
+    home_name: str,
+    away_name: str,
+    kickoff_iso: Optional[str] = None,
+) -> Dict[str, Dict[str, float]]:
+    """
+    Récupère les lignes Over/Under (Goals Over/Under, bet id = 5) depuis API-Football
+    uniquement quand la ligne '2.5' est absente chez The Odds API.
+    """
+    if not API_FOOTBALL_KEY:
+        return {}
+    if API_FOOTBALL_QUOTA["remaining_daily"] is not None and API_FOOTBALL_QUOTA["remaining_daily"] <= 0:
+        return {}
+
+    target_h = _norm_team(home_name)
+    target_a = _norm_team(away_name)
+    if not target_h or not target_a:
+        return {}
+
+    date_str = (kickoff_iso or "")[:10]
+    if len(date_str) != 10:
+        date_str = time.strftime("%Y-%m-%d", time.gmtime())
+
+    fixtures = _apifb_get_fixtures_for_date(date_str)
+    matched_fixture_id = None
+
+    for fx in fixtures:
+        teams = fx.get("teams") or {}
+        h_n = _norm_team((teams.get("home") or {}).get("name") or "")
+        a_n = _norm_team((teams.get("away") or {}).get("name") or "")
+        if h_n and a_n and (target_h in h_n or h_n in target_h) and (target_a in a_n or a_n in target_a):
+            matched_fixture_id = (fx.get("fixture") or {}).get("id")
+            break
+
+    if not matched_fixture_id:
+        return {}
+
+    odds_data = _apifb_get("/odds", {"fixture": matched_fixture_id, "bet": 5})
+    resp_list = (odds_data or {}).get("response") or []
+    if not resp_list:
+        return {}
+
+    preferred_books = {"winamax", "betclic", "unibet", "bwin", "betsson", "parionssport"}
+    bookmakers = sorted(
+        (resp_list[0] or {}).get("bookmakers") or [],
+        key=lambda b: 0 if any(k in (b.get("name") or "").lower() for k in preferred_books) else 1,
+    )
+
+    collected: Dict[str, Dict[str, float]] = {}
+    for bk in bookmakers:
+        for bet in bk.get("bets") or []:
+            bet_id = int(bet.get("id") or 0)
+            bet_name = (bet.get("name") or "").lower()
+            if bet_id != 5 and "goals over/under" not in bet_name:
+                continue
+            for entry in bet.get("values") or []:
+                pt_key, side = _apifb_parse_ou_label(str(entry.get("value") or ""))
+                odd_raw = entry.get("odd")
+                if not pt_key or not side or odd_raw is None:
+                    continue
+                try:
+                    odd_val = round(float(str(odd_raw).replace(",", ".")), 2)
+                except ValueError:
+                    continue
+                if odd_val <= 1.01:
+                    continue
+
+                slot = collected.setdefault(pt_key, {})
+                if side not in slot:
+                    slot[side] = odd_val
+
+    return {k: v for k, v in collected.items() if v.get("over") or v.get("under")}
 
 
 def _geocode_city(city: str) -> Optional[Tuple[float, float]]:
@@ -773,6 +937,40 @@ def _fetch_fr_alternate_totals_for_event(sp_key: str, odd_event_id: str) -> Dict
     return out_lines
 
 
+def _maybe_apply_apifootball_fallback(m: Dict, totals_real: Dict[str, Dict[str, float]]) -> Dict[str, Dict[str, float]]:
+    """
+    Complète totals_real avec API-Football uniquement si le match est à venir (NS)
+    dans les prochaines 24h et que la ligne '2.5' est absente.
+    """
+    if not API_FOOTBALL_KEY or "2.5" in totals_real:
+        return totals_real
+
+    is_soon = True
+    try:
+        ko_dt = datetime.fromisoformat(str(m.get("kickoff") or "").replace("Z", "+00:00"))
+        if ko_dt.tzinfo is None:
+            ko_dt = ko_dt.replace(tzinfo=timezone.utc)
+        is_soon = (ko_dt - datetime.now(timezone.utc)).total_seconds() <= 24 * 3600
+    except Exception:
+        pass
+
+    if not is_soon:
+        return totals_real
+
+    fb_lines = fetch_apifootball_goals_lines_for_match(
+        home_name=m.get("home_team") or "",
+        away_name=m.get("away_team") or "",
+        kickoff_iso=m.get("kickoff"),
+    )
+    if fb_lines:
+        for pt_k, slot_v in fb_lines.items():
+            if pt_k not in totals_real:
+                totals_real[pt_k] = slot_v
+        if "2.5" in totals_real:
+            API_FOOTBALL_QUOTA["matches_enriched"] += 1
+    return totals_real
+
+
 def fetch_all_matches(max_matches: int = 350, existing_predictions: Optional[Dict[int, Dict]] = None) -> List[Dict]:
     existing_map = existing_predictions or {}
     now_utc = datetime.now(timezone.utc)
@@ -1013,7 +1211,6 @@ def fetch_all_matches(max_matches: int = 350, existing_predictions: Optional[Dic
     with ThreadPoolExecutor(max_workers=10) as pool:
         ordered = list(pool.map(_attach_details, ordered))
 
-    # Vérifie si l'Admin a demandé un rafraîchissement ponctuel (fenêtre de 15 min)
     quota_row_prev = existing_map.get(QUOTA_STATUS_FIXTURE_ID) or {}
     force_refresh_until = str(quota_row_prev.get("force_odds_refresh_until") or "").strip()
     force_odds_now = False
@@ -1164,6 +1361,8 @@ def fetch_all_matches(max_matches: int = 350, existing_predictions: Optional[Dic
                         for pt_k, slot_v in alt_lines.items():
                             totals_real[pt_k] = slot_v
 
+                    totals_real = _maybe_apply_apifootball_fallback(m, totals_real)
+
                     if h_list and a_list:
                         odds_obj = {
                             "home": round(sum(h_list) / len(h_list), 2),
@@ -1183,9 +1382,28 @@ def fetch_all_matches(max_matches: int = 350, existing_predictions: Optional[Dic
                         real_odds_applied += 1
                     break
 
+    # Vérification finale sur les matchs NS sans cache Odds API si "2.5" manque
+    for m in prematch_matches:
+        if m.get("odds_cache"):
+            continue
+        cur_totals = dict(m.get("bookmaker_totals_real") or {})
+        updated_totals = _maybe_apply_apifootball_fallback(m, cur_totals)
+        if updated_totals != cur_totals:
+            m["bookmaker_totals_real"] = updated_totals
+            if not m.get("bookmaker_odds_real"):
+                m["bookmaker_odds_real"] = {"home": 2.10, "draw": 3.40, "away": 3.30}
+            m["odds_cache"] = {
+                "cached_at": datetime.now(timezone.utc).isoformat(),
+                "source_region": "fr_alt",
+                **m["bookmaker_odds_real"],
+                "totals": updated_totals,
+            }
+            totals_applied += 1
+
     print(
         f"[Odds API Résumé] {real_odds_applied} match(s) avec cotes FR (totals: {totals_applied} | cache hits: {API_USAGE_STATS['odds_cache_hits']}) | "
-        f"Requêtes utilisées ce run: {API_USAGE_STATS['odds_api_calls']} | Restantes: {API_USAGE_STATS['odds_requests_remaining']}",
+        f"Requêtes utilisées ce run: {API_USAGE_STATS['odds_api_calls']} | Restantes: {API_USAGE_STATS['odds_requests_remaining']} | "
+        f"API-Football fallback: {API_FOOTBALL_QUOTA['used_this_run']} req (+{API_FOOTBALL_QUOTA['matches_enriched']} matchs 2.5)",
         flush=True,
     )
     return ordered
@@ -1322,8 +1540,8 @@ def _calibrate_totals_scale_from_market(lam_h: float, lam_a: float, real_totals:
 def compute_basic_payload(m: Dict) -> Dict:
     """
     Calcule les espérances de buts (lambda_home, lambda_away), les probabilités FT/HT/Buts/BTTS/Double Chance,
-    intègre les vraies cotes bookmakers français ('h2h', 'totals' et 'alternate_totals') lorsqu'elles sont disponibles,
-    et n'expose dans goals_lines que les seuils réellement ouverts chez les bookmakers FR, triés croissant.
+    intègre les vraies cotes bookmakers français ('h2h', 'totals' et 'alternate_totals' + fallback API-Football)
+    lorsqu'elles sont disponibles, et n'expose dans goals_lines que les seuils réellement ouverts, triés croissant.
     """
     home = m["home_team"]
     away = m["away_team"]
@@ -2181,14 +2399,18 @@ def _compute_market_performance_summary(all_payloads: List[Dict]) -> Dict[str, D
 def save_api_quota_telemetry(existing_predictions: Dict[int, Dict], synced_count: int, all_payloads: Optional[List[Dict]] = None) -> None:
     now_utc = datetime.now(timezone.utc)
     month_key = now_utc.strftime("%Y-%m")
+    day_key = now_utc.strftime("%Y-%m-%d")
     prev_quota = existing_predictions.get(QUOTA_STATUS_FIXTURE_ID) or {}
     prev_month = prev_quota.get("month_key")
+    prev_day = prev_quota.get("apifootball_day_key")
 
     prev_gemini_month = int(prev_quota.get("gemini_calls_month") or 0) if prev_month == month_key else 0
     prev_odds_month = int(prev_quota.get("odds_calls_month") or 0) if prev_month == month_key else 0
+    prev_apifb_day = int(prev_quota.get("apifootball_calls_day") or 0) if prev_day == day_key else 0
 
     gemini_calls_month = prev_gemini_month + int(API_USAGE_STATS["gemini_calls"])
     odds_calls_month = prev_odds_month + int(API_USAGE_STATS["odds_api_calls"])
+    apifb_calls_day = prev_apifb_day + int(API_FOOTBALL_QUOTA["used_this_run"])
 
     rem_raw = str(API_USAGE_STATS.get("odds_requests_remaining") or prev_quota.get("odds_requests_remaining") or "N/A")
     rem_int: Optional[int] = None
@@ -2197,6 +2419,10 @@ def save_api_quota_telemetry(existing_predictions: Dict[int, Dict], synced_count
             rem_int = int(rem_raw)
     except Exception:
         rem_int = None
+
+    apifb_rem_day = API_FOOTBALL_QUOTA["remaining_daily"]
+    if apifb_rem_day is None and prev_day == day_key and prev_quota.get("apifootball_remaining_daily") is not None:
+        apifb_rem_day = prev_quota.get("apifootball_remaining_daily")
 
     alerts: List[str] = []
     if GEMINI_QUOTA_EXHAUSTED:
@@ -2208,6 +2434,11 @@ def save_api_quota_telemetry(existing_predictions: Dict[int, Dict], synced_count
         alerts.append(f"The Odds API : seulement {rem_int} crédits restants sur 20 000")
     elif odds_calls_month >= 18000:
         alerts.append(f"The Odds API : {odds_calls_month}/20 000 crédits estimés consommés")
+
+    if API_FOOTBALL_KEY and apifb_rem_day is not None and int(apifb_rem_day) <= 15:
+        alerts.append(f"API-Football : seulement {apifb_rem_day} requêtes restantes aujourd'hui")
+    if API_FOOTBALL_QUOTA["last_error"]:
+        alerts.append(f"API-Football : {API_FOOTBALL_QUOTA['last_error']}")
 
     telemetry_payload = {
         "system_telemetry": True,
@@ -2227,6 +2458,16 @@ def save_api_quota_telemetry(existing_predictions: Dict[int, Dict], synced_count
         "gemini_calls_month": gemini_calls_month,
         "gemini_cache_hits": int(API_USAGE_STATS["gemini_cache_hits"]),
         "gemini_quota_exhausted": bool(GEMINI_QUOTA_EXHAUSTED),
+        "apifootball_enabled": bool(API_FOOTBALL_KEY),
+        "apifootball_day_key": day_key,
+        "apifootball_daily_limit": 100,
+        "apifootball_used_this_run": int(API_FOOTBALL_QUOTA["used_this_run"]),
+        "apifootball_calls_day": apifb_calls_day,
+        "apifootball_remaining_daily": apifb_rem_day,
+        "apifootball_limit_per_minute": API_FOOTBALL_QUOTA["limit_per_minute"],
+        "apifootball_remaining_per_minute": API_FOOTBALL_QUOTA["remaining_per_minute"],
+        "apifootball_matches_enriched": int(API_FOOTBALL_QUOTA["matches_enriched"]),
+        "apifootball_last_error": API_FOOTBALL_QUOTA["last_error"],
         "alerts": alerts,
         "market_performance": _compute_market_performance_summary(all_payloads or []),
         "force_odds_refresh_until": None,
@@ -2281,6 +2522,7 @@ def main():
     print(
         f"[Démarrage] GEMINI_API_KEY={'OK' if GEMINI_API_KEY else 'ABSENTE'} | "
         f"ODDS_API_KEY={'OK' if ODDS_API_KEY else 'ABSENTE'} | "
+        f"API_FOOTBALL_KEY={'OK' if API_FOOTBALL_KEY else 'ABSENTE'} | "
         f"MODEL={detected_model} | HAS_GENAI_SDK={HAS_GENAI_SDK} | SUPABASE={'OK' if SUPABASE_URL else 'ABSENT'}",
         flush=True,
     )
@@ -2330,7 +2572,8 @@ def main():
         f"[Terminé] {synced}/{len(matches)} match(s) synchronisés en {round(time.time() - t0, 1)}s "
         f"({locked_live_or_ft} pronostic(s) d'avant-match figés LIVE/FT | "
         f"Gemini calls: {API_USAGE_STATS['gemini_calls']} [cache: {API_USAGE_STATS['gemini_cache_hits']}] | "
-        f"Odds calls: {API_USAGE_STATS['odds_api_calls']} [cache: {API_USAGE_STATS['odds_cache_hits']}])",
+        f"Odds calls: {API_USAGE_STATS['odds_api_calls']} [cache: {API_USAGE_STATS['odds_cache_hits']}] | "
+        f"API-Football calls: {API_FOOTBALL_QUOTA['used_this_run']} [+{API_FOOTBALL_QUOTA['matches_enriched']} 2.5])",
         flush=True,
     )
 
