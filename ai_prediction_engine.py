@@ -1,7 +1,7 @@
 """
 PronoPulse AI - Moteur Backend IA (ESPN Parallèle + Météo Open-Meteo + Absents & Stars + Gemini Search + Modèle Poisson HT/FT)
 Calcule les espérances de buts (lambda_home, lambda_away), les probabilités d'issue (1/N/2) calibrées,
-les lignes de buts & BTTS (strictement limitées aux bookmakers agréés en France via The Odds API regions='fr'),
+les lignes de buts & BTTS (strictement limitées aux seuils proposés par les bookmakers FR via The Odds API h2h, totals & alternate_totals),
 les résultats à la mi-temps (HT), un score de confiance sur 100 et une note en étoiles (1 à 5),
 une analyse détaillée et les 3 paris les plus sûrs par match.
 Bascule automatiquement le pronostic principal sur l'option ayant le plus fort taux de confiance
@@ -70,7 +70,7 @@ GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY", "").strip()
 ODDS_API_KEY = os.environ.get("ODDS_API_KEY", "").strip()
 
 BROWSER_HEADERS = {
-    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36",
+    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/126.0.0.0",
     "Accept": "application/json, text/plain, */*",
     "Accept-Language": "fr-FR,fr;q=0.9,en;q=0.8",
 }
@@ -111,6 +111,7 @@ CUP_TO_DOMESTIC_SLUGS: Dict[str, List[str]] = {
 _GEO_CACHE: Dict[str, Optional[Tuple[float, float]]] = {}
 _ROSTER_CACHE: Dict[str, Dict] = {}
 _ODDS_API_CACHE: Dict[str, List[Dict]] = {}
+_ALT_TOTALS_CACHE: Dict[str, Dict[str, Dict[str, float]]] = {}
 _GEMINI_SEM = Semaphore(3)
 _RESOLVED_GEMINI_MODEL: Optional[str] = None
 _FAILED_GEMINI_MODELS: set = set()
@@ -699,6 +700,78 @@ def _is_iso_recent(iso_str: Optional[str], max_age_seconds: int) -> bool:
         return False
 
 
+def _fetch_fr_alternate_totals_for_event(sp_key: str, odd_event_id: str) -> Dict[str, Dict[str, float]]:
+    """
+    Récupère toutes les lignes de buts (ex: 2.5, 3.5, 4.5, 5.5...) chez les bookmakers français
+    via l'endpoint événement /events/{eventId}/odds avec markets=alternate_totals.
+    """
+    cache_key = f"{sp_key}::{odd_event_id}"
+    if cache_key in _ALT_TOTALS_CACHE:
+        return _ALT_TOTALS_CACHE[cache_key]
+
+    out_lines: Dict[str, Dict[str, float]] = {}
+    if not ODDS_API_KEY or not sp_key or not odd_event_id:
+        _ALT_TOTALS_CACHE[cache_key] = out_lines
+        return out_lines
+
+    try:
+        r = requests.get(
+            f"https://api.the-odds-api.com/v4/sports/{sp_key}/events/{odd_event_id}/odds",
+            params={
+                "apiKey": ODDS_API_KEY,
+                "regions": "fr",
+                "markets": "alternate_totals",
+                "oddsFormat": "decimal",
+            },
+            timeout=6,
+        )
+        API_USAGE_STATS["odds_api_calls"] += 1
+        rem_hdr = r.headers.get("x-requests-remaining")
+        used_hdr = r.headers.get("x-requests-used")
+        if rem_hdr is not None:
+            API_USAGE_STATS["odds_requests_remaining"] = str(rem_hdr)
+        if used_hdr is not None:
+            API_USAGE_STATS["odds_requests_used"] = str(used_hdr)
+
+        if r.status_code == 200:
+            ev_data = r.json() or {}
+            all_bms = ev_data.get("bookmakers") or []
+            fr_bms = [bm for bm in all_bms if (bm.get("key") or "").lower() in FRENCH_BOOKMAKER_KEYS]
+            selected_bms = fr_bms if fr_bms else all_bms
+
+            buckets: Dict[str, Dict[str, List[float]]] = {}
+            for bm in selected_bms:
+                for mkt in bm.get("markets") or []:
+                    if mkt.get("key") != "alternate_totals":
+                        continue
+                    for oc in mkt.get("outcomes") or []:
+                        pt = oc.get("point")
+                        price = oc.get("price")
+                        if pt is None or not isinstance(price, (int, float)) or price <= 1.01:
+                            continue
+                        pt_key = f"{float(pt):.1f}"
+                        side = (oc.get("name") or "").strip().lower()
+                        slot = buckets.setdefault(pt_key, {"over": [], "under": []})
+                        if side == "over":
+                            slot["over"].append(float(price))
+                        elif side == "under":
+                            slot["under"].append(float(price))
+
+            for pt_key, sides in buckets.items():
+                entry_t: Dict[str, float] = {}
+                if sides["over"]:
+                    entry_t["over"] = round(sum(sides["over"]) / len(sides["over"]), 2)
+                if sides["under"]:
+                    entry_t["under"] = round(sum(sides["under"]) / len(sides["under"]), 2)
+                if entry_t:
+                    out_lines[pt_key] = entry_t
+    except Exception:
+        pass
+
+    _ALT_TOTALS_CACHE[cache_key] = out_lines
+    return out_lines
+
+
 def fetch_all_matches(max_matches: int = 350, existing_predictions: Optional[Dict[int, Dict]] = None) -> List[Dict]:
     existing_map = existing_predictions or {}
     now_utc = datetime.now(timezone.utc)
@@ -948,8 +1021,8 @@ def fetch_all_matches(max_matches: int = 350, existing_predictions: Optional[Dic
             fid = int(m["fixture_id"])
             prev_pl = existing_map.get(fid) or {}
             cached_odds = prev_pl.get("odds_cache") if isinstance(prev_pl.get("odds_cache"), dict) else None
-            has_fr_only_source = bool(cached_odds and cached_odds.get("source_region") == "fr_only")
-            if cached_odds and has_fr_only_source and _is_iso_recent(cached_odds.get("cached_at"), 3600) and cached_odds.get("home") and cached_odds.get("away"):
+            has_fr_alt_source = bool(cached_odds and cached_odds.get("source_region") == "fr_alt")
+            if cached_odds and has_fr_alt_source and _is_iso_recent(cached_odds.get("cached_at"), 3600) and cached_odds.get("home") and cached_odds.get("away"):
                 m["bookmaker_odds_real"] = {
                     "home": float(cached_odds["home"]),
                     "draw": float(cached_odds.get("draw") or 3.50),
@@ -994,6 +1067,8 @@ def fetch_all_matches(max_matches: int = 350, existing_predictions: Optional[Dic
                 print(f"[Odds API Err:{sp_key}] {str(exc)[:100]}", flush=True)
                 continue
 
+        alt_calls_used = 0
+        max_alt_calls_per_run = 30
         for m in prematch_matches:
             if m.get("odds_cache"):
                 continue
@@ -1041,7 +1116,7 @@ def fetch_all_matches(max_matches: int = 350, existing_predictions: Optional[Dic
                                     price = oc.get("price")
                                     if pt is None or not isinstance(price, (int, float)) or price <= 1.01:
                                         continue
-                                    pt_key = str(float(pt))
+                                    pt_key = f"{float(pt):.1f}"
                                     side = (oc.get("name") or "").strip().lower()
                                     slot = totals_buckets.setdefault(pt_key, {"over": [], "under": []})
                                     if side == "over":
@@ -1059,6 +1134,20 @@ def fetch_all_matches(max_matches: int = 350, existing_predictions: Optional[Dic
                         if entry_t:
                             totals_real[pt_key] = entry_t
 
+                    ev_odd_id = str(ev_o.get("id") or "")
+                    is_soon = True
+                    try:
+                        ko_dt = datetime.fromisoformat(str(m.get("kickoff") or "").replace("Z", "+00:00"))
+                        is_soon = (ko_dt - datetime.now(timezone.utc)).total_seconds() <= 24 * 3600
+                    except Exception:
+                        pass
+
+                    if ev_odd_id and is_soon and alt_calls_used < max_alt_calls_per_run:
+                        alt_calls_used += 1
+                        alt_lines = _fetch_fr_alternate_totals_for_event(sp_key, ev_odd_id)
+                        for pt_k, slot_v in alt_lines.items():
+                            totals_real[pt_k] = slot_v
+
                     if h_list and a_list:
                         odds_obj = {
                             "home": round(sum(h_list) / len(h_list), 2),
@@ -1071,7 +1160,7 @@ def fetch_all_matches(max_matches: int = 350, existing_predictions: Optional[Dic
                             totals_applied += 1
                         m["odds_cache"] = {
                             "cached_at": datetime.now(timezone.utc).isoformat(),
-                            "source_region": "fr_only",
+                            "source_region": "fr_alt",
                             **odds_obj,
                             "totals": totals_real,
                         }
@@ -1161,14 +1250,15 @@ def _calibrate_totals_scale_from_market(lam_h: float, lam_a: float, real_totals:
 
     chosen_pt: Optional[float] = None
     chosen_ov_odd: Optional[float] = None
-    for pref_key in ("2.5", "3.0", "3.5", "1.5", "2.0", "4.0"):
+    for pref_key in ("2.5", "3.5", "1.5", "4.5", "3.0", "5.5"):
         slot = real_totals.get(pref_key) or {}
         if slot.get("over"):
             chosen_pt = float(pref_key)
             chosen_ov_odd = float(slot["over"])
             break
     if chosen_pt is None:
-        for k_str, slot in real_totals.items():
+        for k_str in sorted(real_totals.keys(), key=lambda x: float(x)):
+            slot = real_totals.get(k_str) or {}
             if isinstance(slot, dict) and slot.get("over"):
                 try:
                     chosen_pt = float(k_str)
@@ -1180,7 +1270,7 @@ def _calibrate_totals_scale_from_market(lam_h: float, lam_a: float, real_totals:
     if chosen_pt is None or not chosen_ov_odd or chosen_ov_odd <= 1.01:
         return 1.0
 
-    target_prob = max(0.08, min(0.96, 0.945 / chosen_ov_odd))
+    target_prob = max(0.05, min(0.96, 0.945 / chosen_ov_odd))
 
     def _prob_over_threshold(scale: float) -> float:
         lh = max(0.05, lam_h * scale)
@@ -1203,7 +1293,7 @@ def _calibrate_totals_scale_from_market(lam_h: float, lam_a: float, real_totals:
             return p_strict_gt / max(0.05, 1.0 - p_eq)
         return p_strict_gt
 
-    lo, hi = 0.45, 2.35
+    lo, hi = 0.45, 2.50
     for _ in range(18):
         mid = 0.5 * (lo + hi)
         if _prob_over_threshold(mid) < target_prob:
@@ -1216,8 +1306,8 @@ def _calibrate_totals_scale_from_market(lam_h: float, lam_a: float, real_totals:
 def compute_basic_payload(m: Dict) -> Dict:
     """
     Calcule les espérances de buts (lambda_home, lambda_away), les probabilités FT/HT/Buts/BTTS/Double Chance,
-    intègre les vraies cotes bookmakers français ('h2h' et 'totals') lorsqu'elles sont disponibles,
-    et n'expose dans goals_lines que les seuils réellement ouverts chez les bookmakers FR.
+    intègre les vraies cotes bookmakers français ('h2h', 'totals' et 'alternate_totals') lorsqu'elles sont disponibles,
+    et n'expose dans goals_lines que les seuils réellement ouverts chez les bookmakers FR, triés croissant.
     """
     home = m["home_team"]
     away = m["away_team"]
@@ -1345,16 +1435,10 @@ def compute_basic_payload(m: Dict) -> Dict:
     pmf_a_goals = [_poisson_pmf(j, lam_a_goals) for j in range(max_g + 1)]
 
     p_btts_yes = 0.0
-    p_over_all = {line: 0.0 for line in (0.5, 1.5, 2.5, 3.5, 4.5)}
     for i in range(max_g + 1):
         for j in range(max_g + 1):
-            pr_g = pmf_h_goals[i] * pmf_a_goals[j]
             if i >= 1 and j >= 1:
-                p_btts_yes += pr_g
-            tot_g = i + j
-            for line in p_over_all:
-                if tot_g > line:
-                    p_over_all[line] += pr_g
+                p_btts_yes += pmf_h_goals[i] * pmf_a_goals[j]
 
     p_btts_yes = max(0.06, min(0.94, p_btts_yes))
     p_btts_no = 1.0 - p_btts_yes
@@ -1418,43 +1502,37 @@ def compute_basic_payload(m: Dict) -> Dict:
     dc_x2_prob = round(min(95.5, (pn + p2) * 100), 1)
     dc_12_prob = round(min(95.5, (p1 + p2) * 100), 1)
 
+    # N'expose QUE les seuils réellement présents chez les bookmakers FR, triés par ordre croissant
     goals_lines_payload: Dict[str, Dict] = {}
     if real_totals:
         sorted_real_pts = sorted(real_totals.keys(), key=lambda x: float(x))
         for pt_str in sorted_real_pts:
             real_line = real_totals.get(pt_str) or {}
             pt_val = float(pt_str)
-            p_ov_est = p_over_all.get(pt_val, 0.50)
+            p_ov_est = 0.0
+            for i in range(max_g + 1):
+                for j in range(max_g + 1):
+                    if (i + j) > pt_val:
+                        p_ov_est += pmf_h_goals[i] * pmf_a_goals[j]
+
+            line_entry: Dict = {}
             if real_line.get("over"):
                 ov_odd = round(float(real_line["over"]), 2)
                 pov_clamped = max(0.02, min(0.99, round(0.945 / ov_odd, 3)))
+                line_entry["over"] = ov_odd
+                line_entry["over_prob"] = round(pov_clamped * 100, 1)
             else:
-                pov_clamped = max(0.03, min(0.985, p_ov_est))
-                ov_odd = round(max(1.01, 0.945 / pov_clamped), 2)
+                line_entry["over_prob"] = round(max(0.02, min(0.99, p_ov_est)) * 100, 1)
 
             if real_line.get("under"):
                 un_odd = round(float(real_line["under"]), 2)
                 pun_clamped = max(0.02, min(0.99, round(0.945 / un_odd, 3)))
+                line_entry["under"] = un_odd
+                line_entry["under_prob"] = round(pun_clamped * 100, 1)
             else:
-                pun_clamped = max(0.015, 1.0 - pov_clamped)
-                un_odd = round(max(1.03, 0.945 / pun_clamped), 2)
+                line_entry["under_prob"] = round(max(0.01, 1.0 - p_ov_est) * 100, 1)
 
-            goals_lines_payload[pt_str] = {
-                "over_prob": round(pov_clamped * 100, 1),
-                "under_prob": round(pun_clamped * 100, 1),
-                "over": ov_odd,
-                "under": un_odd,
-            }
-    elif not has_real_odds:
-        for line, p_ov in p_over_all.items():
-            pov_clamped = max(0.03, min(0.985, p_ov))
-            pun_clamped = max(0.015, 1.0 - pov_clamped)
-            goals_lines_payload[str(line)] = {
-                "over_prob": round(pov_clamped * 100, 1),
-                "under_prob": round(pun_clamped * 100, 1),
-                "over": round(max(1.01, 0.945 / pov_clamped), 2),
-                "under": round(max(1.03, 0.945 / pun_clamped), 2),
-            }
+            goals_lines_payload[pt_str] = line_entry
 
     btts_odd_yes = round(max(1.10, 0.93 / p_btts_yes), 2)
     btts_odd_no = round(max(1.10, 0.93 / p_btts_no), 2)
@@ -1467,26 +1545,29 @@ def compute_basic_payload(m: Dict) -> Dict:
     if goals_lines_payload:
         best_goal_opt = None
         for pt_str, entry in goals_lines_payload.items():
-            ov_opt = {
-                "selection": f"Plus de {pt_str} buts",
-                "probability_pct": entry["over_prob"],
-                "odd": entry["over"],
-            }
-            un_opt = {
-                "selection": f"Moins de {pt_str} buts",
-                "probability_pct": entry["under_prob"],
-                "odd": entry["under"],
-            }
-            for opt in (ov_opt, un_opt):
-                if best_goal_opt is None or opt["probability_pct"] > best_goal_opt["probability_pct"]:
-                    best_goal_opt = opt
+            if entry.get("over"):
+                best_ov = {
+                    "selection": f"Plus de {pt_str} buts",
+                    "probability_pct": entry.get("over_prob", 50.0),
+                    "odd": entry["over"],
+                }
+                if best_goal_opt is None or best_ov["probability_pct"] > best_goal_opt["probability_pct"]:
+                    best_goal_opt = best_ov
+            if entry.get("under"):
+                best_un = {
+                    "selection": f"Moins de {pt_str} buts",
+                    "probability_pct": entry.get("under_prob", 50.0),
+                    "odd": entry["under"],
+                }
+                if best_goal_opt is None or best_un["probability_pct"] > best_goal_opt["probability_pct"]:
+                    best_goal_opt = best_un
         if best_goal_opt:
             goals_candidate = {
                 "market": "Nombre de buts (FT)",
                 "selection": best_goal_opt["selection"],
                 "probability_pct": best_goal_opt["probability_pct"],
                 "odd": best_goal_opt["odd"],
-                "context_bias": (1.5 if (is_low_scoring_tie) else 0.0),
+                "context_bias": (1.5 if is_low_scoring_tie else 0.0),
             }
 
     btts_best_prob = round(max(p_btts_yes, p_btts_no) * 100, 1)
@@ -1657,10 +1738,11 @@ def compute_basic_payload(m: Dict) -> Dict:
     gemini_note = f" {m['gemini_tactical_note']}" if m.get("gemini_tactical_note") else ""
     lineup_note = f" {m['gemini_lineup_note']}" if m.get("gemini_lineup_note") else ""
 
-    g25_entry = goals_lines_payload.get("2.5") or next(iter(goals_lines_payload.values()), None)
+    first_gl_key = next(iter(goals_lines_payload.keys()), None)
+    first_gl_entry = goals_lines_payload.get(first_gl_key) if first_gl_key else None
     goals_summary_txt = (
-        f"Buts FT ({next(iter(goals_lines_payload.keys()), '2.5')}) : Over à {g25_entry['over_prob']}% (@{g25_entry['over']}) et BTTS Oui à {round(p_btts_yes*100, 1)}%."
-        if g25_entry
+        f"Buts FT (ligne {first_gl_key}) : Over à {first_gl_entry.get('over_prob', '--')}% (@{first_gl_entry.get('over', '--')}) et BTTS Oui à {round(p_btts_yes*100, 1)}%."
+        if (first_gl_entry and first_gl_entry.get("over"))
         else f"BTTS Oui estimé à {round(p_btts_yes*100, 1)}%."
     )
 
@@ -1690,8 +1772,8 @@ def compute_basic_payload(m: Dict) -> Dict:
     }
     if "2.5" in goals_lines_payload:
         secondary_mkts["goals_25"] = {
-            "over": {"prob": goals_lines_payload["2.5"]["over_prob"], "odd": goals_lines_payload["2.5"]["over"]},
-            "under": {"prob": goals_lines_payload["2.5"]["under_prob"], "odd": goals_lines_payload["2.5"]["under"]},
+            "over": {"prob": goals_lines_payload["2.5"].get("over_prob", 50.0), "odd": goals_lines_payload["2.5"].get("over")},
+            "under": {"prob": goals_lines_payload["2.5"].get("under_prob", 50.0), "odd": goals_lines_payload["2.5"].get("under")},
         }
 
     out = {
