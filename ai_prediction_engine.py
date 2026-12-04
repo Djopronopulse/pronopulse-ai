@@ -1,8 +1,9 @@
 """
 PronoPulse AI - Moteur Backend IA (ESPN Parallèle + Météo Open-Meteo + Absents & Stars + Gemini Search + Modèle Poisson HT/FT)
 Calcule les espérances de buts (lambda_home, lambda_away), les probabilités d'issue (1/N/2) calibrées,
-les lignes de buts & BTTS (avec cotes réelles bookmaker 'totals' via The Odds API), les résultats à la mi-temps (HT),
-un score de confiance sur 100 et une note en étoiles (1 à 5), une analyse détaillée et les 3 paris les plus sûrs par match.
+les lignes de buts & BTTS (avec cotes réelles bookmaker 'totals' via The Odds API et recalibrage auto des lignes),
+les résultats à la mi-temps (HT), un score de confiance sur 100 et une note en étoiles (1 à 5),
+une analyse détaillée et les 3 paris les plus sûrs par match.
 Bascule automatiquement le pronostic principal sur l'option ayant le plus fort taux de confiance
 (Double Chance, buts, BTTS, HT ou 1N2) avec plancher de cote à @1.30 et poids renforcé sur la value (edge).
 Fige les combinés quotidiens de 09h00 dans Supabase (-999998), évalue les résultats FT (WON/LOST),
@@ -58,7 +59,7 @@ GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY", "").strip()
 ODDS_API_KEY = os.environ.get("ODDS_API_KEY", "").strip()
 
 BROWSER_HEADERS = {
-    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/107.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/126.0.0.0",
+    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/126.0.0.0",
     "Accept": "application/json, text/plain, */*",
     "Accept-Language": "fr-FR,fr;q=0.9,en;q=0.8",
 }
@@ -1130,8 +1131,8 @@ def _compute_absent_penalty(absents: List[str], scorers: List[Dict], lineup: Lis
 def compute_basic_payload(m: Dict) -> Dict:
     """
     Calcule les espérances de buts (lambda_home, lambda_away), les probabilités FT/HT/Buts/BTTS/Double Chance,
-    intègre les vraies cotes bookmaker ('h2h' et 'totals') quand disponibles,
-    et sélectionne le pronostic principal avec plancher de cote @1.30 et poids renforcé sur la value.
+    intègre les vraies cotes bookmaker ('h2h' et 'totals') et recalibre les lignes de buts sur la vraie cote +2.5,
+    puis sélectionne le pronostic principal avec plancher de cote @1.30 et poids renforcé sur la value.
     """
     home = m["home_team"]
     away = m["away_team"]
@@ -1275,6 +1276,32 @@ def compute_basic_payload(m: Dict) -> Dict:
     p_btts_yes = max(0.06, min(0.94, p_btts_yes))
     p_btts_no = 1.0 - p_btts_yes
 
+    # Solution A : recalibrage des probabilités de buts sur la vraie cote bookmaker du +2.5
+    real_totals = m.get("bookmaker_totals_real") or {}
+    real_25 = real_totals.get("2.5") or {}
+    market_goals_scale = 1.0
+    if real_25.get("over"):
+        ov25_odd = float(real_25["over"])
+        target_p25 = max(0.15, min(0.94, 0.93 / ov25_odd))
+        cur_p25 = max(0.05, min(0.95, p_over.get(2.5, 0.50)))
+        if cur_p25 > 0.05:
+            ratio_25 = target_p25 / cur_p25
+            market_goals_scale = max(0.75, min(1.50, ratio_25 ** 0.65))
+
+    if market_goals_scale != 1.0:
+        lam_h_cal = lam_h * market_goals_scale
+        lam_a_cal = lam_a * market_goals_scale
+        pmf_h_cal = [_poisson_pmf(i, lam_h_cal) for i in range(max_g + 1)]
+        pmf_a_cal = [_poisson_pmf(j, lam_a_cal) for j in range(max_g + 1)]
+        p_over = {line: 0.0 for line in (0.5, 1.5, 2.5, 3.5, 4.5)}
+        for i in range(max_g + 1):
+            for j in range(max_g + 1):
+                pr = pmf_h_cal[i] * pmf_a_cal[j]
+                tot_g = i + j
+                for line in p_over:
+                    if tot_g > line:
+                        p_over[line] += pr
+
     comb_xg = lam_h + lam_a
     ht_ratio = 0.45 + max(-0.04, min(0.04, (comb_xg - 2.65) * 0.025)) - (0.015 if is_cup else 0.0)
     ht_ratio = max(0.39, min(0.50, ht_ratio))
@@ -1334,7 +1361,6 @@ def compute_basic_payload(m: Dict) -> Dict:
     dc_x2_prob = round(min(95.5, (pn + p2) * 100), 1)
     dc_12_prob = round(min(95.5, (p1 + p2) * 100), 1)
 
-    real_totals = m.get("bookmaker_totals_real") or {}
     goals_lines_payload = {}
     for line, p_ov in p_over.items():
         pt_str = str(float(line))
@@ -1344,7 +1370,7 @@ def compute_basic_payload(m: Dict) -> Dict:
             pov_clamped = max(0.02, min(0.99, round(0.93 / ov_odd, 3)))
         else:
             boost = mismatch_boost if line in (1.5, 2.5) else (mismatch_boost * 0.5 if line == 3.5 else 0.0)
-            pov_clamped = max(0.04, min(0.97, p_ov + boost))
+            pov_clamped = max(0.04, min(0.98, p_ov + boost))
             ov_odd = round(max(1.01, 0.93 / pov_clamped), 2)
 
         if real_line.get("under"):
