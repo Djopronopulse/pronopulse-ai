@@ -494,6 +494,7 @@
                     </div>
                     <div class="flex flex-wrap items-center gap-2">
                         <input id="admin-search-user" type="text" oninput="renderAdminTab()" placeholder="🔍 Filtrer par email ou pseudo..." class="bg-slate-950 border border-slate-700 rounded-xl px-3 py-1.5 text-xs text-white placeholder-slate-400">
+                        <button type="button" onclick="adminForceOddsRefresh()" class="px-3 py-1.5 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/35 border border-emerald-500/40 text-emerald-300 text-xs font-bold cursor-pointer shrink-0">⚡ Forcer refresh cotes</button>
                         <button type="button" onclick="adminResetBilan()" class="px-3 py-1.5 rounded-xl bg-amber-500/20 hover:bg-amber-500/35 border border-amber-500/40 text-amber-300 text-xs font-bold cursor-pointer shrink-0">🔄 Remettre le bilan à 0</button>
                         <button type="button" onclick="loadMatchesData(); loadAdminUsers();" class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-bold text-white cursor-pointer shrink-0">🔄 Actualiser</button>
                     </div>
@@ -2855,6 +2856,27 @@
             renderAdminTab();
         }
 
+        async function adminForceOddsRefresh() {
+            const untilIso = new Date(Date.now() + 15 * 60 * 1000).toISOString();
+            safeSetStorage("pp_force_odds_refresh_until", untilIso);
+            if (!SYSTEM_QUOTA_TELEMETRY) SYSTEM_QUOTA_TELEMETRY = {};
+            SYSTEM_QUOTA_TELEMETRY.force_odds_refresh_until = untilIso;
+
+            if (sbClient && !isSandboxedPreview()) {
+                try {
+                    await sbClient.from("predictions").upsert({
+                        fixture_id: -999999,
+                        match_label: "SYSTEM_API_QUOTA",
+                        payload: SYSTEM_QUOTA_TELEMETRY,
+                        updated_at: new Date().toISOString()
+                    }, { onConflict: "fixture_id" });
+                } catch (e) {}
+            }
+
+            renderAdminQuotaPanel();
+            showToast("Refresh cotes activé (15 min) : lancez le workflow pour ignorer le cache 1h une fois.");
+        }
+
         async function adminManageVip(targetEmail, daysToAdd, newPlan) {
             if (sbClient && !isSandboxedPreview()) {
                 try {
@@ -2924,6 +2946,11 @@
                 ? new Date(q.last_run_utc).toLocaleString("fr-FR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })
                 : "En attente du prochain cron";
 
+            const forceUntilRaw = q.force_odds_refresh_until ? Date.parse(q.force_odds_refresh_until) : 0;
+            const forceActiveBadge = (forceUntilRaw && !isNaN(forceUntilRaw) && forceUntilRaw > Date.now())
+                ? `<span class="px-2 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-500/40 text-emerald-300 text-[10px] font-black">⚡ Refresh cotes armé</span>`
+                : "";
+
             const alertBannerHtml = alerts.length > 0
                 ? `<div class="bg-rose-500/15 border border-rose-500/50 rounded-xl p-3 text-rose-200 space-y-1">
                     <p class="font-black text-rose-300">🚨 ALERTE QUOTA API DÉTECTÉE</p>
@@ -2931,8 +2958,8 @@
                         ${alerts.map(a => `<li>${escapeHtml(a)}</li>`).join("")}
                     </ul>
                    </div>`
-                : `<div class="bg-emerald-500/10 border border-emerald-500/30 rounded-xl px-3 py-2 text-emerald-300 font-semibold flex items-center justify-between gap-2">
-                    <span>✅ Quotas API nominaux (Caches actifs : Odds 60 min • Gemini 6h)</span>
+                : `<div class="bg-emerald-500/10 border border-emerald-500/30 rounded-xl px-3 py-2 text-emerald-300 font-semibold flex flex-wrap items-center justify-between gap-2">
+                    <span class="flex items-center gap-2">✅ Quotas API nominaux (Caches actifs : Odds 60 min • Gemini 6h) ${forceActiveBadge}</span>
                     <span class="text-[11px] text-slate-400">Dernier cron : ${escapeHtml(lastRunStr)}</span>
                    </div>`;
 
