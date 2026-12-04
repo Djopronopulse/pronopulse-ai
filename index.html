@@ -500,7 +500,7 @@
                     </div>
                 </div>
 
-                <!-- Suivi & Alertes Quotas API (The Odds API + Gemini + Cron) -->
+                <!-- Suivi & Alertes Quotas API (The Odds API + Gemini + API-Football + Cron) -->
                 <div id="admin-quota-panel" class="bg-slate-950/95 border border-slate-800 rounded-2xl p-4 space-y-3 text-xs"></div>
 
                 <!-- Compteurs KPI Admin -->
@@ -1447,24 +1447,9 @@
             const odds = m.bookmaker_odds || {};
 
             const options = [
-                {
-                    code: "1",
-                    label: `Victoire ${m.home_team}`,
-                    prob: p1,
-                    odd: Number(odds.home || 2.00)
-                },
-                {
-                    code: "N",
-                    label: "Match Nul",
-                    prob: pn,
-                    odd: Number(odds.draw || 3.40)
-                },
-                {
-                    code: "2",
-                    label: `Victoire ${m.away_team}`,
-                    prob: p2,
-                    odd: Number(odds.away || 3.20)
-                }
+                { code: "1", label: `Victoire ${m.home_team}`, prob: p1, odd: Number(odds.home || 2.00) },
+                { code: "N", label: "Match Nul", prob: pn, odd: Number(odds.draw || 3.40) },
+                { code: "2", label: `Victoire ${m.away_team}`, prob: p2, odd: Number(odds.away || 3.20) }
             ];
 
             const hasAnyProb = options.some(o => o.prob > 0);
@@ -1597,9 +1582,7 @@
             const todayKey = toLocalDayKey(now);
             const tomorrowKey = toLocalDayKey(tomorrow);
 
-            if (koKey === todayKey) {
-                return `Aujourd'hui • ${timeStr}`;
-            }
+            if (koKey === todayKey) return `Aujourd'hui • ${timeStr}`;
             if (koKey === tomorrowKey) {
                 const dayShort = koDate.toLocaleDateString("fr-FR", { day: "2-digit", month: "2-digit" });
                 return `Demain ${dayShort} • ${timeStr}`;
@@ -1627,12 +1610,8 @@
             const tomorrowKey = toLocalDayKey(tomorrow);
             const labelText = formatMatchScheduleText(m);
 
-            if (koKey === todayKey) {
-                return `<span class="px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 font-bold">🕒 ${labelText}</span>`;
-            }
-            if (koKey === tomorrowKey) {
-                return `<span class="px-2 py-0.5 rounded-full bg-sky-500/15 border border-sky-500/30 text-sky-300 font-bold">📅 ${labelText}</span>`;
-            }
+            if (koKey === todayKey) return `<span class="px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 font-bold">🕒 ${labelText}</span>`;
+            if (koKey === tomorrowKey) return `<span class="px-2 py-0.5 rounded-full bg-sky-500/15 border border-sky-500/30 text-sky-300 font-bold">📅 ${labelText}</span>`;
             return `<span class="px-2 py-0.5 rounded-full bg-slate-800 text-slate-300 font-bold">📅 ${labelText}</span>`;
         }
 
@@ -2671,14 +2650,7 @@
                             sLost++;
                         }
                     });
-                    singlesDays.push({
-                        iso,
-                        label: shortLabel,
-                        units: sNet,
-                        won: sWon,
-                        lost: sLost,
-                        hasPending: false
-                    });
+                    singlesDays.push({ iso, label: shortLabel, units: sNet, won: sWon, lost: sLost, hasPending: false });
 
                     const dayCombos = displayCombos.filter(c => c.date === iso);
                     let cNet = 0;
@@ -2941,6 +2913,22 @@
             const geminiPct = Math.min(100, Math.round((geminiCallsMonth / geminiFreeLimit) * 100));
             const geminiExhausted = Boolean(q.gemini_quota_exhausted);
 
+            const apifbEnabled = Boolean(q.apifootball_enabled);
+            const apifbDailyLimit = Number(q.apifootball_daily_limit || 100);
+            const apifbRemRaw = q.apifootball_remaining_daily;
+            const apifbRemNum = (apifbRemRaw !== null && apifbRemRaw !== undefined && /^\d+$/.test(String(apifbRemRaw)))
+                ? parseInt(String(apifbRemRaw), 10)
+                : null;
+            const apifbCallsDay = Number(q.apifootball_calls_day || 0);
+            const apifbUsedRun = Number(q.apifootball_used_this_run || 0);
+            const apifbEnriched = Number(q.apifootball_matches_enriched || 0);
+            const apifbLimMin = q.apifootball_limit_per_minute;
+            const apifbRemMin = q.apifootball_remaining_per_minute;
+            const apifbUsedEst = apifbRemNum !== null
+                ? Math.max(0, apifbDailyLimit - apifbRemNum)
+                : apifbCallsDay;
+            const apifbPct = Math.min(100, Math.round((apifbUsedEst / Math.max(1, apifbDailyLimit)) * 100));
+
             const alerts = Array.isArray(q.alerts) ? q.alerts : [];
             const lastRunStr = q.last_run_utc
                 ? new Date(q.last_run_utc).toLocaleString("fr-FR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })
@@ -2965,34 +2953,55 @@
 
             panel.innerHTML = `
                 <div class="flex flex-wrap items-center justify-between gap-2">
-                    <h3 class="font-extrabold text-sm text-white">📡 Suivi &amp; Alertes Quotas API (Mensuel)</h3>
+                    <h3 class="font-extrabold text-sm text-white">📡 Suivi &amp; Alertes Quotas API</h3>
                     <span class="text-[11px] text-slate-400">Cadence GitHub Actions : toutes les 30 min</span>
                 </div>
                 ${alertBannerHtml}
-                <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+                <div class="grid grid-cols-1 lg:grid-cols-3 gap-3">
                     <div class="bg-slate-900/90 border border-slate-800 rounded-xl p-3.5 space-y-2">
-                        <div class="flex items-center justify-between">
-                            <span class="font-extrabold text-sky-300">📊 The Odds API (Forfait 20 000 crédits)</span>
-                            <span class="font-black text-white">${oddsRemNum !== null ? oddsRemNum.toLocaleString("fr-FR") + " restants" : oddsUsedMonth + " utilisés"}</span>
+                        <div class="flex items-center justify-between gap-2">
+                            <span class="font-extrabold text-sky-300">📊 The Odds API (20 000/mois)</span>
+                            <span class="font-black text-white shrink-0">${oddsRemNum !== null ? oddsRemNum.toLocaleString("fr-FR") + " restants" : oddsUsedMonth + " utilisés"}</span>
                         </div>
                         <div class="w-full h-2 bg-slate-800 rounded-full overflow-hidden">
                             <div style="width:${oddsPct}%" class="h-full ${oddsPct >= 85 ? 'bg-rose-500' : (oddsPct >= 65 ? 'bg-amber-400' : 'bg-sky-400')}"></div>
                         </div>
                         <p class="text-[11px] text-slate-400">
-                            Consommation : <strong class="text-slate-200">${oddsUsedMonth.toLocaleString("fr-FR")} / ${oddsLimit.toLocaleString("fr-FR")}</strong> (${oddsPct}%) • Dernier run : ${Number(q.odds_calls_last_run || 0)} req (cache hits : ${Number(q.odds_cache_hits || 0)})
+                            Conso : <strong class="text-slate-200">${oddsUsedMonth.toLocaleString("fr-FR")} / ${oddsLimit.toLocaleString("fr-FR")}</strong> (${oddsPct}%) • Run : ${Number(q.odds_calls_last_run || 0)} req (cache : ${Number(q.odds_cache_hits || 0)})
                         </p>
                     </div>
 
                     <div class="bg-slate-900/90 border border-slate-800 rounded-xl p-3.5 space-y-2">
-                        <div class="flex items-center justify-between">
-                            <span class="font-extrabold text-emerald-300">🧠 Gemini API (Budget 15 €/mois + 5 000 Search)</span>
-                            <span class="font-black ${geminiExhausted ? 'text-rose-400' : 'text-white'}">${geminiExhausted ? 'ÉPUISÉ (429)' : geminiCallsMonth.toLocaleString("fr-FR") + ' / ' + geminiFreeLimit.toLocaleString("fr-FR")}</span>
+                        <div class="flex items-center justify-between gap-2">
+                            <span class="font-extrabold text-emerald-300">🧠 Gemini API (5 000 Search)</span>
+                            <span class="font-black shrink-0 ${geminiExhausted ? 'text-rose-400' : 'text-white'}">${geminiExhausted ? 'ÉPUISÉ (429)' : geminiCallsMonth.toLocaleString("fr-FR") + ' / ' + geminiFreeLimit.toLocaleString("fr-FR")}</span>
                         </div>
                         <div class="w-full h-2 bg-slate-800 rounded-full overflow-hidden">
                             <div style="width:${geminiPct}%" class="h-full ${geminiExhausted || geminiPct >= 90 ? 'bg-rose-500' : (geminiPct >= 70 ? 'bg-amber-400' : 'bg-emerald-400')}"></div>
                         </div>
                         <p class="text-[11px] text-slate-400">
-                            Recherches Search gratuites : <strong class="text-slate-200">${geminiPct}%</strong> utilisées • Dernier run : ${Number(q.gemini_calls_last_run || 0)} appel(s) (cache hits : ${Number(q.gemini_cache_hits || 0)})
+                            Utilisé : <strong class="text-slate-200">${geminiPct}%</strong> • Run : ${Number(q.gemini_calls_last_run || 0)} appel(s) (cache : ${Number(q.gemini_cache_hits || 0)})
+                        </p>
+                    </div>
+
+                    <div class="bg-slate-900/90 border border-slate-800 rounded-xl p-3.5 space-y-2">
+                        <div class="flex items-center justify-between gap-2">
+                            <span class="font-extrabold text-amber-300">⚽ API-Football (Secours 2.5)</span>
+                            <span class="font-black shrink-0 ${apifbEnabled ? 'text-white' : 'text-slate-400'}">${
+                                !apifbEnabled
+                                    ? "Clé absente"
+                                    : (apifbRemNum !== null ? apifbRemNum + " / " + apifbDailyLimit + " /j" : apifbCallsDay + " / " + apifbDailyLimit + " /j")
+                            }</span>
+                        </div>
+                        <div class="w-full h-2 bg-slate-800 rounded-full overflow-hidden">
+                            <div style="width:${apifbPct}%" class="h-full ${apifbPct >= 85 ? 'bg-rose-500' : (apifbPct >= 65 ? 'bg-amber-400' : 'bg-amber-300')}"></div>
+                        </div>
+                        <p class="text-[11px] text-slate-400">
+                            Run : <strong class="text-slate-200">${apifbUsedRun}</strong> req • Complétés (2.5) : <strong class="text-emerald-300">+${apifbEnriched}</strong>${
+                                (apifbRemMin !== null && apifbRemMin !== undefined)
+                                    ? ` • Min : ${escapeHtml(String(apifbRemMin))}${apifbLimMin ? "/" + escapeHtml(String(apifbLimMin)) : ""}`
+                                    : ""
+                            }
                         </p>
                     </div>
                 </div>
