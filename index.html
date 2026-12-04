@@ -656,7 +656,7 @@
         </div>
     </div>
 <!-- ==================== [FIN BLOC 9 : MODALES & PIED DE PAGE LEGAL] ==================== -->
-    <!-- ==================== [DEBUT BLOC 10 : LOGIQUE JAVASCRIPT & SUPABASE] ==================== -->
+<!-- ==================== [DEBUT BLOC 10 : LOGIQUE JAVASCRIPT & SUPABASE] ==================== -->
     <script>
         // ==================== [DEBUT SOUS-BLOC 10A : CONFIG, ETAT GLOBAL & AUTHENTIFICATION] ====================
         const MEMORY_STORAGE = {};
@@ -2933,18 +2933,18 @@
 
                     <div class="bg-slate-900/90 border border-slate-800 rounded-xl p-3.5 space-y-2">
                         <div class="flex items-center justify-between gap-2">
-                            <span class="font-extrabold text-amber-300">⚽ API-Football (7 500/j)</span>
+                            <span class="font-extrabold text-amber-300">⚽ API-Football (7 500/jour)</span>
                             <span class="font-black shrink-0 ${apifbEnabled ? 'text-white' : 'text-slate-400'}">${
                                 !apifbEnabled
                                     ? "Clé absente"
-                                    : (apifbRemNum !== null ? apifbRemNum.toLocaleString("fr-FR") + " / " + apifbDailyLimit.toLocaleString("fr-FR") + " /j" : apifbCallsDay + " / " + apifbDailyLimit.toLocaleString("fr-FR") + " /j")
+                                    : (apifbRemNum !== null ? apifbRemNum.toLocaleString("fr-FR") + " restants" : apifbUsedEst.toLocaleString("fr-FR") + " / " + apifbDailyLimit.toLocaleString("fr-FR"))
                             }</span>
                         </div>
                         <div class="w-full h-2 bg-slate-800 rounded-full overflow-hidden">
                             <div style="width:${apifbPct}%" class="h-full ${apifbPct >= 85 ? 'bg-rose-500' : (apifbPct >= 65 ? 'bg-amber-400' : 'bg-amber-300')}"></div>
                         </div>
                         <p class="text-[11px] text-slate-400">
-                            Run : <strong class="text-slate-200">${apifbUsedRun}</strong> req • Complétés (2.5) : <strong class="text-emerald-300">+${apifbEnriched}</strong>${
+                            Conso : <strong class="text-slate-200">${apifbUsedEst.toLocaleString("fr-FR")} / ${apifbDailyLimit.toLocaleString("fr-FR")}</strong> (${apifbPct}%) • Run : ${apifbUsedRun} req (+${apifbEnriched} matchs 2.5)${
                                 (apifbRemMin !== null && apifbRemMin !== undefined)
                                     ? ` • Min : ${escapeHtml(String(apifbRemMin))}${apifbLimMin ? "/" + escapeHtml(String(apifbLimMin)) : ""}`
                                     : ""
