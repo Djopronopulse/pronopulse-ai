@@ -309,7 +309,7 @@
                         <div class="flex items-center justify-between gap-2">
                             <div>
                                 <h3 class="text-base font-extrabold text-purple-300">⚽ Combiné Buts &amp; Spectacle</h3>
-                                <p class="text-[11px] text-slate-400">Sélections +1.5 / +2.5 buts et BTTS Oui</p>
+                                <p class="text-[11px] text-slate-400">Sélections buts et BTTS Oui selon les marchés disponibles</p>
                             </div>
                             <span id="goals-combo-badge" class="px-2.5 py-0.5 rounded-full bg-purple-400 text-slate-950 font-black text-xs">Cote --</span>
                         </div>
@@ -893,6 +893,9 @@
                         over: { prob: 61, odd: 1.72 },
                         under: { prob: 39, odd: 2.10 }
                     },
+                    goals_lines: {
+                        "2.5": { over_prob: 61.0, under_prob: 39.0, over: 1.72, under: 2.10 }
+                    },
                     btts: {
                         yes: { prob: 57, odd: 1.78 },
                         no: { prob: 43, odd: 1.98 }
@@ -943,6 +946,9 @@
                         over: { prob: 63, odd: 1.76 },
                         under: { prob: 37, odd: 2.05 }
                     },
+                    goals_lines: {
+                        "2.5": { over_prob: 63.0, under_prob: 37.0, over: 1.76, under: 2.05 }
+                    },
                     btts: {
                         yes: { prob: 66, odd: 1.65 },
                         no: { prob: 34, odd: 2.15 }
@@ -959,7 +965,7 @@
                 locked: false,
                 league: "Bundesliga • Allemagne",
                 home_team: "Bayern Munich",
-                away_team: "Borussia Dortmund",
+                away_team: "SC Paderborn 07",
                 kickoff: new Date(Date.now() + 7 * 3600 * 1000).toISOString(),
                 venue: "Allianz Arena",
                 status_short: "NS",
@@ -970,38 +976,41 @@
                 confidence_score: 81,
                 stars: 5,
                 recommended_pick: "Victoire Bayern Munich",
-                bookmaker_odd: 1.48,
-                final_probabilities: { "1": "69.0%", "N": "17.5%", "2": "13.5%" },
-                bookmaker_odds: { home: 1.48, draw: 4.30, away: 5.80 },
+                bookmaker_odd: 1.10,
+                final_probabilities: { "1": "86.0%", "N": "9.0%", "2": "5.0%" },
+                bookmaker_odds: { home: 1.10, draw: 8.50, away: 18.0 },
                 top_3_safe_bets: [
-                    { market: "Double Chance", selection: "Double Chance Bayern Munich ou Nul (1X)", probability_pct: 86.5, odd: 1.15, stars: 5 },
-                    { market: "Nombre de buts (FT)", selection: "Plus de 2.5 buts", probability_pct: 70.0, odd: 1.55, stars: 4 },
-                    { market: "Issue du match (1N2)", selection: "Victoire Bayern Munich", probability_pct: 69.0, odd: 1.48, stars: 4 }
+                    { market: "Issue du match (1N2)", selection: "Victoire Bayern Munich", probability_pct: 86.0, odd: 1.10, stars: 5 },
+                    { market: "Nombre de buts (FT)", selection: "Plus de 2.5 buts", probability_pct: 84.0, odd: 1.12, stars: 5 },
+                    { market: "Double Chance", selection: "Double Chance Bayern Munich ou Nul (1X)", probability_pct: 95.0, odd: 1.02, stars: 5 }
                 ],
                 weather_summary: "Frais à Munich (9°C, pelouse hybride parfaite).",
                 home_absents: ["Hiroki Ito (pied)"],
-                away_absents: ["Niklas Süle (cheville)", "Karim Adeyemi (cuisse)"],
-                tactical_context: "Domination territoriale constante du Bayern à l'Allianz Arena face à un Borussia moins solide à l'extérieur.",
+                away_absents: ["Niklas Süle (cheville)"],
+                tactical_context: "Domination territoriale constante du Bayern à l'Allianz Arena et fort potentiel offensif.",
                 secondary_markets: {
                     double_chance: {
-                        "1X": { prob: 86.5, odd: 1.15 },
-                        "12": { prob: 82.5, odd: 1.20 },
-                        "X2": { prob: 31.0, odd: 2.35 }
+                        "1X": { prob: 95.0, odd: 1.02 },
+                        "12": { prob: 91.0, odd: 1.04 },
+                        "X2": { prob: 14.0, odd: 5.50 }
                     },
                     goals_25: {
-                        over: { prob: 70, odd: 1.55 },
-                        under: { prob: 30, odd: 2.35 }
+                        over: { prob: 84.0, odd: 1.12 },
+                        under: { prob: 16.0, odd: 4.80 }
+                    },
+                    goals_lines: {
+                        "2.5": { over_prob: 84.0, under_prob: 16.0, over: 1.12, under: 4.80 }
                     },
                     btts: {
-                        yes: { prob: 62, odd: 1.68 },
-                        no: { prob: 38, odd: 2.10 }
+                        yes: { prob: 52, odd: 1.85 },
+                        no: { prob: 48, odd: 1.90 }
                     }
                 },
                 goalscorers_list: [
-                    { player: "Harry Kane", team: "Bayern Munich", odd: 1.95, prob: 47 },
-                    { player: "Jamal Musiala", team: "Bayern Munich", odd: 2.75, prob: 33 }
+                    { player: "Harry Kane", team: "Bayern Munich", odd: 1.65, prob: 55 },
+                    { player: "Jamal Musiala", team: "Bayern Munich", odd: 2.35, prob: 39 }
                 ],
-                ai_reasoning: "Domination territoriale à Munich et rythme de buts très élevé."
+                ai_reasoning: "Domination territoriale à Munich et rythme de buts élevé."
             },
             {
                 fixture_id: 9001,
@@ -1493,7 +1502,8 @@
             const pn = parseFloat(String(fp["N"] || "0").replace("%", "")) || 0;
             const p2 = parseFloat(String(fp["2"] || "0").replace("%", "")) || 0;
             const dc = (m.secondary_markets && m.secondary_markets.double_chance) || {};
-            const g25 = ((m.secondary_markets && m.secondary_markets.goals_25) || {}).over || {};
+            const gLines = (m.secondary_markets && m.secondary_markets.goals_lines) || {};
+            const firstGL = Object.values(gLines)[0] || {};
             const btts = ((m.secondary_markets && m.secondary_markets.btts) || {}).yes || {};
 
             const candidates = [
@@ -1509,12 +1519,12 @@
                     probNum: Number((dc["X2"] && dc["X2"].prob) || Math.min(95, pn + p2) || 55),
                     odd: Number((dc["X2"] && dc["X2"].odd) || 1.55)
                 },
-                {
+                ...(firstGL.over ? [{
                     market: "Buts (FT)",
-                    selection: "Plus de 2.5 buts",
-                    probNum: Number(g25.prob || 55),
-                    odd: Number(g25.odd || 1.80)
-                },
+                    selection: `Plus de ${Object.keys(gLines)[0]} buts`,
+                    probNum: Number(firstGL.over_prob || 55),
+                    odd: Number(firstGL.over)
+                }] : []),
                 {
                     market: "BTTS",
                     selection: "Les 2 équipes marquent : Oui",
@@ -1546,7 +1556,9 @@
             const p1 = fp["1"] || "--";
             const pn = fp["N"] || "--";
             const p2 = fp["2"] || "--";
-            const g25 = ((m.secondary_markets || {}).goals_25 || {}).over || {};
+            const gLines = (m.secondary_markets || {}).goals_lines || {};
+            const firstPt = Object.keys(gLines).sort((a, b) => parseFloat(a) - parseFloat(b))[0];
+            const firstGL = firstPt ? gLines[firstPt] : null;
             const btts = ((m.secondary_markets || {}).btts || {}).yes || {};
             const leagueStr = String(m.league || "championnat");
             const isCup = /coupe|cup|pokal|copa|coppa/i.test(leagueStr);
@@ -1557,8 +1569,12 @@
                 ? rawReason
                 : `${isCup ? "Affiche à élimination directe en " : "Rencontre de "}${leagueStr} opposant ${m.home_team} à ${m.away_team} (${m.venue || "stade officiel"}). Le modèle statistique estime les probabilités du temps réglementaire à ${p1} pour ${m.home_team}, ${pn} pour le match nul et ${p2} pour ${m.away_team}, avec une sélection orientée vers « ${m.recommended_pick || "Analyse IA"} » (indice de confiance ${m.confidence_grade || "B"}).`;
 
+            const goalsPart = firstGL && firstGL.over
+                ? `Plus de ${firstPt} buts estimé à ${firstGL.over_prob}% (@${Number(firstGL.over).toFixed(2)}) et BTTS Oui à ${btts.prob || 56}% (@${Number(btts.odd || 1.78).toFixed(2)}). `
+                : `BTTS Oui estimé à ${btts.prob || 56}% (@${Number(btts.odd || 1.78).toFixed(2)}). `;
+
             const tactical = String(m.tactical_context || "").trim() ||
-                `${isCup ? "Spécificité Coupe : les rotations d'effectif et la gestion du temps réglementaire pèsent fortement sur le rythme du match. " : ""}Lecture des marchés secondaires : la probabilité de voir plus de 2.5 buts est évaluée à ${g25.prob || 55}% (@${Number(g25.odd || 1.80).toFixed(2)}) et celle des deux équipes qui marquent à ${btts.prob || 56}% (@${Number(btts.odd || 1.78).toFixed(2)}). Vérifiez les compositions officielles 1h avant le coup d'envoi.`;
+                `${isCup ? "Spécificité Coupe : les rotations d'effectif et la gestion du temps réglementaire pèsent fortement sur le rythme du match. " : ""}Lecture des marchés secondaires : ${goalsPart}Vérifiez les compositions officielles 1h avant le coup d'envoi.`;
 
             return { mainSummary, tactical };
         }
@@ -1828,7 +1844,6 @@
                 : "Horaire à confirmer";
             const fp = m.final_probabilities || { "1": "--", "N": "--", "2": "--" };
             const odds1n2 = m.bookmaker_odds || { home: 2.0, draw: 3.4, away: 3.5 };
-            const g25 = (m.secondary_markets && m.secondary_markets.goals_25) || {};
             const gAll = (m.secondary_markets && m.secondary_markets.goals_lines) || {};
             const btts = (m.secondary_markets && m.secondary_markets.btts) || {};
             const scorers = buildFullGoalscorersList(m);
@@ -1841,13 +1856,17 @@
             const top3Safe = getTop3SafeBetsForMatch(m);
             const simple1N2 = getSimple1N2PickForMatch(m);
 
-            const goalLines = [
-                { line: "0.5", over: (gAll["0.5"] && gAll["0.5"].over) || 1.08, under: (gAll["0.5"] && gAll["0.5"].under) || 7.50 },
-                { line: "1.5", over: (gAll["1.5"] && gAll["1.5"].over) || 1.32, under: (gAll["1.5"] && gAll["1.5"].under) || 3.25 },
-                { line: "2.5", over: (gAll["2.5"] && gAll["2.5"].over) || (g25.over && g25.over.odd) || 1.80, under: (gAll["2.5"] && gAll["2.5"].under) || (g25.under && g25.under.odd) || 1.95 },
-                { line: "3.5", over: (gAll["3.5"] && gAll["3.5"].over) || 2.85, under: (gAll["3.5"] && gAll["3.5"].under) || 1.40 },
-                { line: "4.5", over: (gAll["4.5"] && gAll["4.5"].over) || 5.20, under: (gAll["4.5"] && gAll["4.5"].under) || 1.15 }
-            ];
+            const goalLines = Object.keys(gAll)
+                .sort((a, b) => parseFloat(a) - parseFloat(b))
+                .filter(pt => gAll[pt] && (gAll[pt].over || gAll[pt].under))
+                .map(pt => ({
+                    line: pt,
+                    over: gAll[pt].over,
+                    under: gAll[pt].under
+                }));
+
+            const hasBttsYes = Boolean(btts.yes && btts.yes.odd);
+            const hasBttsNo = Boolean(btts.no && btts.no.odd);
 
             body.innerHTML = `
                 <div class="space-y-2">
@@ -1893,11 +1912,10 @@
                     </div>
                 </div>
 
-                <!-- Case Pari Simple 1N2 (Outsiders / Issue sèche — Hors Bilan) -->
+                <!-- Case Pari Simple 1N2 (Outsiders / Issue sèche) -->
                 <div class="bg-slate-950/90 border border-amber-500/30 rounded-2xl p-4 space-y-2">
                     <div class="flex flex-wrap items-center justify-between gap-2">
                         <h4 class="font-extrabold text-amber-300 text-sm">🎲 Pari Simple 1N2 (Outsiders &amp; Issue Sèche)</h4>
-                        <span class="px-2 py-0.5 rounded-full bg-slate-900 border border-slate-700 text-[10px] font-bold text-slate-300">Hors bilan officiel</span>
                     </div>
                     <div class="bg-slate-900/90 border border-slate-800 rounded-xl p-3 flex flex-wrap items-center justify-between gap-3">
                         <div class="space-y-1">
@@ -1963,29 +1981,27 @@
                     </div>
                 </div>` : ""}
 
+                ${goalLines.length > 0 ? `
                 <div class="space-y-2">
-                    <p class="font-extrabold text-white">⚽ Nombre de buts (+0.5 à +4.5 / -0.5 à -4.5)</p>
-                    <div class="grid grid-cols-2 sm:grid-cols-5 gap-2">
+                    <p class="font-extrabold text-white">⚽ Nombre de buts (seuils disponibles bookmaker)</p>
+                    <div class="grid grid-cols-2 sm:grid-cols-${Math.min(5, goalLines.length)} gap-2">
                         ${goalLines.map(gl => `
                             <div class="space-y-1.5">
-                                <div class="p-2 rounded-xl bg-slate-900 border border-slate-800 text-emerald-300 font-bold text-center">
-                                    +${gl.line} • @${Number(gl.over).toFixed(2)}
-                                </div>
-                                <div class="p-2 rounded-xl bg-slate-900 border border-slate-800 text-sky-300 font-bold text-center">
-                                    -${gl.line} • @${Number(gl.under).toFixed(2)}
-                                </div>
+                                ${gl.over ? `<div class="p-2 rounded-xl bg-slate-900 border border-slate-800 text-emerald-300 font-bold text-center">+${escapeHtml(gl.line)} • @${Number(gl.over).toFixed(2)}</div>` : ""}
+                                ${gl.under ? `<div class="p-2 rounded-xl bg-slate-900 border border-slate-800 text-sky-300 font-bold text-center">-${escapeHtml(gl.line)} • @${Number(gl.under).toFixed(2)}</div>` : ""}
                             </div>
                         `).join("")}
                     </div>
-                </div>
+                </div>` : ""}
 
+                ${(hasBttsYes || hasBttsNo) ? `
                 <div class="space-y-2">
                     <p class="font-extrabold text-white">🥅 Les deux équipes marquent</p>
                     <div class="grid grid-cols-2 gap-2">
-                        <div class="p-2 rounded-xl bg-slate-900 border border-slate-800 text-center font-bold text-slate-200">Oui • @${Number((btts.yes && btts.yes.odd) || 1.78).toFixed(2)}</div>
-                        <div class="p-2 rounded-xl bg-slate-900 border border-slate-800 text-center font-bold text-slate-200">Non • @${Number((btts.no && btts.no.odd) || 1.98).toFixed(2)}</div>
+                        ${hasBttsYes ? `<div class="p-2 rounded-xl bg-slate-900 border border-slate-800 text-center font-bold text-slate-200">Oui • @${Number(btts.yes.odd).toFixed(2)}</div>` : ""}
+                        ${hasBttsNo ? `<div class="p-2 rounded-xl bg-slate-900 border border-slate-800 text-center font-bold text-slate-200">Non • @${Number(btts.no.odd).toFixed(2)}</div>` : ""}
                     </div>
-                </div>
+                </div>` : ""}
 
                 <div class="space-y-2">
                     <p class="font-extrabold text-white">👟 Buteurs du match (liste complète — ${scorers.length} options)</p>
@@ -2193,19 +2209,36 @@
                     };
                 }).filter(x => x.odd >= 1.15 && x.odd <= 1.75).slice(0, legsCount);
 
-                const goalsLegs = activePool.map(m => {
-                    const g25 = ((m.secondary_markets || {}).goals_25 || {}).over || {};
-                    const btts = ((m.secondary_markets || {}).btts || {}).yes || {};
-                    const useOver = Number(g25.prob || 55) >= Number(btts.prob || 54);
-                    return {
-                        fixture_id: m.fixture_id,
-                        kickoff: m.kickoff || "",
-                        match: `${m.home_team} - ${m.away_team}`,
-                        pick: useOver ? "Plus de 2.5 buts" : "Les 2 équipes marquent : Oui",
-                        odd: Number(useOver ? (g25.odd || 1.78) : (btts.odd || 1.75)),
-                        grade: m.confidence_grade || "B"
-                    };
-                }).slice(0, legsCount);
+                const goalsLegs = [];
+                for (const m of activePool) {
+                    const sec = m.secondary_markets || {};
+                    const gLines = sec.goals_lines || {};
+                    const sortedPts = Object.keys(gLines).sort((a, b) => parseFloat(a) - parseFloat(b));
+                    const firstPt = sortedPts[0];
+                    const gEntry = firstPt ? gLines[firstPt] : null;
+                    const bttsY = (sec.btts || {}).yes || {};
+                    if (gEntry && gEntry.over) {
+                        const useOver = Number(gEntry.over_prob || 55.0) >= Number(bttsY.prob || 54.0);
+                        goalsLegs.push({
+                            fixture_id: m.fixture_id,
+                            kickoff: m.kickoff || "",
+                            match: `${m.home_team} - ${m.away_team}`,
+                            pick: useOver ? `Plus de ${firstPt} buts` : "Les 2 équipes marquent : Oui",
+                            odd: Number(useOver ? gEntry.over : (bttsY.odd || 1.75)),
+                            grade: m.confidence_grade || "B"
+                        });
+                    } else if (bttsY.odd) {
+                        goalsLegs.push({
+                            fixture_id: m.fixture_id,
+                            kickoff: m.kickoff || "",
+                            match: `${m.home_team} - ${m.away_team}`,
+                            pick: "Les 2 équipes marquent : Oui",
+                            odd: Number(bttsY.odd),
+                            grade: m.confidence_grade || "B"
+                        });
+                    }
+                    if (goalsLegs.length >= legsCount) break;
+                }
 
                 const mixLegs = activePool
                     .filter(m => Number(m.bookmaker_odd || 1.8) >= 1.55 && Number(m.bookmaker_odd || 1.8) <= 2.50)
