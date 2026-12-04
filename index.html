@@ -3057,8 +3057,7 @@
                                 ...(row.payload || {})
                             }))
                             .filter(m => isOfficialSupportedLeague(m.league));
-                        const activeRows = parsedRows.filter(m => m.status_short !== "FT");
-                        if (activeRows.length > 0) {
+                        if (parsedRows.length > 0) {
                             ALL_MATCHES = parsedRows;
                         } else {
                             document.getElementById("demo-banner")?.classList.remove("hidden");
