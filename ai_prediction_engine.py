@@ -41,6 +41,14 @@ FRENCH_BOOKMAKER_KEYS = {
     "netbet_fr",
 }
 
+# Bookmakers internationaux "Sharp" utilisés uniquement comme référence de probabilité réelle (jamais affichés)
+SHARP_BOOKMAKER_KEYS = {
+    "pinnacle",
+    "betfair_ex_eu",
+    "matchbook",
+    "sbobet",
+}
+
 # Réglages d'ajustement par marché (modifiable selon les retours du bilan réel)
 MARKET_BIAS_OVERRIDES: Dict[str, float] = {
     "Issue du match (1N2)": -1.5,
@@ -1380,6 +1388,14 @@ def fetch_all_matches(max_matches: int = 350, existing_predictions: Optional[Dic
         prev_lineups_confirmed = bool(prev_pl.get("lineups_confirmed"))
         m["lineup_just_confirmed"] = bool(summary_info["lineups_confirmed"] and not prev_lineups_confirmed)
 
+        # Conserve la première sélection et cote publiée pour calculer la CLV (Closing Line Value)
+        if prev_pl.get("initial_pick") and prev_pl.get("initial_pick_odd"):
+            m["initial_pick"] = prev_pl["initial_pick"]
+            m["initial_pick_odd"] = float(prev_pl["initial_pick_odd"])
+        elif prev_pl.get("recommended_pick") and prev_pl.get("bookmaker_odd"):
+            m["initial_pick"] = prev_pl["recommended_pick"]
+            m["initial_pick_odd"] = float(prev_pl["bookmaker_odd"])
+
         # Conserve les cotes d'ouverture si déjà enregistrées
         if isinstance(prev_pl.get("opening_odds"), dict) and prev_pl["opening_odds"].get("home"):
             m["opening_odds"] = prev_pl["opening_odds"]
@@ -1546,6 +1562,8 @@ def fetch_all_matches(max_matches: int = 350, existing_predictions: Optional[Dic
                     m["bookmaker_dispersion_pct"] = float(cached_odds["dispersion_pct"])
                 if cached_odds.get("bookmaker_count") is not None:
                     m["bookmaker_count"] = int(cached_odds["bookmaker_count"])
+                if isinstance(cached_odds.get("sharp_odds"), dict) and cached_odds["sharp_odds"].get("home"):
+                    m["sharp_odds_real"] = cached_odds["sharp_odds"]
                 m["odds_cache"] = cached_odds
                 API_USAGE_STATS["odds_cache_hits"] += 1
                 real_odds_applied += 1
@@ -1559,7 +1577,7 @@ def fetch_all_matches(max_matches: int = 350, existing_predictions: Optional[Dic
                         f"https://api.the-odds-api.com/v4/sports/{sp_key}/odds",
                         params={
                             "apiKey": ODDS_API_KEY,
-                            "regions": "fr",
+                            "regions": "fr,eu",
                             "markets": "h2h,totals",
                             "oddsFormat": "decimal",
                         },
@@ -1602,9 +1620,38 @@ def fetch_all_matches(max_matches: int = 350, existing_predictions: Optional[Dic
                 if match_h and match_a:
                     all_bms = ev_o.get("bookmakers") or []
                     fr_bms = [bm for bm in all_bms if (bm.get("key") or "").lower() in FRENCH_BOOKMAKER_KEYS]
+                    sharp_bms = [bm for bm in all_bms if (bm.get("key") or "").lower() in SHARP_BOOKMAKER_KEYS]
                     selected_bms = fr_bms if fr_bms else all_bms
                     if not selected_bms:
                         break
+
+                    # Extraction des cotes Sharp (Pinnacle / Betfair) uniquement pour le benchmark de probabilité réelle
+                    sh_h, sh_d, sh_a = [], [], []
+                    for sbm in sharp_bms:
+                        for smkt in sbm.get("markets") or []:
+                            if smkt.get("key") != "h2h":
+                                continue
+                            for oc in smkt.get("outcomes") or []:
+                                oc_raw = (oc.get("name") or "").lower().strip()
+                                oc_norm = _norm_team(oc.get("name") or "")
+                                price = oc.get("price")
+                                if not isinstance(price, (int, float)) or price <= 1.01:
+                                    continue
+                                if oc_norm == "draw" or "nul" in oc_raw or "draw" in oc_raw:
+                                    sh_d.append(float(price))
+                                elif (h_full and (h_full in oc_raw or oc_raw in h_full)) or (len(h_n) >= 3 and (oc_norm in h_n or h_n in oc_norm)):
+                                    sh_h.append(float(price))
+                                elif (a_full and (a_full in oc_raw or oc_raw in a_full)) or (len(a_n) >= 3 and (oc_norm in a_n or a_n in oc_norm)):
+                                    sh_a.append(float(price))
+                    sharp_odds_obj = (
+                        {
+                            "home": round(sum(sh_h) / len(sh_h), 3),
+                            "draw": round(sum(sh_d) / len(sh_d), 3) if sh_d else 3.50,
+                            "away": round(sum(sh_a) / len(sh_a), 3),
+                        }
+                        if (sh_h and sh_a)
+                        else None
+                    )
 
                     h_list, d_list, a_list = [], [], []
                     totals_buckets: Dict[str, Dict[str, List[float]]] = {}
@@ -1681,6 +1728,8 @@ def fetch_all_matches(max_matches: int = 350, existing_predictions: Optional[Dic
                             "away": round(avg_a, 2),
                         }
                         m["bookmaker_odds_real"] = odds_obj
+                        if sharp_odds_obj:
+                            m["sharp_odds_real"] = sharp_odds_obj
                         m["bookmaker_dispersion_pct"] = dispersion_pct
                         m["bookmaker_count"] = len(selected_bms)
                         m["bookmaker_totals_real"] = totals_real
@@ -1690,6 +1739,7 @@ def fetch_all_matches(max_matches: int = 350, existing_predictions: Optional[Dic
                             "cached_at": datetime.now(timezone.utc).isoformat(),
                             "source_region": "fr_alt",
                             **odds_obj,
+                            "sharp_odds": sharp_odds_obj,
                             "dispersion_pct": dispersion_pct,
                             "bookmaker_count": len(selected_bms),
                             "totals": totals_real,
@@ -1739,6 +1789,147 @@ def _dixon_coles_tau(i: int, j: int, lam_h: float, lam_a: float, rho: float = -0
     if i == 1 and j == 1:
         return max(0.05, 1.0 - rho)
     return 1.0
+
+
+def _devig_power(odds_list: List[float]) -> List[float]:
+    """
+    Dé-margination méthode Power (corrige le favorite-longshot bias).
+    Résout sum((1 / o_i)^k) = 1 par dichotomie pour obtenir les probabilités réelles.
+    """
+    raw_inv = [1.0 / max(1.01, float(o)) for o in odds_list]
+    s_raw = sum(raw_inv)
+    if s_raw <= 1.0:
+        return [p / s_raw for p in raw_inv]
+
+    lo, hi = 1.0, 3.0
+    for _ in range(24):
+        mid = 0.5 * (lo + hi)
+        val = sum(p ** mid for p in raw_inv)
+        if val > 1.0:
+            lo = mid
+        else:
+            hi = mid
+    k_opt = 0.5 * (lo + hi)
+    probs = [p ** k_opt for p in raw_inv]
+    s_p = sum(probs)
+    return [p / s_p for p in probs]
+
+
+def _bivariate_poisson_matrix(
+    lam_h: float,
+    lam_a: float,
+    lam_shared: float = 0.08,
+    rho: float = -0.10,
+    max_g: int = 10,
+) -> List[List[float]]:
+    """
+    Calcule la matrice jointe de scores (i, j) par modèle Poisson bivarié
+    (composante commune lam_shared capturant l'ouverture du jeu) combiné
+    au raffinement Dixon-Coles sur les petits scores.
+    """
+    l3 = max(0.0, min(0.22, float(lam_shared), 0.35 * lam_h, 0.35 * lam_a))
+    l1 = max(0.05, lam_h - l3)
+    l2 = max(0.05, lam_a - l3)
+
+    pmf1 = [_poisson_pmf(k, l1) for k in range(max_g + 1)]
+    pmf2 = [_poisson_pmf(k, l2) for k in range(max_g + 1)]
+    pmf3 = [_poisson_pmf(k, l3) for k in range(max_g + 1)] if l3 > 0 else [1.0] + [0.0] * max_g
+
+    mat = [[0.0] * (max_g + 1) for _ in range(max_g + 1)]
+    total = 0.0
+    for i in range(max_g + 1):
+        for j in range(max_g + 1):
+            p_ij = 0.0
+            lim_k = min(i, j)
+            for k in range(lim_k + 1):
+                p_ij += pmf1[i - k] * pmf2[j - k] * pmf3[k]
+            p_ij *= _dixon_coles_tau(i, j, lam_h, lam_a, rho=rho)
+            mat[i][j] = p_ij
+            total += p_ij
+
+    if total > 0:
+        inv_tot = 1.0 / total
+        for i in range(max_g + 1):
+            for j in range(max_g + 1):
+                mat[i][j] *= inv_tot
+    return mat
+
+
+def _compute_team_elo_ratings(existing_predictions: Dict[int, Dict]) -> Dict[str, Dict[str, float]]:
+    """
+    Calcule un classement Elo dynamique (base 1500) + indices attaque/défense relatifs
+    à partir de l'historique chronologique des matchs FT dans Supabase (force du calendrier).
+    """
+    ft_rows = []
+    for fid, pl in (existing_predictions or {}).items():
+        if fid in (QUOTA_STATUS_FIXTURE_ID, DAILY_COMBOS_FIXTURE_ID) or not isinstance(pl, dict):
+            continue
+        if pl.get("status_short") != "FT":
+            continue
+        h_n = _norm_team(pl.get("home_team") or "")
+        a_n = _norm_team(pl.get("away_team") or "")
+        if not h_n or not a_n:
+            continue
+        ft_rows.append((str(pl.get("kickoff") or ""), h_n, a_n, int(pl.get("goals_home") or 0), int(pl.get("goals_away") or 0)))
+
+    ft_rows.sort(key=lambda x: x[0])
+    ratings: Dict[str, Dict[str, float]] = {}
+
+    for _, h_n, a_n, gh, ga in ft_rows:
+        rh = ratings.setdefault(h_n, {"elo": 1500.0, "att": 1.0, "def": 1.0, "matches": 0})
+        ra = ratings.setdefault(a_n, {"elo": 1500.0, "att": 1.0, "def": 1.0, "matches": 0})
+
+        exp_h = 1.0 / (1.0 + 10.0 ** ((ra["elo"] - (rh["elo"] + 55.0)) / 400.0))
+        score_h = 1.0 if gh > ga else (0.5 if gh == ga else 0.0)
+        goal_diff = abs(gh - ga)
+        k_val = 22.0 * (1.0 + 0.25 * min(3, max(0, goal_diff - 1)))
+
+        rh["elo"] = round(rh["elo"] + k_val * (score_h - exp_h), 1)
+        ra["elo"] = round(ra["elo"] + k_val * ((1.0 - score_h) - (1.0 - exp_h)), 1)
+
+        # Mise à jour douce de l'indice attaque/défense pondéré par la force adverse
+        opp_a_strength = max(0.75, min(1.30, ra["elo"] / 1500.0))
+        opp_h_strength = max(0.75, min(1.30, rh["elo"] / 1500.0))
+        rh["att"] = round(0.85 * rh["att"] + 0.15 * max(0.5, min(1.8, (gh / 1.35) * opp_a_strength)), 3)
+        rh["def"] = round(0.85 * rh["def"] + 0.15 * max(0.5, min(1.8, (ga / 1.15) / opp_a_strength)), 3)
+        ra["att"] = round(0.85 * ra["att"] + 0.15 * max(0.5, min(1.8, (ga / 1.15) * opp_h_strength)), 3)
+        ra["def"] = round(0.85 * ra["def"] + 0.15 * max(0.5, min(1.8, (gh / 1.35) / opp_h_strength)), 3)
+        rh["matches"] += 1
+        ra["matches"] += 1
+
+    return ratings
+
+
+def _compute_adaptive_market_biases(existing_predictions: Dict[int, Dict]) -> Dict[str, float]:
+    """
+    Auto-optimise MARKET_BIAS_OVERRIDES à partir des performances réelles FT en base Supabase
+    dès qu'un marché dépasse 12 pronostics clôturés (borné dans [-6.0, +6.0]).
+    """
+    biases = dict(MARKET_BIAS_OVERRIDES)
+    ft_payloads = [
+        pl for fid, pl in (existing_predictions or {}).items()
+        if fid not in (QUOTA_STATUS_FIXTURE_ID, DAILY_COMBOS_FIXTURE_ID) and isinstance(pl, dict) and pl.get("status_short") == "FT"
+    ]
+    perf = _compute_market_performance_summary(ft_payloads)
+    mkt_map = {
+        "Issue du match (1N2)": "Issue du match (1N2)",
+        "Double Chance": "Double Chance",
+        "Nombre de buts (FT)": "Nombre de buts (FT)",
+        "BTTS": "Les 2 équipes marquent (BTTS)",
+        "Mi-Temps (HT)": "Résultat Mi-Temps (HT)",
+    }
+    for p_key, b_key in mkt_map.items():
+        st = perf.get(p_key)
+        if not st:
+            continue
+        n_tot = int(st.get("won", 0)) + int(st.get("lost", 0))
+        if n_tot < 12:
+            continue
+        roi = float(st.get("profit_units", 0.0)) / n_tot
+        win_rate = float(st.get("won", 0)) / n_tot
+        adj = max(-2.5, min(2.5, roi * 12.0 + (win_rate - 0.58) * 5.0))
+        biases[b_key] = round(max(-6.0, min(6.0, biases.get(b_key, 0.0) + adj)), 2)
+    return biases
 
 
 def _compute_absent_penalty(
@@ -1956,7 +2147,7 @@ def _calibrate_totals_scale_from_market(lam_h: float, lam_a: float, real_totals:
     return round(0.5 * (lo + hi), 4)
 
 
-def compute_basic_payload(m: Dict, model_weight: float = 0.38) -> Dict:
+def compute_basic_payload(m: Dict, model_weight: float = 0.38, elo_ratings: Optional[Dict[str, Dict[str, float]]] = None, market_biases: Optional[Dict[str, float]] = None) -> Dict:
     """
     Calcule les espérances de buts (lambda_home, lambda_away), les probabilités FT/HT/Buts/BTTS/Double Chance,
     intègre les vraies cotes bookmakers français ('h2h', 'totals' et 'alternate_totals' + fallback API-Football)
@@ -1988,13 +2179,20 @@ def compute_basic_payload(m: Dict, model_weight: float = 0.38) -> Dict:
     mean_scoring_rate = (sum(float(x) for x in avg_goals_pool) / len(avg_goals_pool)) if avg_goals_pool else (league_avg_goals / 2.0)
     is_low_scoring_tie = mean_scoring_rate < 1.05
 
+    sharp_odds = m.get("sharp_odds_real") if isinstance(m.get("sharp_odds_real"), dict) else None
+    has_sharp_odds = bool(sharp_odds and sharp_odds.get("home") and sharp_odds.get("away"))
+
     if has_real_odds:
-        oh_raw = round(float(real_odds["home"]), 2)
-        oa_raw = round(float(real_odds["away"]), 2)
-        od_raw = round(float(real_odds.get("draw") or 3.50), 2)
-        inv_h, inv_n, inv_a = 1.0 / oh_raw, 1.0 / od_raw, 1.0 / oa_raw
-        s_inv = inv_h + inv_n + inv_a
-        base_p1, base_pn, base_p2 = inv_h / s_inv, inv_n / s_inv, inv_a / s_inv
+        # Utilise la dé-margination méthode Power sur les cotes Sharp (Pinnacle/Betfair) si disponibles, sinon FR
+        if has_sharp_odds:
+            ref_h = float(sharp_odds["home"])
+            ref_d = float(sharp_odds.get("draw") or 3.50)
+            ref_a = float(sharp_odds["away"])
+        else:
+            ref_h = float(real_odds["home"])
+            ref_d = float(real_odds.get("draw") or 3.50)
+            ref_a = float(real_odds["away"])
+        base_p1, base_pn, base_p2 = _devig_power([ref_h, ref_d, ref_a])
         scoring_adj = -0.18 if is_low_scoring_tie else (0.14 if mean_scoring_rate > 1.65 else 0.0)
         total_xg = max(1.85, min(4.05, league_avg_goals + scoring_adj + (0.20 if (base_p1 > 0.54 or base_p2 > 0.54) else 0.0)))
         lam_h = max(0.35, total_xg * (base_p1 + 0.30 * base_pn))
@@ -2022,6 +2220,18 @@ def compute_basic_payload(m: Dict, model_weight: float = 0.38) -> Dict:
     form_scale = 0.65 if has_real_odds else 0.95
     lam_h *= max(0.84, min(1.16, 1.0 + h_form * form_scale))
     lam_a *= max(0.84, min(1.16, 1.0 + a_form * form_scale))
+
+    # Ajustement Elo dynamique (Force du calendrier : attaque/défense pondérées par les adversaires)
+    elo_map = elo_ratings or {}
+    h_elo_obj = elo_map.get(_norm_team(home))
+    a_elo_obj = elo_map.get(_norm_team(away))
+    elo_diff_val = None
+    if h_elo_obj and a_elo_obj and h_elo_obj.get("matches", 0) >= 2 and a_elo_obj.get("matches", 0) >= 2:
+        elo_diff_val = round(float(h_elo_obj["elo"]) - float(a_elo_obj["elo"]), 1)
+        elo_mult_h = max(0.90, min(1.10, 1.0 + (elo_diff_val / 1000.0) * 0.25))
+        elo_mult_a = max(0.90, min(1.10, 1.0 - (elo_diff_val / 1000.0) * 0.25))
+        lam_h *= elo_mult_h
+        lam_a *= elo_mult_a
 
     # Impact des absences offensives (stars/buteurs) ET défensives (gardien/défenseurs)
     h_abs = m.get("home_absents") or []
@@ -2224,28 +2434,24 @@ def compute_basic_payload(m: Dict, model_weight: float = 0.38) -> Dict:
     lam_h = max(0.25, min(3.85, lam_h * weather_mult))
     lam_a = max(0.20, min(3.65, lam_a * weather_mult * away_travel_mult))
 
-    max_g = 12
-    pmf_h = [_poisson_pmf(i, lam_h) for i in range(max_g + 1)]
-    pmf_a = [_poisson_pmf(j, lam_a) for j in range(max_g + 1)]
+    max_g = 10
+    eff_rho = max(-0.18, min(-0.04, league_rho + rho_style_adj))
+    # Composante de corrélation bivariée (plus forte sur matchs ouverts, plus faible sur doubles blocs bas)
+    lam_shared_corr = 0.11 if rho_style_adj > 0 else (0.04 if rho_style_adj < 0 else 0.075)
+    joint_mat = _bivariate_poisson_matrix(lam_h, lam_a, lam_shared=lam_shared_corr, rho=eff_rho, max_g=max_g)
 
     p1 = 0.0
     pn = 0.0
     p2 = 0.0
-    norm_dc = 0.0
-
     for i in range(max_g + 1):
         for j in range(max_g + 1):
-            prob_ij = pmf_h[i] * pmf_a[j] * _dixon_coles_tau(i, j, lam_h, lam_a, rho=max(-0.18, min(-0.04, league_rho + rho_style_adj)))
-            norm_dc += prob_ij
+            prob_ij = joint_mat[i][j]
             if i > j:
                 p1 += prob_ij
             elif i == j:
                 pn += prob_ij
             else:
                 p2 += prob_ij
-
-    if norm_dc > 0:
-        p1, pn, p2 = p1 / norm_dc, pn / norm_dc, p2 / norm_dc
 
     if has_real_odds:
         w_mod = max(0.30, min(0.45, float(model_weight)))
@@ -2260,6 +2466,7 @@ def compute_basic_payload(m: Dict, model_weight: float = 0.38) -> Dict:
     market_goals_scale = _calibrate_totals_scale_from_market(lam_h, lam_a, real_totals, max_g=max_g)
     lam_h_goals = lam_h * market_goals_scale
     lam_a_goals = lam_a * market_goals_scale
+    joint_mat_goals = _bivariate_poisson_matrix(lam_h_goals, lam_a_goals, lam_shared=lam_shared_corr, rho=eff_rho, max_g=max_g)
     pmf_h_goals = [_poisson_pmf(i, lam_h_goals) for i in range(max_g + 1)]
     pmf_a_goals = [_poisson_pmf(j, lam_a_goals) for j in range(max_g + 1)]
 
@@ -2267,7 +2474,7 @@ def compute_basic_payload(m: Dict, model_weight: float = 0.38) -> Dict:
     for i in range(max_g + 1):
         for j in range(max_g + 1):
             if i >= 1 and j >= 1:
-                p_btts_yes += pmf_h_goals[i] * pmf_a_goals[j]
+                p_btts_yes += joint_mat_goals[i][j]
 
     p_btts_yes = max(0.06, min(0.94, p_btts_yes))
     p_btts_no = 1.0 - p_btts_yes
@@ -2347,21 +2554,30 @@ def compute_basic_payload(m: Dict, model_weight: float = 0.38) -> Dict:
                         p_ov_est += pmf_h_goals[i] * pmf_a_goals[j]
 
             line_entry: Dict = {}
-            if real_line.get("over"):
+            if real_line.get("over") and real_line.get("under"):
                 ov_odd = round(float(real_line["over"]), 2)
-                pov_clamped = max(0.02, min(0.99, round(0.945 / ov_odd, 3)))
-                line_entry["over"] = ov_odd
-                line_entry["over_prob"] = round(pov_clamped * 100, 1)
-            else:
-                line_entry["over_prob"] = round(max(0.02, min(0.99, p_ov_est)) * 100, 1)
-
-            if real_line.get("under"):
                 un_odd = round(float(real_line["under"]), 2)
-                pun_clamped = max(0.02, min(0.99, round(0.945 / un_odd, 3)))
+                p_ov_pw, p_un_pw = _devig_power([ov_odd, un_odd])
+                line_entry["over"] = ov_odd
+                line_entry["over_prob"] = round(max(0.02, min(0.98, p_ov_pw)) * 100, 1)
                 line_entry["under"] = un_odd
-                line_entry["under_prob"] = round(pun_clamped * 100, 1)
+                line_entry["under_prob"] = round(max(0.02, min(0.98, p_un_pw)) * 100, 1)
             else:
-                line_entry["under_prob"] = round(max(0.01, 1.0 - p_ov_est) * 100, 1)
+                if real_line.get("over"):
+                    ov_odd = round(float(real_line["over"]), 2)
+                    pov_clamped = max(0.02, min(0.99, round(0.945 / ov_odd, 3)))
+                    line_entry["over"] = ov_odd
+                    line_entry["over_prob"] = round(pov_clamped * 100, 1)
+                else:
+                    line_entry["over_prob"] = round(max(0.02, min(0.99, p_ov_est)) * 100, 1)
+
+                if real_line.get("under"):
+                    un_odd = round(float(real_line["under"]), 2)
+                    pun_clamped = max(0.02, min(0.99, round(0.945 / un_odd, 3)))
+                    line_entry["under"] = un_odd
+                    line_entry["under_prob"] = round(pun_clamped * 100, 1)
+                else:
+                    line_entry["under_prob"] = round(max(0.01, 1.0 - p_ov_est) * 100, 1)
 
             goals_lines_payload[pt_str] = line_entry
     elif not has_real_odds:
@@ -2493,7 +2709,8 @@ def compute_basic_payload(m: Dict, model_weight: float = 0.38) -> Dict:
     all_prono_candidates = []
     for c in raw_candidates:
         edge_pct, v_bon = _value_evaluation(c["probability_pct"], c["odd"])
-        m_bias = float(MARKET_BIAS_OVERRIDES.get(c["market"], 0.0))
+        active_biases = market_biases or MARKET_BIAS_OVERRIDES
+        m_bias = float(active_biases.get(c["market"], 0.0))
         safety_bonus = 4.0 if c["probability_pct"] >= 72.0 else (2.0 if c["probability_pct"] >= 65.0 else 0.0)
         variance_penalty = -3.0 if (c["probability_pct"] < 55.0 and float(c.get("odd") or 0.0) > 2.20) else 0.0
         trust_score = round(c["probability_pct"] + c["context_bias"] + m_bias + v_bon + safety_bonus + variance_penalty, 1)
@@ -2613,7 +2830,8 @@ def compute_basic_payload(m: Dict, model_weight: float = 0.38) -> Dict:
     tempo_note = " Rythme bas/fermé anticipé." if is_low_scoring_tie else (" Rencontre équilibrée." if is_tight_match else "")
     if has_real_odds:
         edge_sign = "+" if best_edge_pct >= 0 else ""
-        odds_mode_note = f" Cotes réelles FR intégrées (value estimée : {edge_sign}{best_edge_pct}%)."
+        sharp_tag = " + benchmark Sharp Pinnacle/Betfair" if has_sharp_odds else ""
+        odds_mode_note = f" Cotes réelles FR intégrées{sharp_tag} (value estimée : {edge_sign}{best_edge_pct}%)."
     else:
         odds_mode_note = " Cotes estimées (sans flux bookmaker FR)."
     press_txt = str(m.get("press_tension_summary") or "").strip()
@@ -2746,6 +2964,12 @@ def compute_basic_payload(m: Dict, model_weight: float = 0.38) -> Dict:
         "new_manager_bounce": {"home": h_new_mgr, "away": a_new_mgr} if (h_new_mgr or a_new_mgr) else None,
         "style_clash": style_clash_label or None,
         "xg_regression": {"home_overperf": h_xg_ov, "away_overperf": a_xg_ov} if (h_xg_ov is not None or a_xg_ov is not None) else None,
+        "sharp_benchmark": sharp_odds if has_sharp_odds else None,
+        "elo_diff": elo_diff_val,
+        "initial_pick": m.get("initial_pick") or pick,
+        "initial_pick_odd": float(m.get("initial_pick_odd") or odd),
+        "closing_odd": float(odd),
+        "clv_pct": round(((float(m.get("initial_pick_odd") or odd) / max(1.01, float(odd))) - 1.0) * 100.0, 2) if (m.get("initial_pick") == pick and m.get("initial_pick_odd")) else 0.0,
         "secondary_markets": secondary_mkts,
         "recommended_pick": pick,
         "bookmaker_odd": odd,
@@ -3136,6 +3360,10 @@ def save_api_quota_telemetry(existing_predictions: Dict[int, Dict], synced_count
         "alerts": alerts,
         "market_performance": _compute_market_performance_summary(all_payloads or []),
         "calibration_metrics": calibration_metrics or {},
+        "clv_summary": (lambda pls: {
+            "tracked_matches": len([x for x in pls if x.get("clv_pct") is not None]),
+            "avg_clv_pct": round(sum(float(x.get("clv_pct") or 0.0) for x in pls if x.get("clv_pct") is not None) / max(1, len([x for x in pls if x.get("clv_pct") is not None])), 2),
+        })(all_payloads or []),
         "force_odds_refresh_until": None,
     }
     if prev_quota.get("bilan_reset_at"):
@@ -3199,9 +3427,14 @@ def main():
     existing_predictions = fetch_existing_predictions_map()
     calibration_metrics = _compute_brier_calibration(existing_predictions)
     active_model_weight = float(calibration_metrics.get("active_model_weight") or 0.38)
+    elo_ratings = _compute_team_elo_ratings(existing_predictions)
+    adaptive_biases = _compute_adaptive_market_biases(existing_predictions)
+    calibration_metrics["adaptive_market_biases"] = adaptive_biases
+    calibration_metrics["elo_teams_tracked"] = len(elo_ratings)
     print(
-        f"[Calibration Brier] score={calibration_metrics.get('brier_score')} "
-        f"(n={calibration_metrics.get('sample_size')}) | poids modèle={active_model_weight}",
+        f"[Calibration Pro] Brier={calibration_metrics.get('brier_score')} "
+        f"(n={calibration_metrics.get('sample_size')}) | poids modèle={active_model_weight} | "
+        f"Elo équipes={len(elo_ratings)} | Biais actifs={adaptive_biases}",
         flush=True,
     )
 
@@ -3229,7 +3462,7 @@ def main():
                 payload = build_frozen_live_or_ft_payload(m, prev_payload)
                 locked_live_or_ft += 1
             else:
-                payload = compute_basic_payload(m, model_weight=active_model_weight)
+                payload = compute_basic_payload(m, model_weight=active_model_weight, elo_ratings=elo_ratings, market_biases=adaptive_biases)
 
             payload["fixture_id"] = fid
             if upsert_prediction_to_supabase(fid, label, payload):
