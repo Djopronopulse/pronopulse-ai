@@ -782,7 +782,7 @@ def enrich_match_with_gemini_search(m: Dict) -> Dict:
                     _FAILED_GEMINI_MODELS.add(model_name)
                     _RESOLVED_GEMINI_MODEL = None
                     continue
-                if "429" in err_msg or "quota" in err_msg.lower():
+                if any(k in err_msg.lower() for k in ("429", "402", "quota", "resource_exhausted", "depleted")):
                     GEMINI_QUOTA_EXHAUSTED = True
                 return {}
         return {}
