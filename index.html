@@ -1628,7 +1628,7 @@
             const fatigueSentence = pickSentence(/(?:fatigue|repos|enchaînement|look-ahead|match à venir)/i);
             const marketSentence = pickSentence(/(?:cotes?\s*(?:réelles|fr|estimées)|value\s*(?:estimée|edge)|chute de cote|dispersion|pinnacle|clv)/i);
             const refereeSentence = pickSentence(/(?:arbitre|stade|altitude|pelouse synthétique|banc|entraîneur|profil tactique|régression)/i);
-            const htGoalsSentence = pickSentence(/(?:mi-temps| ht |btts|\+0\.5\s*but|buts\s*ft)/i);
+            const htGoalsSentence = pickSentence(/(?:mi-temps|\bht\b|btts|\+0\.5\s*but|buts\s*ft)/i);
             const noBetSentence = pickSentence(/(?:match à risque|no-bet|piège|⚠️)/i);
 
             const remainingText = sentences.join(" ").trim();
@@ -2021,7 +2021,7 @@
 
                     <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1 text-[11px]">
                         <div class="bg-slate-900/90 border border-slate-800 rounded-xl px-3 py-2 text-sky-300">
-                            🌦️ <strong>Météo stade :</strong> ${escapeHtml(m.weather_summary || "Conditions standards prévues au coup d'envoi.")}
+                            🌦️ <strong>Météo stade :</strong> ${escapeHtml(m.weather_summary || (m.weather_details && m.weather_details.summary) || "Conditions standards prévues au coup d'envoi.")}
                         </div>
                         <div class="bg-slate-900/90 border border-slate-800 rounded-xl px-3 py-2 text-amber-300">
                             📊 <strong>Probabilités IA :</strong> 1 (${escapeHtml(fp["1"])}) • N (${escapeHtml(fp["N"])}) • 2 (${escapeHtml(fp["2"])})
