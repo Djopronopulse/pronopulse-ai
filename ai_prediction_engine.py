@@ -1731,8 +1731,7 @@ def fetch_all_matches(max_matches: int = 350, existing_predictions: Optional[Dic
                                     if not isinstance(price, (int, float)) or price <= 1.01:
                                         continue
                                     if oc_norm == "draw" or "nul" in oc_raw or "draw" in oc_raw:
-                                        d_list.append(float(price))
-                                      elif (h_full and (h_full in oc_raw or oc_raw in h_full)) or (len(h_n) >= 3 and (oc_norm in h_n or h_n in oc_norm)):
+                                        d_list.append(float(price))elif (h_full and (h_full in oc_raw or oc_raw in h_full)) or (len(h_n) >= 3 and (oc_norm in h_n or h_n in oc_norm)):
                                         h_list.append(float(price))
                                     elif (a_full and (a_full in oc_raw or oc_raw in a_full)) or (len(a_n) >= 3 and (oc_norm in a_n or a_n in oc_norm)):
                                         a_list.append(float(price))
