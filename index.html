@@ -586,6 +586,34 @@
                 <!-- Suivi & Alertes Quotas API (The Odds API + Gemini + API-Football + Cron) -->
                 <div id="admin-quota-panel" class="bg-slate-950/95 border border-slate-800 rounded-2xl p-4 space-y-3 text-xs"></div>
 
+                <!-- Formulaire d'ajout manuel d'un membre / accès VIP -->
+                <div class="bg-slate-950/90 border border-emerald-500/30 rounded-2xl p-4 space-y-3 text-xs">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                            <h3 class="font-extrabold text-sm text-emerald-300">➕ Ajouter un Membre / Accorder un Accès VIP</h3>
+                            <p class="text-[11px] text-slate-400">Ajoute un utilisateur à la liste admin et tente l'enregistrement en base (`profiles` / `admin_manage_vip`) si disponible.</p>
+                        </div>
+                    </div>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5">
+                        <input id="admin-new-email" type="email" placeholder="email@membre.fr" class="bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-white placeholder-slate-400">
+                        <input id="admin-new-username" type="text" placeholder="Pseudo (optionnel)" class="bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-white placeholder-slate-400">
+                        <select id="admin-new-plan" class="bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-white font-semibold">
+                            <option value="Gratuit|0">Gratuit (0j)</option>
+                            <option value="VIP 7 Jours|7">VIP 7 Jours (+7j)</option>
+                            <option value="VIP 1 Mois|30" selected>VIP 1 Mois (+30j)</option>
+                            <option value="VIP Trimestriel|90">VIP Trimestriel (+90j)</option>
+                            <option value="VIP Annuel|365">VIP Annuel (+365j)</option>
+                        </select>
+                        <select id="admin-new-role" class="bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-white font-semibold">
+                            <option value="member" selected>Rôle : Membre</option>
+                            <option value="admin">Rôle : Admin</option>
+                        </select>
+                        <button type="button" onclick="adminAddUser()" class="py-2 px-3.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black cursor-pointer">
+                            ➕ Ajouter l'utilisateur
+                        </button>
+                    </div>
+                </div>
+
                 <!-- Compteurs KPI Admin -->
                 <div id="admin-kpi-cards" class="grid grid-cols-2 lg:grid-cols-4 gap-3 text-xs"></div>
 
@@ -3140,7 +3168,21 @@
 
 
         // ==================== [DEBUT SOUS-BLOC 10E : ADMINISTRATION, QUOTAS API & CHARGEMENT DONNEES] ====================
+        function getLocalAdminAddedUsers() {
+            try {
+                const raw = JSON.parse(safeGetStorage("pp_admin_custom_users") || "[]");
+                return Array.isArray(raw) ? raw : [];
+            } catch (e) {
+                return [];
+            }
+        }
+
+        function saveLocalAdminAddedUsers(list) {
+            safeSetStorage("pp_admin_custom_users", JSON.stringify(Array.isArray(list) ? list : []));
+        }
+
         async function loadAdminUsers() {
+            const localCustom = getLocalAdminAddedUsers();
             if (sbClient && !isSandboxedPreview()) {
                 try {
                     const { data, error } = await sbClient
@@ -3149,11 +3191,103 @@
                         .order("created_at", { ascending: false })
                         .limit(100);
                     if (!error && Array.isArray(data) && data.length > 0) {
-                        ADMIN_USERS = data;
+                        const seenEmails = new Set(data.map(u => String(u.email || "").toLowerCase()));
+                        const merged = [...data];
+                        localCustom.forEach(lu => {
+                            const emLow = String(lu.email || "").toLowerCase();
+                            if (emLow && !seenEmails.has(emLow)) {
+                                seenEmails.add(emLow);
+                                merged.unshift(lu);
+                            }
+                        });
+                        ADMIN_USERS = merged;
+                        renderAdminTab();
+                        return;
                     }
                 } catch (e) {}
             }
+            if (localCustom.length > 0) {
+                const seen = new Set(ADMIN_USERS.map(u => String(u.email || "").toLowerCase()));
+                const merged = [...ADMIN_USERS];
+                localCustom.forEach(lu => {
+                    const emLow = String(lu.email || "").toLowerCase();
+                    if (emLow && !seen.has(emLow)) {
+                        seen.add(emLow);
+                        merged.unshift(lu);
+                    }
+                });
+                ADMIN_USERS = merged;
+            }
             renderAdminTab();
+        }
+
+        async function adminAddUser() {
+            const emailEl = document.getElementById("admin-new-email");
+            const userEl = document.getElementById("admin-new-username");
+            const planEl = document.getElementById("admin-new-plan");
+            const roleEl = document.getElementById("admin-new-role");
+
+            const email = String((emailEl && emailEl.value) || "").trim().toLowerCase();
+            if (!email || !email.includes("@")) {
+                showToast("Veuillez saisir une adresse e-mail valide.");
+                return;
+            }
+            const rawUsername = String((userEl && userEl.value) || "").trim();
+            const username = rawUsername || email.split("@")[0];
+            const planSpec = String((planEl && planEl.value) || "VIP 1 Mois|30");
+            const [planName, daysStr] = planSpec.split("|");
+            const daysToAdd = Math.max(0, parseInt(daysStr || "0", 10) || 0);
+            const roleVal = String((roleEl && roleEl.value) || "member").trim();
+            const isVip = daysToAdd > 0 || roleVal === "admin";
+            const expiresAt = daysToAdd > 0 ? new Date(Date.now() + daysToAdd * 86400 * 1000).toISOString() : null;
+
+            const newEntry = {
+                id: "manual-" + Date.now(),
+                email,
+                username,
+                role: roleVal,
+                is_vip: isVip,
+                vip_plan: isVip ? (planName || "VIP") : "Gratuit",
+                vip_expires_at: expiresAt,
+                created_at: new Date().toISOString()
+            };
+
+            const nextLocal = [newEntry, ...getLocalAdminAddedUsers().filter(u => String(u.email || "").toLowerCase() !== email)];
+            saveLocalAdminAddedUsers(nextLocal);
+
+            const idxExisting = ADMIN_USERS.findIndex(u => String(u.email || "").toLowerCase() === email);
+            if (idxExisting >= 0) {
+                ADMIN_USERS[idxExisting] = { ...ADMIN_USERS[idxExisting], ...newEntry };
+            } else {
+                ADMIN_USERS.unshift(newEntry);
+            }
+
+            if (sbClient && !isSandboxedPreview()) {
+                try {
+                    await sbClient.from("profiles").upsert({
+                        email,
+                        username,
+                        role: roleVal,
+                        is_vip: isVip,
+                        vip_plan: newEntry.vip_plan,
+                        vip_expires_at: expiresAt
+                    }, { onConflict: "email" });
+                } catch (e) {}
+                if (daysToAdd > 0) {
+                    try {
+                        await sbClient.rpc("admin_manage_vip", {
+                            target_email: email,
+                            days_to_add: daysToAdd,
+                            new_plan: newEntry.vip_plan
+                        });
+                    } catch (e) {}
+                }
+            }
+
+            if (emailEl) emailEl.value = "";
+            if (userEl) userEl.value = "";
+            renderAdminTab();
+            showToast(`Utilisateur ${email} ajouté (${newEntry.vip_plan}).`);
         }
 
         async function adminForceOddsRefresh() {
