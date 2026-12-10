@@ -4134,7 +4134,7 @@
                 <div class="flex items-center gap-1.5">
                     <button type="button" onclick="adminQuickModerateAuthor('${escapeHtml(item.author || "")}', 'MUTE_ROOM')" title="Mute cet utilisateur dans ce salon (24h)" class="px-1.5 py-0.5 rounded bg-amber-500/20 hover:bg-amber-500/35 text-amber-300 font-bold text-[10px] cursor-pointer">🔇 Mute</button>
                     <button type="button" onclick="adminQuickModerateAuthor('${escapeHtml(item.author || "")}', 'BAN_ROOM')" title="Bannir cet utilisateur de ce salon" class="px-1.5 py-0.5 rounded bg-rose-500/20 hover:bg-rose-500/35 text-rose-300 font-bold text-[10px] cursor-pointer">🚫 Ban salon</button>
-                    <button type="button" onclick="adminDeleteTipsterMessage(${Number(roomId)}, '${escapeHtml(String(item.id))}')" title="Supprimer ce message" class="px-1.5 py-0.5 rounded bg-slate-800 hover:bg-rose-500/30 text-slate-300 hover:text-rose-200 font-bold text-[10px] cursor-pointer">✕</button>
+                    <button type="button" onclick="adminCensorTipsterMessage(${Number(roomId)}, '${escapeHtml(String(item.id))}')" title="Censurer / Effacer ce message" class="px-1.5 py-0.5 rounded bg-rose-500/20 hover:bg-rose-500/40 text-rose-200 font-bold text-[10px] cursor-pointer">🗑️ Effacer</button>
                 </div>` : "";
             return `
             <div class="bg-slate-900/90 border border-slate-800 rounded-xl p-3 space-y-1">
@@ -4308,6 +4308,11 @@
 
             if (!pickVal && !msgVal) {
                 showToast("Indiquez au moins un pronostic ou un message.");
+                return;
+            }
+
+            if (containsInsultOrSlur(pickVal) || containsInsultOrSlur(msgVal)) {
+                showToast("Message bloqué par le filtre anti-insulte : merci de rester courtois et respectueux.");
                 return;
             }
 
@@ -4505,7 +4510,45 @@
             showToast("Sanction levée.");
         }
 
-        async function adminDeleteTipsterMessage(roomId, msgId) {
+        const INSULT_FILTER_PATTERNS = [
+            /\bconnard(?:s)?\b/i,
+            /\bsalaud(?:s)?\b/i,
+            /\bencul[eéée](?:s)?\b/i,
+            /\bpute(?:s)?\b/i,
+            /\bputain(?:s)?\b/i,
+            /\bsalope(?:s)?\b/i,
+            /\bbatard(?:s)?\b/i,
+            /\bb[âa]tard(?:s)?\b/i,
+            /\bmerde(?:ux|s)?\b/i,
+            /\babruti(?:s|e|es)?\b/i,
+            /\bidiot(?:s|e|es)?\b/i,
+            /\bcr[eé]tin(?:s|e|es)?\b/i,
+            /\bd[eé]bile(?:s)?\b/i,
+            /\bfdp\b/i,
+            /\bntm\b/i,
+            /\bta\s+m[eè]re\b/i,
+            /\bva\s+te\s+faire\b/i,
+            /\bfuck(?:er|ing|s)?\b/i,
+            /\bbitch(?:es)?\b/i,
+            /\basshole(?:s)?\b/i,
+            /\bcunt(?:s)?\b/i
+        ];
+
+        function containsInsultOrSlur(rawText) {
+            const txt = String(rawText || "").trim();
+            if (!txt) return false;
+            const normalized = txt
+                .normalize("NFD")
+                .replace(/[\u0300-\u036f]/g, "")
+                .replace(/[@]/g, "a")
+                .replace(/[$5]/g, "s")
+                .replace(/[0]/g, "o")
+                .replace(/[1!|]/g, "i")
+                .replace(/[3]/g, "e");
+            return INSULT_FILTER_PATTERNS.some(rx => rx.test(txt) || rx.test(normalized));
+        }
+
+        async function adminCensorTipsterMessage(roomId, msgId) {
             if (!isCurrentUserAdmin()) return;
             const localChats = getLocalTipsterChats();
             const key = String(roomId);
@@ -4513,14 +4556,23 @@
                 localChats[key] = localChats[key].filter(m => String(m.id) !== String(msgId));
                 saveLocalTipsterChats(localChats);
             }
-            if (sbClient && !isSandboxedPreview() && /^\d+$/.test(String(msgId))) {
+            if (sbClient && !isSandboxedPreview()) {
                 try {
-                    await sbClient.from("match_tipster_chats").delete().eq("id", Number(msgId));
+                    const numId = Number(msgId);
+                    if (Number.isFinite(numId) && numId > 0) {
+                        await sbClient.from("match_tipster_chats").delete().eq("id", numId);
+                    } else {
+                        await sbClient.from("match_tipster_chats").delete().eq("id", String(msgId));
+                    }
                 } catch (e) {}
             }
             renderTipsterRoomList();
             renderTipsterChatMessages();
-            showToast("Message supprimé par la modération.");
+            showToast("Message censuré et effacé.");
+        }
+
+        async function adminDeleteTipsterMessage(roomId, msgId) {
+            return adminCensorTipsterMessage(roomId, msgId);
         }
 
         async function refreshTipsterMessages(reRenderList = true) {
