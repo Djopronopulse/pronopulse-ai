@@ -70,6 +70,9 @@
                 <button type="button" id="nav-history" onclick="switchTab('history')" class="px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-300 hover:text-white transition cursor-pointer">
                     📈 Bilan
                 </button>
+                <button type="button" id="nav-tipster" onclick="switchTab('tipster')" class="px-3 py-1.5 rounded-lg text-xs font-semibold text-teal-300 hover:bg-teal-500/10 transition cursor-pointer">
+                    💬 Tipster
+                </button>
                 <button type="button" id="nav-vip" onclick="switchTab('vip')" class="px-3 py-1.5 rounded-lg text-xs font-semibold text-amber-300 hover:bg-amber-500/10 transition cursor-pointer">
                     👑 VIP
                 </button>
@@ -104,6 +107,7 @@
             <button type="button" id="mnav-selections" onclick="switchTab('selections')" class="px-2 py-1.5 rounded-lg font-semibold text-emerald-300 shrink-0">🎯 Combinés</button>
             <button type="button" id="mnav-matches" onclick="switchTab('matches')" class="px-2 py-1.5 rounded-lg font-semibold text-slate-300 shrink-0">⚽ Matchs</button>
             <button type="button" id="mnav-history" onclick="switchTab('history')" class="px-2 py-1.5 rounded-lg font-semibold text-slate-300 shrink-0">📈 Bilan</button>
+            <button type="button" id="mnav-tipster" onclick="switchTab('tipster')" class="px-2 py-1.5 rounded-lg font-semibold text-teal-300 shrink-0">💬 Tipster</button>
             <button type="button" id="mnav-vip" onclick="switchTab('vip')" class="px-2 py-1.5 rounded-lg font-semibold text-amber-300 shrink-0">👑 VIP</button>
             <button type="button" id="mnav-admin" onclick="switchTab('admin')" class="hidden px-2 py-1.5 rounded-lg font-semibold text-rose-300 shrink-0">🛡️ Admin</button>
         </div>
@@ -437,6 +441,63 @@
 <!-- ==================== [FIN BLOC 6 : BILAN & PERFORMANCES (#tab-history)] ==================== -->
 
 
+<!-- ==================== [DEBUT BLOC 6B : ESPACE TIPSTER & MINI TCHATS PAR MATCH (#tab-tipster)] ==================== -->
+        <section id="tab-tipster" class="hidden space-y-6">
+            <div class="glass-panel rounded-3xl p-6 sm:p-8 space-y-6 border-teal-500/30">
+                <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-slate-800 pb-4">
+                    <div class="space-y-1">
+                        <span class="px-3 py-1 rounded-full bg-teal-500/15 border border-teal-500/35 text-teal-300 text-[11px] font-extrabold">💬 COMMUNAUTÉ &amp; MINI TCHATS PAR MATCH</span>
+                        <h2 class="text-2xl font-black text-white mt-1">Salon Tipster — Partagez vos Pronostics Match par Match</h2>
+                        <p class="text-xs text-slate-400">Choisissez une affiche pour discuter avec la communauté et publier votre sélection, votre cote et votre analyse courte.</p>
+                    </div>
+                    <div class="flex flex-wrap items-center gap-2 text-xs">
+                        <input id="tipster-search-match" type="text" oninput="renderTipsterMatchList()" placeholder="🔍 Filtrer un match..." class="bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white placeholder-slate-400">
+                        <button type="button" onclick="refreshTipsterMessages()" class="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-bold cursor-pointer">🔄 Actualiser</button>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+                    <!-- Colonne gauche : Sélecteur de match -->
+                    <div class="lg:col-span-4 space-y-2.5">
+                        <div class="flex items-center justify-between text-xs">
+                            <span class="font-extrabold text-slate-200">⚽ Matchs disponibles</span>
+                            <span id="tipster-match-count" class="text-[11px] text-teal-300 font-bold">0</span>
+                        </div>
+                        <div id="tipster-match-list" class="space-y-2 max-h-[540px] overflow-y-auto pr-1 text-xs"></div>
+                    </div>
+
+                    <!-- Colonne droite : Mini tchat du match sélectionné + formulaire pronostic -->
+                    <div class="lg:col-span-8 bg-slate-950/90 border border-slate-800 rounded-2xl p-4 sm:p-5 flex flex-col justify-between space-y-4 min-h-[520px]">
+                        <div id="tipster-active-match-header" class="border-b border-slate-800 pb-3 flex flex-wrap items-center justify-between gap-2">
+                            <div>
+                                <p class="text-[11px] text-teal-300 font-bold">Mini Tchat du Match</p>
+                                <h3 id="tipster-selected-title" class="text-base font-black text-white">Sélectionnez un match à gauche</h3>
+                            </div>
+                            <span id="tipster-selected-meta" class="px-2.5 py-1 rounded-full bg-slate-900 border border-slate-700 text-[11px] text-slate-300 font-semibold">--</span>
+                        </div>
+
+                        <!-- Fil des pronostics & messages -->
+                        <div id="tipster-chat-messages" class="flex-1 space-y-2.5 max-h-[300px] overflow-y-auto pr-1 text-xs"></div>
+
+                        <!-- Formulaire de partage de pronostic -->
+                        <div class="border-t border-slate-800 pt-3.5 space-y-2.5 text-xs">
+                            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                                <input id="tipster-pick-input" type="text" placeholder="🎯 Pronostic (ex: Victoire PSG / +2.5 buts)" class="sm:col-span-2 bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-white placeholder-slate-400">
+                                <input id="tipster-odd-input" type="number" step="0.01" min="1.01" placeholder="Cote (ex: 1.75)" class="bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-white placeholder-slate-400">
+                            </div>
+                            <div class="flex flex-col sm:flex-row gap-2">
+                                <input id="tipster-msg-input" type="text" onkeydown="if (event.key === 'Enter') postTipsterMessage()" placeholder="✍️ Votre argumentaire ou avis sur le match..." class="flex-1 bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-white placeholder-slate-400">
+                                <button type="button" onclick="postTipsterMessage()" class="px-4 py-2 rounded-xl bg-teal-400 hover:bg-teal-300 text-slate-950 font-black shrink-0 cursor-pointer">
+                                    📤 Publier
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+<!-- ==================== [FIN BLOC 6B : ESPACE TIPSTER & MINI TCHATS PAR MATCH (#tab-tipster)] ==================== -->
+
 <!-- ==================== [DEBUT BLOC 7 : ESPACE VIP (#tab-vip)] ==================== -->
         <section id="tab-vip" class="hidden space-y-6">
             <div class="glass-panel rounded-3xl p-6 sm:p-8 space-y-6 border-amber-500/30">
@@ -653,6 +714,22 @@
                 <div>
                     <label for="auth-password" class="block text-slate-300 font-semibold mb-1">Mot de passe</label>
                     <input id="auth-password" type="password" placeholder="••••••••" onkeydown="if (event.key === 'Enter') submitAuthForm()" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white">
+                </div>
+                <div class="flex items-center justify-between pt-0.5">
+                    <button type="button" id="btn-forgot-password" onclick="toggleForgotPasswordPanel(true)" class="text-[11px] text-amber-300 hover:text-amber-200 font-semibold underline cursor-pointer">
+                        🔑 Mot de passe oublié ?
+                    </button>
+                </div>
+                <div id="auth-forgot-panel" class="hidden bg-slate-950/95 border border-amber-500/35 rounded-xl p-3.5 space-y-2.5">
+                    <div class="flex items-center justify-between gap-2">
+                        <span class="font-extrabold text-amber-300">📧 Réinitialisation du mot de passe</span>
+                        <button type="button" onclick="toggleForgotPasswordPanel(false)" class="text-[11px] text-slate-400 hover:text-white cursor-pointer">Annuler</button>
+                    </div>
+                    <p class="text-[11px] text-slate-300 leading-relaxed">Saisissez votre adresse e-mail ci-dessus (ou ci-dessous) pour recevoir un lien sécurisé de réinitialisation.</p>
+                    <input id="reset-password-email" type="email" placeholder="votre.email@exemple.fr" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-white">
+                    <button type="button" id="btn-send-reset-link" onclick="sendPasswordResetEmail()" class="w-full py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black cursor-pointer">
+                        Envoyer le lien de récupération
+                    </button>
                 </div>
                 <button type="button" id="auth-submit-btn" onclick="submitAuthForm()" class="w-full py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black cursor-pointer">Se connecter</button>
             </div>
@@ -1208,7 +1285,7 @@
         }
 
         function switchTab(tabName) {
-            let resolvedTab = ["home", "selections", "matches", "history", "vip", "admin"].includes(tabName) ? tabName : "home";
+            let resolvedTab = ["home", "selections", "matches", "history", "tipster", "vip", "admin"].includes(tabName) ? tabName : "home";
             const isLoggedIn = Boolean(CURRENT_USER);
             const hasVip = isUserVip();
             const isAdmin = Boolean(CURRENT_USER && (CURRENT_USER.role === "admin" || (String(CURRENT_USER.email || "").toLowerCase() === "admin@scoremind.ai" || String(CURRENT_USER.email || "").toLowerCase() === "admin@pronopulse.ai")));
@@ -1231,7 +1308,7 @@
                 }
             }
 
-            ["home", "selections", "matches", "history", "vip", "admin"].forEach(t => {
+            ["home", "selections", "matches", "history", "tipster", "vip", "admin"].forEach(t => {
                 document.getElementById("tab-" + t)?.classList.toggle("hidden", t !== resolvedTab);
             });
 
@@ -1247,6 +1324,8 @@
                 renderSelectionsTab(false);
             } else if (resolvedTab === "history") {
                 renderHistoryTab();
+            } else if (resolvedTab === "tipster") {
+                renderTipsterTab();
             } else if (resolvedTab === "vip") {
                 renderVipTab();
             } else if (resolvedTab === "admin") {
@@ -1374,7 +1453,7 @@
                 document.getElementById("nav-admin")?.classList.add("hidden");
                 document.getElementById("mnav-admin")?.classList.add("hidden");
                 updateAccessNavigationState();
-                const currentVisibleTab = ["home", "selections", "matches", "history", "vip", "admin"].find(
+                const currentVisibleTab = ["home", "selections", "matches", "history", "tipster", "vip", "admin"].find(
                     t => !document.getElementById("tab-" + t)?.classList.contains("hidden")
                 );
                 if (currentVisibleTab === "selections" || currentVisibleTab === "matches" || currentVisibleTab === "admin") {
@@ -3619,6 +3698,265 @@
             }, 300000);
         });
         // ==================== [FIN SOUS-BLOC 10E : ADMINISTRATION, QUOTAS API & CHARGEMENT DONNEES] ====================
+
+        // ==================== [DEBUT SOUS-BLOC 10F : MOT DE PASSE OUBLIE & MINI TCHATS TIPSTER] ====================
+        function toggleForgotPasswordPanel(show) {
+            const panel = document.getElementById("auth-forgot-panel");
+            const resetInput = document.getElementById("reset-password-email");
+            const mainEmail = document.getElementById("auth-email");
+            if (!panel) return;
+            panel.classList.toggle("hidden", !show);
+            if (show && resetInput && mainEmail && mainEmail.value.trim()) {
+                resetInput.value = mainEmail.value.trim();
+            }
+        }
+
+        async function sendPasswordResetEmail() {
+            const resetEl = document.getElementById("reset-password-email");
+            const mainEl = document.getElementById("auth-email");
+            const targetEmail = String((resetEl && resetEl.value) || (mainEl && mainEl.value) || "").trim().toLowerCase();
+            if (!targetEmail || !targetEmail.includes("@")) {
+                showToast("Veuillez saisir une adresse e-mail valide pour réinitialiser le mot de passe.");
+                return;
+            }
+            if (sbClient && !isSandboxedPreview()) {
+                try {
+                    const redirectUrl = window.location.origin + window.location.pathname;
+                    const { error } = await sbClient.auth.resetPasswordForEmail(targetEmail, {
+                        redirectTo: redirectUrl
+                    });
+                    if (error) {
+                        showToast("Erreur envoi lien : " + error.message);
+                        return;
+                    }
+                    showToast(`E-mail de récupération envoyé à ${targetEmail}. Vérifiez votre boîte de réception.`);
+                    toggleForgotPasswordPanel(false);
+                    return;
+                } catch (e) {}
+            }
+            showToast(`Demande de réinitialisation enregistrée pour ${targetEmail} (activez Supabase Auth en ligne pour l'envoi réel).`);
+            toggleForgotPasswordPanel(false);
+        }
+
+        let ACTIVE_TIPSTER_FIXTURE_ID = null;
+
+        function getLocalTipsterChats() {
+            try {
+                const raw = JSON.parse(safeGetStorage("pp_tipster_match_chats") || "{}");
+                return raw && typeof raw === "object" ? raw : {};
+            } catch (e) {
+                return {};
+            }
+        }
+
+        function saveLocalTipsterChats(obj) {
+            safeSetStorage("pp_tipster_match_chats", JSON.stringify(obj || {}));
+        }
+
+        function getTipsterPoolMatches() {
+            const pool = ALL_MATCHES.filter(m => m && m.status_short !== "FT");
+            return pool.length > 0 ? pool : ALL_MATCHES;
+        }
+
+        function selectTipsterMatch(fixtureId) {
+            ACTIVE_TIPSTER_FIXTURE_ID = Number(fixtureId);
+            renderTipsterMatchList();
+            renderTipsterChatMessages();
+        }
+
+        function renderTipsterMatchList() {
+            const listBox = document.getElementById("tipster-match-list");
+            const countEl = document.getElementById("tipster-match-count");
+            const q = String((document.getElementById("tipster-search-match") && document.getElementById("tipster-search-match").value) || "").trim().toLowerCase();
+            if (!listBox) return;
+
+            const matches = getTipsterPoolMatches().filter(m => {
+                if (!q) return true;
+                return `${m.home_team} ${m.away_team} ${m.league || ""}`.toLowerCase().includes(q);
+            });
+
+            if (countEl) countEl.textContent = `${matches.length} match(s)`;
+            if (!matches.length) {
+                listBox.innerHTML = `<div class="bg-slate-950/80 border border-slate-800 rounded-xl p-4 text-slate-400">Aucun match trouvé.</div>`;
+                return;
+            }
+
+            if (!ACTIVE_TIPSTER_FIXTURE_ID || !matches.some(m => Number(m.fixture_id) === Number(ACTIVE_TIPSTER_FIXTURE_ID))) {
+                ACTIVE_TIPSTER_FIXTURE_ID = Number(matches[0].fixture_id);
+            }
+
+            const localChats = getLocalTipsterChats();
+            listBox.innerHTML = matches.slice(0, 30).map(m => {
+                const fid = Number(m.fixture_id);
+                const isActive = fid === Number(ACTIVE_TIPSTER_FIXTURE_ID);
+                const msgCount = ((localChats[String(fid)] || [])).length;
+                return `
+                <button type="button" onclick="selectTipsterMatch(${fid})" class="w-full text-left rounded-xl p-3 border transition cursor-pointer ${isActive ? 'bg-teal-500/15 border-teal-400 text-white' : 'bg-slate-950/85 border-slate-800 hover:border-slate-700 text-slate-300'}">
+                    <div class="flex items-center justify-between gap-2 text-[10px]">
+                        <span class="text-slate-400 truncate">${escapeHtml(m.league || "Match")}</span>
+                        <span class="px-1.5 py-0.5 rounded bg-slate-900 text-teal-300 font-bold shrink-0">💬 ${msgCount}</span>
+                    </div>
+                    <p class="font-extrabold text-xs text-white truncate mt-1">${escapeHtml(m.home_team)} vs ${escapeHtml(m.away_team)}</p>
+                    <p class="text-[10px] text-slate-400 mt-0.5">${escapeHtml(formatMatchScheduleText(m))}</p>
+                </button>`;
+            }).join("");
+        }
+
+        function renderTipsterChatMessages() {
+            const titleEl = document.getElementById("tipster-selected-title");
+            const metaEl = document.getElementById("tipster-selected-meta");
+            const msgBox = document.getElementById("tipster-chat-messages");
+            if (!msgBox) return;
+
+            const m = ALL_MATCHES.find(x => Number(x.fixture_id) === Number(ACTIVE_TIPSTER_FIXTURE_ID)) || getTipsterPoolMatches()[0];
+            if (!m) {
+                if (titleEl) titleEl.textContent = "Aucun match disponible";
+                if (metaEl) metaEl.textContent = "--";
+                msgBox.innerHTML = `<p class="text-slate-400">Aucun match actif pour ouvrir un mini tchat.</p>`;
+                return;
+            }
+
+            const fid = Number(m.fixture_id);
+            if (titleEl) titleEl.textContent = `${m.home_team} vs ${m.away_team}`;
+            if (metaEl) metaEl.textContent = `${m.league || ""} • ${formatMatchScheduleText(m)}`;
+
+            const localChats = getLocalTipsterChats();
+            const entries = Array.isArray(localChats[String(fid)]) ? localChats[String(fid)] : [];
+
+            const aiSeedHtml = m.recommended_pick ? `
+                <div class="bg-emerald-500/10 border border-emerald-500/30 rounded-xl p-3 space-y-1">
+                    <div class="flex items-center justify-between gap-2 text-[10px]">
+                        <span class="font-black text-emerald-300">🤖 ScoreMind AI (Référence modèle)</span>
+                        <span class="text-slate-400">@${Number(m.bookmaker_odd || 1.65).toFixed(2)}</span>
+                    </div>
+                    <p class="font-bold text-white">Pronostic IA : ${escapeHtml(m.recommended_pick)}</p>
+                </div>` : "";
+
+            if (!entries.length) {
+                msgBox.innerHTML = aiSeedHtml + `<p class="text-slate-400 text-[11px] py-2">Aucun pronostic partagé par la communauté sur ce match pour l'instant. Soyez le premier à publier le vôtre ci-dessous.</p>`;
+                return;
+            }
+
+            msgBox.innerHTML = aiSeedHtml + entries.map(item => {
+                const oddBadge = item.odd ? `<span class="px-2 py-0.5 rounded bg-teal-500/20 text-teal-300 font-black">@${escapeHtml(String(item.odd))}</span>` : "";
+                const pickLine = item.pick ? `<p class="font-extrabold text-teal-300 text-xs">🎯 Pronostic : ${escapeHtml(item.pick)} ${oddBadge}</p>` : "";
+                return `
+                <div class="bg-slate-900/90 border border-slate-800 rounded-xl p-3 space-y-1">
+                    <div class="flex items-center justify-between gap-2 text-[10px]">
+                        <span class="font-extrabold text-white">👤 ${escapeHtml(item.author || "Tipster")}</span>
+                        <span class="text-slate-400">${escapeHtml(item.time || "")}</span>
+                    </div>
+                    ${pickLine}
+                    ${item.text ? `<p class="text-slate-200 leading-relaxed">${escapeHtml(item.text)}</p>` : ""}
+                </div>`;
+            }).join("");
+        }
+
+        async function postTipsterMessage() {
+            if (!CURRENT_USER) {
+                openAuthModal();
+                showToast("Connectez-vous pour publier votre pronostic dans le mini tchat.");
+                return;
+            }
+            const m = ALL_MATCHES.find(x => Number(x.fixture_id) === Number(ACTIVE_TIPSTER_FIXTURE_ID)) || getTipsterPoolMatches()[0];
+            if (!m) {
+                showToast("Aucun match sélectionné.");
+                return;
+            }
+            const pickEl = document.getElementById("tipster-pick-input");
+            const oddEl = document.getElementById("tipster-odd-input");
+            const msgEl = document.getElementById("tipster-msg-input");
+
+            const pickVal = String((pickEl && pickEl.value) || "").trim();
+            const oddRaw = String((oddEl && oddEl.value) || "").trim();
+            const msgVal = String((msgEl && msgEl.value) || "").trim();
+
+            if (!pickVal && !msgVal) {
+                showToast("Indiquez au moins un pronostic ou un message.");
+                return;
+            }
+
+            let oddClean = "";
+            if (oddRaw) {
+                const nOdd = parseFloat(oddRaw.replace(",", "."));
+                if (!isNaN(nOdd) && nOdd > 1.0) oddClean = nOdd.toFixed(2);
+            }
+
+            const fid = Number(m.fixture_id);
+            const authorName = CURRENT_USER.username || (CURRENT_USER.email ? CURRENT_USER.email.split("@")[0] : "Tipster");
+            const timeLabel = new Date().toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
+
+            const newMsg = {
+                id: "msg-" + Date.now(),
+                fixture_id: fid,
+                author: authorName,
+                pick: pickVal,
+                odd: oddClean,
+                text: msgVal,
+                time: timeLabel,
+                created_at: new Date().toISOString()
+            };
+
+            const localChats = getLocalTipsterChats();
+            const key = String(fid);
+            const curList = Array.isArray(localChats[key]) ? localChats[key] : [];
+            localChats[key] = [...curList, newMsg];
+            saveLocalTipsterChats(localChats);
+
+            if (sbClient && !isSandboxedPreview()) {
+                try {
+                    await sbClient.from("match_tipster_chats").insert({
+                        fixture_id: fid,
+                        author: authorName,
+                        pick: pickVal || null,
+                        odd: oddClean ? Number(oddClean) : null,
+                        message: msgVal || null
+                    });
+                } catch (e) {}
+            }
+
+            if (pickEl) pickEl.value = "";
+            if (oddEl) oddEl.value = "";
+            if (msgEl) msgEl.value = "";
+            renderTipsterMatchList();
+            renderTipsterChatMessages();
+            showToast("Pronostic publié dans le mini tchat du match !");
+        }
+
+        async function refreshTipsterMessages() {
+            if (sbClient && !isSandboxedPreview() && ACTIVE_TIPSTER_FIXTURE_ID) {
+                try {
+                    const { data, error } = await sbClient
+                        .from("match_tipster_chats")
+                        .select("id, fixture_id, author, pick, odd, message, created_at")
+                        .eq("fixture_id", Number(ACTIVE_TIPSTER_FIXTURE_ID))
+                        .order("created_at", { ascending: true })
+                        .limit(50);
+                    if (!error && Array.isArray(data) && data.length > 0) {
+                        const localChats = getLocalTipsterChats();
+                        localChats[String(ACTIVE_TIPSTER_FIXTURE_ID)] = data.map(r => ({
+                            id: r.id,
+                            fixture_id: Number(r.fixture_id),
+                            author: r.author || "Tipster",
+                            pick: r.pick || "",
+                            odd: r.odd ? Number(r.odd).toFixed(2) : "",
+                            text: r.message || "",
+                            time: r.created_at ? new Date(r.created_at).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }) : ""
+                        }));
+                        saveLocalTipsterChats(localChats);
+                    }
+                } catch (e) {}
+            }
+            renderTipsterMatchList();
+            renderTipsterChatMessages();
+        }
+
+        function renderTipsterTab() {
+            renderTipsterMatchList();
+            renderTipsterChatMessages();
+        }
+        // ==================== [FIN SOUS-BLOC 10F : MOT DE PASSE OUBLIE & MINI TCHATS TIPSTER] ====================
+
     </script>
 </body>
 </html>
