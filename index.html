@@ -637,6 +637,15 @@
         </div>
     </div>
 
+    <!-- Bannière Alertes Favoris LIVE -->
+    <div id="live-fav-alert-banner" class="hidden fixed top-20 right-5 z-40 max-w-sm bg-rose-950/95 border border-rose-500/60 text-rose-100 text-xs rounded-2xl p-3.5 shadow-2xl space-y-1.5">
+        <div class="flex items-center justify-between gap-2">
+            <span class="font-black text-rose-300">🔔 Alertes Favoris en Direct</span>
+            <button type="button" onclick="document.getElementById('live-fav-alert-banner')?.classList.add('hidden')" class="text-rose-300 hover:text-white font-bold cursor-pointer">✕</button>
+        </div>
+        <div id="live-fav-alert-items" class="space-y-1 text-[11px]"></div>
+    </div>
+
     <!-- Toast de notification -->
     <div id="toast-box" class="hidden fixed bottom-5 right-5 z-50 bg-slate-900 border border-emerald-500/50 text-white text-xs font-semibold px-4 py-3 rounded-xl shadow-2xl"></div>
 
@@ -837,18 +846,38 @@
             return `pp_daily_detail_${getTodayDayKey()}_${userKey}`;
         }
 
+        let SUPABASE_DAILY_UNLOCK_MAP = {};
+
         function getUnlockedDailyDetailFixtureId() {
             if (!CURRENT_USER) return null;
+            const dayKey = getTodayDayKey();
+            const sbVal = SUPABASE_DAILY_UNLOCK_MAP[dayKey];
+            if (sbVal) {
+                const nSb = Number(sbVal);
+                if (Number.isFinite(nSb) && nSb > 0) return nSb;
+            }
             const raw = safeGetStorage(getDailyDetailUnlockKey());
             if (!raw) return null;
             const num = Number(raw);
             return Number.isFinite(num) && num > 0 ? num : null;
         }
 
-        function setUnlockedDailyDetailFixtureId(fixtureId) {
+        async function setUnlockedDailyDetailFixtureId(fixtureId) {
             if (!CURRENT_USER || !fixtureId) return;
-            safeSetStorage(getDailyDetailUnlockKey(), String(Number(fixtureId)));
+            const fidNum = Number(fixtureId);
+            const dayKey = getTodayDayKey();
+            safeSetStorage(getDailyDetailUnlockKey(), String(fidNum));
+            SUPABASE_DAILY_UNLOCK_MAP[dayKey] = fidNum;
             refreshDailyQuotaUI();
+
+            if (sbClient && !isSandboxedPreview()) {
+                try {
+                    const nextMap = { ...SUPABASE_DAILY_UNLOCK_MAP, [dayKey]: fidNum };
+                    await sbClient.auth.updateUser({
+                        data: { pp_daily_unlocks: nextMap }
+                    });
+                } catch (e) {}
+            }
         }
 
         function refreshDailyQuotaUI() {
@@ -885,21 +914,22 @@
             const hasVip = isUserVip();
             const isAdmin = Boolean(CURRENT_USER && (CURRENT_USER.role === "admin" || (String(CURRENT_USER.email || "").toLowerCase() === "admin@scoremind.ai" || String(CURRENT_USER.email || "").toLowerCase() === "admin@pronopulse.ai")));
 
-            const vipOnlyTabs = ["selections", "matches"];
-            vipOnlyTabs.forEach(tab => {
-                const canOpen = isLoggedIn && hasVip;
-                const dBtn = document.getElementById("nav-" + tab);
-                const mBtn = document.getElementById("mnav-" + tab);
-                if (dBtn) {
-                    dBtn.classList.toggle("opacity-50", !canOpen);
-                    dBtn.title = !isLoggedIn
-                        ? "Inscription / Connexion requise"
-                        : (!hasVip ? "Accès VIP requis" : "");
-                }
-                if (mBtn) {
-                    mBtn.classList.toggle("opacity-50", !canOpen);
-                }
-            });
+            const selBtnD = document.getElementById("nav-selections");
+            const selBtnM = document.getElementById("mnav-selections");
+            const canOpenSel = isLoggedIn && hasVip;
+            if (selBtnD) {
+                selBtnD.classList.toggle("opacity-50", !canOpenSel);
+                selBtnD.title = !isLoggedIn ? "Connexion requise" : (!hasVip ? "Accès VIP requis" : "");
+            }
+            if (selBtnM) selBtnM.classList.toggle("opacity-50", !canOpenSel);
+
+            const matBtnD = document.getElementById("nav-matches");
+            const matBtnM = document.getElementById("mnav-matches");
+            if (matBtnD) {
+                matBtnD.classList.toggle("opacity-50", !isLoggedIn);
+                matBtnD.title = !isLoggedIn ? "Connexion requise (1 fiche gratuite/jour)" : "";
+            }
+            if (matBtnM) matBtnM.classList.toggle("opacity-50", !isLoggedIn);
 
             document.getElementById("nav-admin")?.classList.toggle("hidden", !isAdmin);
             document.getElementById("mnav-admin")?.classList.toggle("hidden", !isAdmin);
@@ -1154,13 +1184,16 @@
                 resolvedTab = "home";
             }
 
-            if (resolvedTab === "selections" || resolvedTab === "matches") {
+            if (resolvedTab === "selections") {
                 if (!isLoggedIn) {
                     openAuthModal();
-                    showToast("Inscription ou connexion requise pour accéder à cette section.");
+                    showToast("Inscription ou connexion requise pour accéder aux Sélections & Combinés.");
                     resolvedTab = "home";
-                } else if (!hasVip) {
-                    showToast("Section réservée aux abonnés VIP (1 fiche détaillée / jour disponible pour les membres non VIP).");
+                }
+            } else if (resolvedTab === "matches") {
+                if (!isLoggedIn) {
+                    openAuthModal();
+                    showToast("Connectez-vous pour débloquer votre fiche détaillée gratuite du jour.");
                     resolvedTab = "home";
                 }
             }
@@ -1171,8 +1204,8 @@
 
             document.getElementById("selections-paywall-gate")?.classList.toggle("hidden", hasVip);
             document.getElementById("selections-content-wrap")?.classList.toggle("hidden", !hasVip);
-            document.getElementById("matches-paywall-gate")?.classList.toggle("hidden", hasVip);
-            document.getElementById("matches-content-wrap")?.classList.toggle("hidden", !hasVip);
+            document.getElementById("matches-paywall-gate")?.classList.add("hidden");
+            document.getElementById("matches-content-wrap")?.classList.remove("hidden");
 
             if (resolvedTab === "matches") {
                 populateLeagueFilter();
@@ -1310,6 +1343,10 @@
                                 .maybeSingle();
                             prof = pData;
                         } catch (e) {}
+                        const metaUnlocks = (sUser.user_metadata && sUser.user_metadata.pp_daily_unlocks) || {};
+                        if (typeof metaUnlocks === "object" && metaUnlocks !== null) {
+                            SUPABASE_DAILY_UNLOCK_MAP = { ...metaUnlocks };
+                        }
                         applyUserSession({
                             id: sUser.id,
                             email: sUser.email,
@@ -1434,10 +1471,71 @@
             showToast("Déconnexion effectuée.");
         }
 
+        let LAST_FAV_SNAPSHOT = {};
+
+        function evaluateFavoriteLiveAlerts(silentInit = false) {
+            const banner = document.getElementById("live-fav-alert-banner");
+            const itemsBox = document.getElementById("live-fav-alert-items");
+            if (!LIVE_ALERTS_ENABLED) {
+                banner?.classList.add("hidden");
+                return;
+            }
+            const favs = getFavorites();
+            if (!favs.length) {
+                if (!silentInit) showToast("Ajoutez des matchs en favoris (★) pour recevoir des alertes en direct.");
+                banner?.classList.add("hidden");
+                return;
+            }
+            const favMatches = ALL_MATCHES.filter(m => favs.includes(Number(m.fixture_id)));
+            const liveFavs = favMatches.filter(m => m.status_short === "LIVE");
+            const changedMessages = [];
+
+            favMatches.forEach(m => {
+                const fid = Number(m.fixture_id);
+                const gh = Number(m.goals_home ?? 0);
+                const ga = Number(m.goals_away ?? 0);
+                const snapKey = `${m.status_short}:${gh}-${ga}`;
+                const prevSnap = LAST_FAV_SNAPSHOT[fid];
+                if (prevSnap && prevSnap !== snapKey) {
+                    if (m.status_short === "LIVE") {
+                        changedMessages.push(`⚽ ${m.home_team} ${gh}-${ga} ${m.away_team} (${m.elapsed || 0}')`);
+                    } else if (m.status_short === "FT") {
+                        changedMessages.push(`🏁 Fin ${m.home_team} ${gh}-${ga} ${m.away_team}`);
+                    }
+                }
+                LAST_FAV_SNAPSHOT[fid] = snapKey;
+            });
+
+            if (changedMessages.length > 0 && !silentInit) {
+                showToast("🔔 Alerte Favori : " + changedMessages[0]);
+            }
+
+            if (itemsBox && banner) {
+                if (liveFavs.length > 0) {
+                    itemsBox.innerHTML = liveFavs.map(m => `
+                        <button type="button" onclick="openMatchDetailModal(${Number(m.fixture_id)})" class="w-full text-left bg-slate-950/80 hover:bg-slate-900 border border-rose-500/30 rounded-xl px-2.5 py-1.5 flex items-center justify-between gap-2 cursor-pointer">
+                            <span class="truncate font-bold text-white">${escapeHtml(m.home_team)} vs ${escapeHtml(m.away_team)}</span>
+                            <span class="font-black text-rose-300 shrink-0">${Number(m.goals_home ?? 0)} - ${Number(m.goals_away ?? 0)} (${m.elapsed || 0}')</span>
+                        </button>
+                    `).join("");
+                    banner.classList.remove("hidden");
+                } else {
+                    itemsBox.innerHTML = `<p class="text-rose-200/80">${favMatches.length} favori(s) suivi(s) • Aucun match en cours pour l'instant.</p>`;
+                    banner.classList.remove("hidden");
+                }
+            }
+        }
+
         function toggleLiveAlerts() {
             LIVE_ALERTS_ENABLED = !LIVE_ALERTS_ENABLED;
             document.getElementById("live-alert-icon").textContent = LIVE_ALERTS_ENABLED ? "🔔" : "🔕";
-            showToast(LIVE_ALERTS_ENABLED ? "Alertes favoris activées." : "Alertes favoris désactivées.");
+            if (LIVE_ALERTS_ENABLED) {
+                showToast("Alertes favoris activées.");
+                evaluateFavoriteLiveAlerts(false);
+            } else {
+                document.getElementById("live-fav-alert-banner")?.classList.add("hidden");
+                showToast("Alertes favoris désactivées.");
+            }
         }
 
         function updateBankroll(val) {
@@ -1635,12 +1733,12 @@
                     return found;
                 };
 
-                const xgSentence = pickSentence(/espérance de buts|expected_goals|buts attendus| xg /i);
+                const xgSentence = pickSentence(/espérance de buts|expected_goals|buts attendus|\bxg\b/i);
                 const absSentence = pickSentence(/absents?|blessés?|suspendus?|infirmerie/i);
                 const fatigueSentence = pickSentence(/fatigue|repos|enchaînement|look-ahead|match à venir/i);
-                const marketSentence = pickSentence(/cotes?|value|chute de cote|dispersion|pinnacle| clv /i);
+                const marketSentence = pickSentence(/cotes?|value|chute de cote|dispersion|pinnacle|\bclv\b/i);
                 const refereeSentence = pickSentence(/arbitre|stade|altitude|pelouse synthétique|entraîneur|profil tactique|régression/i);
-                const htGoalsSentence = pickSentence(/mi-temps| ht | btts |\+0\.5\s*but|buts\s*ft/i);
+                const htGoalsSentence = pickSentence(/mi-temps|\bht\b|\bbtts\b|\+0\.5\s*but|buts\s*ft/i);
                 const noBetSentence = pickSentence(/match à risque|no-bet|piège/i);
 
                 const structuredItems = [];
@@ -1814,7 +1912,12 @@
                 const pickLabel = isLocked ? "Analyse verrouillée (VIP ou 1 gratuit/jour)" : (m.recommended_pick || "Analyse disponible");
                 const oddVal = Number(m.bookmaker_odd || (m.bookmaker_odds && m.bookmaker_odds.home) || 1.65).toFixed(2);
                 const isFav = favs.includes(m.fixture_id);
-                const gradeBadge = m.confidence_grade ? `<span class="px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 font-extrabold">${escapeHtml(m.confidence_grade)}</span>` : "";
+                const isTrapMatch = Boolean(m.no_bet_warning && m.no_bet_warning.is_trap) || String(m.confidence_grade || "").toUpperCase() === "C";
+                const gradeBadge = m.confidence_grade
+                    ? (isTrapMatch
+                        ? `<span class="px-2 py-0.5 rounded-full bg-rose-500/20 text-rose-300 border border-rose-500/40 font-extrabold">⚠️ Note C • No-Bet</span>`
+                        : `<span class="px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 font-extrabold">${escapeHtml(m.confidence_grade)}</span>`)
+                    : "";
                 const timeOrLiveBadge = isLive
                     ? `<span class="px-2 py-0.5 rounded-full bg-rose-500/20 border border-rose-500/50 text-rose-300 font-black live-pulse">🔴 En cours</span>`
                     : formatMatchScheduleBadge(m);
@@ -1822,7 +1925,7 @@
                 const totalAbsCount = (absInfo.hasRealAbsents ? (absInfo.home.length + absInfo.away.length) : 0);
 
                 return `
-                <article class="glass-panel rounded-2xl p-4 flex flex-col justify-between space-y-3.5 ${isLive ? 'border-rose-500/50' : 'border-slate-800'} hover:border-emerald-500/40 transition">
+                <article class="glass-panel rounded-2xl p-4 flex flex-col justify-between space-y-3.5 ${isLive ? 'border-rose-500/50' : (isTrapMatch ? 'border-rose-500/35 bg-rose-950/10' : 'border-slate-800')} hover:border-emerald-500/40 transition">
                     <div class="space-y-2.5">
                         <div class="flex items-center justify-between gap-2 text-[11px]">
                             <span class="text-slate-400 font-semibold truncate">${escapeHtml(m.league || "Compétition")}</span>
@@ -1967,6 +2070,25 @@
                             <p class="text-sm font-black text-white mt-0.5">${escapeHtml(m.recommended_pick || "Sélection IA")}</p>
                         </div>
                         <span class="px-3 py-1 rounded-xl bg-emerald-500 text-slate-950 font-black text-sm">@${Number(m.bookmaker_odd || odds1n2.home || 1.65).toFixed(2)}</span>
+                    </div>
+                    ${(m.no_bet_warning && m.no_bet_warning.is_trap) || String(m.confidence_grade || "").toUpperCase() === "C" ? `
+                    <div class="bg-rose-500/15 border border-rose-500/40 rounded-xl px-3.5 py-2.5 text-rose-200 text-[11px] space-y-1">
+                        <p class="font-black text-rose-300">⚠️ Match Piège / No-Bet conseillé (Note C)</p>
+                        <p>${escapeHtml(((m.no_bet_warning && m.no_bet_warning.reasons) || []).join(" • ") || "Volatilité ou incertitude élevée détectée par le moteur.")}</p>
+                    </div>` : ""}
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-1 text-[11px]">
+                        <div class="bg-slate-900/90 border border-slate-800 rounded-xl px-3 py-2">
+                            <span class="text-[10px] text-slate-400 block font-bold">1. Sélection</span>
+                            <strong class="text-white line-clamp-1">${escapeHtml(m.recommended_pick || "Analyse IA")}</strong>
+                        </div>
+                        <div class="bg-slate-900/90 border border-slate-800 rounded-xl px-3 py-2">
+                            <span class="text-[10px] text-slate-400 block font-bold">2. Cote &amp; Fiabilité</span>
+                            <strong class="text-emerald-300">@${Number(m.bookmaker_odd || odds1n2.home || 1.65).toFixed(2)} • ${matchStars}/5 ★</strong>
+                        </div>
+                        <div class="bg-slate-900/90 border border-slate-800 rounded-xl px-3 py-2">
+                            <span class="text-[10px] text-slate-400 block font-bold">3. Signal clé</span>
+                            <strong class="text-sky-300 line-clamp-1">${escapeHtml((m.referee && m.referee.name) ? "Arbitre : " + m.referee.name : (m.venue_special || (m.steam_signal ? "Chute -" + m.steam_signal.drop_pct + "%" : "Probabilités 1N2 : " + fp["1"] + " / " + fp["N"] + " / " + fp["2"])))}</strong>
+                        </div>
                     </div>
                 </div>
 
@@ -2724,31 +2846,7 @@
                     stakeUnits: 5.0,
                     status: fallbackConfEval.status
                 },
-                ...(resetMs > 0 ? [] : [
-                    {
-                        date: new Date(Date.now() - 86400000).toISOString().slice(0, 10),
-                        title: "🛡️ Combiné Confiance IA (09h00)",
-                        legs: [
-                            { match: "Inter Milan - Udinese", pick: "Victoire Inter Milan", odd: 1.38 },
-                            { match: "FC Porto - Estoril", pick: "Victoire FC Porto", odd: 1.34 },
-                            { match: "Bayer Leverkusen - Bochum", pick: "Plus de 1.5 buts", odd: 1.22 }
-                        ],
-                        totalOdd: 2.26,
-                        stakeUnits: 5.0,
-                        status: "WON"
-                    },
-                    {
-                        date: new Date(Date.now() - 86400000).toISOString().slice(0, 10),
-                        title: "🔒 Combiné Double Chance Safe (09h00)",
-                        legs: [
-                            { match: "AS Roma - Torino", pick: "Double Chance AS Roma ou Nul", odd: 1.24 },
-                            { match: "Lille - Brest", pick: "Double Chance Lille ou Nul", odd: 1.26 }
-                        ],
-                        totalOdd: 1.56,
-                        stakeUnits: 5.0,
-                        status: "WON"
-                    }
-                ])
+
             ];
 
             const displayCombos = filteredArchivedCombos.length > 0 ? filteredArchivedCombos : fallbackCombos;
@@ -3322,6 +3420,7 @@
             renderHistoryTab();
             renderAdminTab();
             refreshDailyQuotaUI();
+            evaluateFavoriteLiveAlerts(false);
         }
 
         window.addEventListener("DOMContentLoaded", () => {
