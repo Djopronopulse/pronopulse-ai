@@ -443,17 +443,77 @@
 
 <!-- ==================== [DEBUT BLOC 6B : ESPACE TIPSTER & MINI TCHATS PAR MATCH (#tab-tipster)] ==================== -->
         <section id="tab-tipster" class="hidden space-y-6">
-            <div class="glass-panel rounded-3xl p-6 sm:p-8 space-y-6 border-teal-500/30">
+            <div id="tipster-paywall-gate" class="hidden glass-panel rounded-3xl p-8 text-center space-y-4 border-amber-500/40">
+                <p class="text-lg font-black text-amber-300">🔒 Salons Tipster &amp; Mini Tchats réservés aux membres VIP</p>
+                <p class="text-xs text-slate-300 max-w-xl mx-auto">La lecture et la publication de pronostics dans les salons communautaires (Soirée Européenne, Championnats et Mini Tchats par Match) sont exclusivement réservées aux membres VIP enregistrés.</p>
+                <div class="flex flex-wrap items-center justify-center gap-3">
+                    <button type="button" onclick="openAuthModal()" class="px-5 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs cursor-pointer">🔐 Connexion VIP</button>
+                    <button type="button" onclick="switchTab('vip')" class="px-5 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs cursor-pointer">👑 Découvrir les offres VIP</button>
+                </div>
+            </div>
+
+            <div id="tipster-content-wrap" class="glass-panel rounded-3xl p-6 sm:p-8 space-y-6 border-teal-500/30">
                 <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-slate-800 pb-4">
                     <div class="space-y-1">
-                        <span class="px-3 py-1 rounded-full bg-teal-500/15 border border-teal-500/35 text-teal-300 text-[11px] font-extrabold">💬 COMMUNAUTÉ TIPSTER • EUROPE, LIGUES &amp; MATCHS</span>
+                        <span class="px-3 py-1 rounded-full bg-teal-500/15 border border-teal-500/35 text-teal-300 text-[11px] font-extrabold">💬 COMMUNAUTÉ VIP TIPSTER • EUROPE, LIGUES &amp; MATCHS</span>
                         <h2 class="text-2xl font-black text-white mt-1">Salons Tipster — Soirée Européenne, Championnats &amp; Matchs</h2>
-                        <p class="text-xs text-slate-400">Échangez en direct dans le salon général Soirée Européenne, par championnat majeur ou sur chaque affiche du jour.</p>
+                        <p class="text-xs text-slate-400">Espace réservé VIP • Vos messages sont publiés sous votre pseudo enregistré. Les mini-tchats de match se ferment automatiquement au coup de sifflet final (FT).</p>
                     </div>
                     <div class="flex flex-wrap items-center gap-2 text-xs">
                         <input id="tipster-search-match" type="text" oninput="renderTipsterRoomList()" placeholder="🔍 Filtrer un salon ou match..." class="bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white placeholder-slate-400">
                         <button type="button" onclick="refreshTipsterMessages()" class="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-bold cursor-pointer">🔄 Actualiser</button>
                     </div>
+                </div>
+
+                <!-- Panneau de modération Admin (visible uniquement pour l'Admin) -->
+                <div id="tipster-admin-mod-panel" class="hidden bg-rose-950/25 border border-rose-500/40 rounded-2xl p-4 space-y-4 text-xs">
+                    <div class="flex flex-wrap items-center justify-between gap-2 border-b border-rose-500/25 pb-2.5">
+                        <span class="font-black text-rose-300">🛡️ Modération Admin du Tchat &amp; Gestion des Salons</span>
+                        <span class="text-[11px] text-slate-400">Bannissement salon, mute, ban global temporaire, création/suppression de salons</span>
+                    </div>
+
+                    <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                        <!-- Ajouter / Supprimer un salon personnalisé -->
+                        <div class="bg-slate-950/90 border border-slate-800 rounded-xl p-3.5 space-y-2.5">
+                            <p class="font-extrabold text-teal-300">➕ Créer un nouveau salon de discussion</p>
+                            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                                <input id="admin-tipster-room-badge" type="text" placeholder="Badge (ex: 🏆 COUPE)" class="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white placeholder-slate-400">
+                                <input id="admin-tipster-room-title" type="text" placeholder="Titre du salon" class="sm:col-span-2 bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white placeholder-slate-400">
+                            </div>
+                            <div class="flex flex-col sm:flex-row gap-2">
+                                <input id="admin-tipster-room-sub" type="text" placeholder="Description courte du salon..." class="flex-1 bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white placeholder-slate-400">
+                                <button type="button" onclick="adminCreateTipsterRoom()" class="px-3.5 py-1.5 rounded-lg bg-teal-400 hover:bg-teal-300 text-slate-950 font-black cursor-pointer shrink-0">Ajouter le salon</button>
+                            </div>
+                        </div>
+
+                        <!-- Sanctionner un membre (Mute salon / Ban salon / Ban global temporaire) -->
+                        <div class="bg-slate-950/90 border border-slate-800 rounded-xl p-3.5 space-y-2.5">
+                            <p class="font-extrabold text-rose-300">🔨 Sanctionner un utilisateur (Mute / Ban)</p>
+                            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                                <input id="admin-mod-target" type="text" placeholder="Pseudo ou email..." class="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white placeholder-slate-400">
+                                <select id="admin-mod-action" class="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white font-semibold">
+                                    <option value="MUTE_ROOM">🔇 Mute ce salon</option>
+                                    <option value="BAN_ROOM">🚫 Bannir de ce salon</option>
+                                    <option value="BAN_GLOBAL">⛔ Ban global tous tchats</option>
+                                </select>
+                                <select id="admin-mod-duration" class="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white font-semibold">
+                                    <option value="1">1 heure</option>
+                                    <option value="24" selected>24 heures</option>
+                                    <option value="72">3 jours (72h)</option>
+                                    <option value="168">7 jours</option>
+                                    <option value="720">30 jours</option>
+                                    <option value="0">Permanent</option>
+                                </select>
+                            </div>
+                            <div class="flex items-center justify-between gap-2">
+                                <span class="text-[11px] text-slate-400">S'applique au salon actif ou à tous les tchats (Ban global).</span>
+                                <button type="button" onclick="adminApplyTipsterSanction()" class="px-3.5 py-1.5 rounded-lg bg-rose-500 hover:bg-rose-400 text-slate-950 font-black cursor-pointer shrink-0">Appliquer</button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Liste des sanctions actives -->
+                    <div id="admin-tipster-sanctions-list" class="space-y-1.5"></div>
                 </div>
 
                 <!-- Sélecteur rapide de catégorie de salons -->
@@ -481,14 +541,23 @@
                                 <p id="tipster-selected-kicker" class="text-[11px] text-teal-300 font-bold">Salon Tipster</p>
                                 <h3 id="tipster-selected-title" class="text-base font-black text-white">Soirée Européenne — LDC, Europa &amp; Conference</h3>
                             </div>
-                            <span id="tipster-selected-meta" class="px-2.5 py-1 rounded-full bg-slate-900 border border-slate-700 text-[11px] text-slate-300 font-semibold">--</span>
+                            <div class="flex items-center gap-2">
+                                <span id="tipster-selected-meta" class="px-2.5 py-1 rounded-full bg-slate-900 border border-slate-700 text-[11px] text-slate-300 font-semibold">--</span>
+                                <button type="button" id="btn-admin-delete-room" onclick="adminDeleteCurrentTipsterRoom()" class="hidden px-2.5 py-1 rounded-lg bg-rose-500/20 hover:bg-rose-500/35 border border-rose-500/40 text-rose-300 text-[11px] font-bold cursor-pointer">🗑️ Supprimer ce salon</button>
+                            </div>
                         </div>
 
                         <!-- Fil des pronostics & messages -->
                         <div id="tipster-chat-messages" class="flex-1 space-y-2.5 max-h-[320px] overflow-y-auto pr-1 text-xs"></div>
 
+                        <!-- Bannière d'état (salon fermé FT ou utilisateur sanctionné) -->
+                        <div id="tipster-composer-locked-notice" class="hidden bg-amber-500/15 border border-amber-500/40 rounded-xl px-4 py-3 text-center text-amber-200 font-bold text-xs"></div>
+
                         <!-- Formulaire de partage de pronostic -->
-                        <div class="border-t border-slate-800 pt-3.5 space-y-2.5 text-xs">
+                        <div id="tipster-composer-form" class="border-t border-slate-800 pt-3.5 space-y-2.5 text-xs">
+                            <div class="flex items-center justify-between text-[11px] text-slate-400">
+                                <span>Publication en tant que : <strong id="tipster-posting-as-label" class="text-teal-300">Membre VIP</strong></span>
+                            </div>
                             <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
                                 <input id="tipster-pick-input" type="text" placeholder="🎯 Pronostic / Combiné (ex: PSG + Real Madrid)" class="sm:col-span-2 bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-white placeholder-slate-400">
                                 <input id="tipster-odd-input" type="number" step="0.01" min="1.01" placeholder="Cote (ex: 2.15)" class="bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-white placeholder-slate-400">
@@ -1034,12 +1103,19 @@
 
             const selBtnD = document.getElementById("nav-selections");
             const selBtnM = document.getElementById("mnav-selections");
+            const tipBtnD = document.getElementById("nav-tipster");
+            const tipBtnM = document.getElementById("mnav-tipster");
             const canOpenSel = isLoggedIn && hasVip;
             if (selBtnD) {
                 selBtnD.classList.toggle("opacity-50", !canOpenSel);
                 selBtnD.title = !isLoggedIn ? "Connexion requise" : (!hasVip ? "Accès VIP requis" : "");
             }
             if (selBtnM) selBtnM.classList.toggle("opacity-50", !canOpenSel);
+            if (tipBtnD) {
+                tipBtnD.classList.toggle("opacity-50", !canOpenSel);
+                tipBtnD.title = !isLoggedIn ? "Connexion VIP requise" : (!hasVip ? "Accès réservé aux membres VIP" : "");
+            }
+            if (tipBtnM) tipBtnM.classList.toggle("opacity-50", !canOpenSel);
 
             const matBtnD = document.getElementById("nav-matches");
             const matBtnM = document.getElementById("mnav-matches");
@@ -1302,10 +1378,10 @@
                 resolvedTab = "home";
             }
 
-            if (resolvedTab === "selections") {
+            if (resolvedTab === "selections" || resolvedTab === "tipster") {
                 if (!isLoggedIn) {
                     openAuthModal();
-                    showToast("Inscription ou connexion requise pour accéder aux Sélections & Combinés.");
+                    showToast("Connexion requise : cet espace est réservé aux membres VIP.");
                     resolvedTab = "home";
                 }
             } else if (resolvedTab === "matches") {
@@ -1322,6 +1398,8 @@
 
             document.getElementById("selections-paywall-gate")?.classList.toggle("hidden", hasVip);
             document.getElementById("selections-content-wrap")?.classList.toggle("hidden", !hasVip);
+            document.getElementById("tipster-paywall-gate")?.classList.toggle("hidden", hasVip);
+            document.getElementById("tipster-content-wrap")?.classList.toggle("hidden", !hasVip);
             document.getElementById("matches-paywall-gate")?.classList.add("hidden");
             document.getElementById("matches-content-wrap")?.classList.remove("hidden");
 
@@ -1464,7 +1542,7 @@
                 const currentVisibleTab = ["home", "selections", "matches", "history", "tipster", "vip", "admin"].find(
                     t => !document.getElementById("tab-" + t)?.classList.contains("hidden")
                 );
-                if (currentVisibleTab === "selections" || currentVisibleTab === "matches" || currentVisibleTab === "admin") {
+                if (currentVisibleTab === "selections" || currentVisibleTab === "matches" || currentVisibleTab === "tipster" || currentVisibleTab === "admin") {
                     switchTab("home");
                 }
                 renderHistoryTab();
@@ -3749,7 +3827,7 @@
         let ACTIVE_TIPSTER_ROOM_ID = -100;
         let ACTIVE_TIPSTER_CATEGORY = "ALL";
 
-        const TIPSTER_STATIC_ROOMS = [
+        const TIPSTER_DEFAULT_ROOMS = [
             {
                 id: -100,
                 category: "EURO",
@@ -3832,6 +3910,82 @@
             }
         ];
 
+        function isCurrentUserAdmin() {
+            if (!CURRENT_USER) return false;
+            const em = String(CURRENT_USER.email || "").toLowerCase();
+            return CURRENT_USER.role === "admin" || em === "admin@scoremind.ai" || em === "admin@pronopulse.ai";
+        }
+
+        function getRegisteredAuthorPseudo() {
+            if (!CURRENT_USER) return "Membre VIP";
+            const uname = String(CURRENT_USER.username || "").trim();
+            if (uname) return uname;
+            const em = String(CURRENT_USER.email || "").trim();
+            return em ? em.split("@")[0] : "Membre VIP";
+        }
+
+        function getTipsterRoomConfig() {
+            try {
+                const raw = JSON.parse(safeGetStorage("pp_tipster_room_config") || "{}");
+                return {
+                    customRooms: Array.isArray(raw.customRooms) ? raw.customRooms : [],
+                    deletedRoomIds: Array.isArray(raw.deletedRoomIds) ? raw.deletedRoomIds.map(Number) : []
+                };
+            } catch (e) {
+                return { customRooms: [], deletedRoomIds: [] };
+            }
+        }
+
+        function saveTipsterRoomConfig(cfg) {
+            safeSetStorage("pp_tipster_room_config", JSON.stringify({
+                customRooms: Array.isArray(cfg.customRooms) ? cfg.customRooms : [],
+                deletedRoomIds: Array.isArray(cfg.deletedRoomIds) ? cfg.deletedRoomIds.map(Number) : []
+            }));
+        }
+
+        function getActiveStaticRooms() {
+            const cfg = getTipsterRoomConfig();
+            const deletedSet = new Set(cfg.deletedRoomIds);
+            const merged = [...TIPSTER_DEFAULT_ROOMS, ...cfg.customRooms];
+            return merged.filter(r => !deletedSet.has(Number(r.id)));
+        }
+
+        function getTipsterSanctions() {
+            try {
+                const raw = JSON.parse(safeGetStorage("pp_tipster_sanctions") || "[]");
+                const nowMs = Date.now();
+                const valid = (Array.isArray(raw) ? raw : []).filter(s => {
+                    if (!s || !s.target) return false;
+                    if (!s.expiresAt) return true;
+                    const exp = Date.parse(s.expiresAt);
+                    return isNaN(exp) || exp > nowMs;
+                });
+                return valid;
+            } catch (e) {
+                return [];
+            }
+        }
+
+        function saveTipsterSanctions(list) {
+            safeSetStorage("pp_tipster_sanctions", JSON.stringify(Array.isArray(list) ? list : []));
+        }
+
+        function getCurrentUserSanctionForRoom(roomId) {
+            if (!CURRENT_USER || isCurrentUserAdmin()) return null;
+            const myEmail = String(CURRENT_USER.email || "").trim().toLowerCase();
+            const myPseudo = getRegisteredAuthorPseudo().trim().toLowerCase();
+            const sanctions = getTipsterSanctions();
+            for (const s of sanctions) {
+                const tLow = String(s.target || "").trim().toLowerCase();
+                if (!tLow || (tLow !== myEmail && tLow !== myPseudo)) continue;
+                if (s.type === "BAN_GLOBAL") return s;
+                if ((s.type === "BAN_ROOM" || s.type === "MUTE_ROOM") && Number(s.roomId) === Number(roomId)) {
+                    return s;
+                }
+            }
+            return null;
+        }
+
         function getLocalTipsterChats() {
             try {
                 const raw = JSON.parse(safeGetStorage("pp_tipster_match_chats") || "{}");
@@ -3845,9 +3999,15 @@
             safeSetStorage("pp_tipster_match_chats", JSON.stringify(obj || {}));
         }
 
-        function getTipsterPoolMatches() {
-            const pool = ALL_MATCHES.filter(m => m && m.status_short !== "FT");
-            return pool.length > 0 ? pool : ALL_MATCHES;
+        function isMatchChatClosed(m) {
+            if (!m) return false;
+            const st = String(m.status_short || "").toUpperCase();
+            return ["FT", "AET", "PEN", "CANC", "ABD"].includes(st);
+        }
+
+        function getTipsterOpenMatches() {
+            // Seuls les matchs non terminés (NS ou LIVE) restent ouverts ; une fois FT, le salon se ferme automatiquement
+            return ALL_MATCHES.filter(m => m && !isMatchChatClosed(m));
         }
 
         function setTipsterCategory(cat) {
@@ -3879,11 +4039,15 @@
         }
 
         function getActiveTipsterRoomObject() {
-            const staticRoom = TIPSTER_STATIC_ROOMS.find(r => Number(r.id) === Number(ACTIVE_TIPSTER_ROOM_ID));
+            const activeStatic = getActiveStaticRooms();
+            const staticRoom = activeStatic.find(r => Number(r.id) === Number(ACTIVE_TIPSTER_ROOM_ID));
             if (staticRoom) return { type: "STATIC", room: staticRoom };
             const matchObj = ALL_MATCHES.find(m => Number(m.fixture_id) === Number(ACTIVE_TIPSTER_ROOM_ID));
             if (matchObj) return { type: "MATCH", match: matchObj };
-            return { type: "STATIC", room: TIPSTER_STATIC_ROOMS[0] };
+            if (activeStatic.length > 0) return { type: "STATIC", room: activeStatic[0] };
+            const openMatches = getTipsterOpenMatches();
+            if (openMatches.length > 0) return { type: "MATCH", match: openMatches[0] };
+            return null;
         }
 
         function renderTipsterRoomList() {
@@ -3892,11 +4056,13 @@
             const q = String((document.getElementById("tipster-search-match") && document.getElementById("tipster-search-match").value) || "").trim().toLowerCase();
             if (!listBox) return;
 
+            const cfg = getTipsterRoomConfig();
+            const deletedSet = new Set(cfg.deletedRoomIds);
             const localChats = getLocalTipsterChats();
             const items = [];
 
-            // 1) Salons fixes (Soirée Européenne + Championnats majeurs)
-            TIPSTER_STATIC_ROOMS.forEach(r => {
+            // 1) Salons fixes et personnalisés (Soirée Européenne + Championnats majeurs)
+            getActiveStaticRooms().forEach(r => {
                 if (ACTIVE_TIPSTER_CATEGORY !== "ALL" && ACTIVE_TIPSTER_CATEGORY !== r.category) return;
                 if (q && !`${r.title} ${r.subtitle} ${r.badge}`.toLowerCase().includes(q)) return;
                 const msgCount = (localChats[String(r.id)] || []).length;
@@ -3910,29 +4076,32 @@
                 });
             });
 
-            // 2) Mini tchats par match
+            // 2) Mini tchats par match (uniquement les matchs non terminés ; les matchs FT sont automatiquement fermés)
             if (ACTIVE_TIPSTER_CATEGORY === "ALL" || ACTIVE_TIPSTER_CATEGORY === "MATCHES") {
-                const matches = getTipsterPoolMatches().filter(m => {
+                const openMatches = getTipsterOpenMatches().filter(m => {
+                    const fid = Number(m.fixture_id);
+                    if (deletedSet.has(fid)) return false;
                     if (!q) return true;
                     return `${m.home_team} ${m.away_team} ${m.league || ""}`.toLowerCase().includes(q);
                 });
-                matches.slice(0, 25).forEach(m => {
+                openMatches.slice(0, 25).forEach(m => {
                     const fid = Number(m.fixture_id);
                     const msgCount = (localChats[String(fid)] || []).length;
+                    const liveTag = m.status_short === "LIVE" ? "🔴 EN COURS • " : "";
                     items.push({
                         id: fid,
                         isSpecial: false,
                         badge: m.league || "Match",
                         title: `${m.home_team} vs ${m.away_team}`,
-                        sub: formatMatchScheduleText(m),
+                        sub: `${liveTag}${formatMatchScheduleText(m)}`,
                         msgCount
                     });
                 });
             }
 
-            if (countEl) countEl.textContent = `${items.length} salon(s)`;
+            if (countEl) countEl.textContent = `${items.length} salon(s) ouvert(s)`;
             if (!items.length) {
-                listBox.innerHTML = `<div class="bg-slate-950/80 border border-slate-800 rounded-xl p-4 text-slate-400">Aucun salon ou match trouvé.</div>`;
+                listBox.innerHTML = `<div class="bg-slate-950/80 border border-slate-800 rounded-xl p-4 text-slate-400">Aucun salon actif ne correspond à votre filtre.</div>`;
                 return;
             }
 
@@ -3957,6 +4126,70 @@
             }).join("");
         }
 
+        function renderTipsterMessageItemHtml(item, roomId) {
+            const isAdmin = isCurrentUserAdmin();
+            const oddBadge = item.odd ? `<span class="px-2 py-0.5 rounded bg-teal-500/20 text-teal-300 font-black">@${escapeHtml(String(item.odd))}</span>` : "";
+            const pickLine = item.pick ? `<p class="font-extrabold text-teal-300 text-xs">🎯 Pronostic : ${escapeHtml(item.pick)} ${oddBadge}</p>` : "";
+            const adminBtns = isAdmin ? `
+                <div class="flex items-center gap-1.5">
+                    <button type="button" onclick="adminQuickModerateAuthor('${escapeHtml(item.author || "")}', 'MUTE_ROOM')" title="Mute cet utilisateur dans ce salon (24h)" class="px-1.5 py-0.5 rounded bg-amber-500/20 hover:bg-amber-500/35 text-amber-300 font-bold text-[10px] cursor-pointer">🔇 Mute</button>
+                    <button type="button" onclick="adminQuickModerateAuthor('${escapeHtml(item.author || "")}', 'BAN_ROOM')" title="Bannir cet utilisateur de ce salon" class="px-1.5 py-0.5 rounded bg-rose-500/20 hover:bg-rose-500/35 text-rose-300 font-bold text-[10px] cursor-pointer">🚫 Ban salon</button>
+                    <button type="button" onclick="adminDeleteTipsterMessage(${Number(roomId)}, '${escapeHtml(String(item.id))}')" title="Supprimer ce message" class="px-1.5 py-0.5 rounded bg-slate-800 hover:bg-rose-500/30 text-slate-300 hover:text-rose-200 font-bold text-[10px] cursor-pointer">✕</button>
+                </div>` : "";
+            return `
+            <div class="bg-slate-900/90 border border-slate-800 rounded-xl p-3 space-y-1">
+                <div class="flex items-center justify-between gap-2 text-[10px]">
+                    <span class="font-extrabold text-white">👤 ${escapeHtml(item.author || "Membre VIP")}</span>
+                    <div class="flex items-center gap-2">
+                        <span class="text-slate-400">${escapeHtml(item.time || "")}</span>
+                        ${adminBtns}
+                    </div>
+                </div>
+                ${pickLine}
+                ${item.text ? `<p class="text-slate-200 leading-relaxed">${escapeHtml(item.text)}</p>` : ""}
+            </div>`;
+        }
+
+        function updateTipsterComposerState(roomId, isClosedMatch) {
+            const composerForm = document.getElementById("tipster-composer-form");
+            const lockedNotice = document.getElementById("tipster-composer-locked-notice");
+            const postingAsEl = document.getElementById("tipster-posting-as-label");
+            const delRoomBtn = document.getElementById("btn-admin-delete-room");
+
+            if (postingAsEl) postingAsEl.textContent = getRegisteredAuthorPseudo();
+            if (delRoomBtn) delRoomBtn.classList.toggle("hidden", !isCurrentUserAdmin());
+
+            if (isClosedMatch) {
+                composerForm?.classList.add("hidden");
+                if (lockedNotice) {
+                    lockedNotice.textContent = "🏁 Ce match est terminé (FT) : le mini-tchat est automatiquement fermé aux nouveaux messages.";
+                    lockedNotice.classList.remove("hidden");
+                }
+                return;
+            }
+
+            const sanction = getCurrentUserSanctionForRoom(roomId);
+            if (sanction) {
+                composerForm?.classList.add("hidden");
+                if (lockedNotice) {
+                    const expTxt = sanction.expiresAt
+                        ? ` jusqu'au ${new Date(sanction.expiresAt).toLocaleString("fr-FR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}`
+                        : " de manière permanente";
+                    const labelSanction = sanction.type === "BAN_GLOBAL"
+                        ? `⛔ Vous êtes banni de tous les salons de tchat${expTxt}.`
+                        : (sanction.type === "BAN_ROOM"
+                            ? `🚫 Vous avez été banni de ce salon par un administrateur${expTxt}.`
+                            : `🔇 Vous êtes en sourdine (mute) sur ce salon${expTxt}.`);
+                    lockedNotice.textContent = labelSanction;
+                    lockedNotice.classList.remove("hidden");
+                }
+                return;
+            }
+
+            lockedNotice?.classList.add("hidden");
+            composerForm?.classList.remove("hidden");
+        }
+
         function renderTipsterChatMessages() {
             const kickerEl = document.getElementById("tipster-selected-kicker");
             const titleEl = document.getElementById("tipster-selected-title");
@@ -3967,18 +4200,29 @@
             const activeObj = getActiveTipsterRoomObject();
             const localChats = getLocalTipsterChats();
 
+            if (!activeObj) {
+                if (titleEl) titleEl.textContent = "Aucun salon disponible";
+                if (metaEl) metaEl.textContent = "--";
+                msgBox.innerHTML = `<p class="text-slate-400">Aucun salon actif.</p>`;
+                updateTipsterComposerState(-100, true);
+                return;
+            }
+
             if (activeObj.type === "STATIC") {
                 const r = activeObj.room;
                 const entries = Array.isArray(localChats[String(r.id)]) ? localChats[String(r.id)] : [];
                 if (kickerEl) kickerEl.textContent = r.badge;
                 if (titleEl) titleEl.textContent = r.title;
                 if (metaEl) metaEl.textContent = r.subtitle;
+                updateTipsterComposerState(r.id, false);
 
-                // Top picks IA du jour pour cette compétition / soirée européenne
-                const matchingAiGames = getTipsterPoolMatches().filter(m => {
-                    const lgLow = String(m.league || "").toLowerCase();
-                    return m.recommended_pick && r.leagueFilter.some(f => lgLow.includes(f));
-                }).slice(0, 3);
+                const filters = Array.isArray(r.leagueFilter) ? r.leagueFilter : [];
+                const matchingAiGames = filters.length
+                    ? getTipsterOpenMatches().filter(m => {
+                        const lgLow = String(m.league || "").toLowerCase();
+                        return m.recommended_pick && filters.some(f => lgLow.includes(f));
+                    }).slice(0, 3)
+                    : [];
 
                 const aiHighlightHtml = matchingAiGames.length ? `
                     <div class="bg-emerald-500/10 border border-emerald-500/30 rounded-xl p-3 space-y-1.5">
@@ -4001,27 +4245,17 @@
                     return;
                 }
 
-                msgBox.innerHTML = aiHighlightHtml + entries.map(item => {
-                    const oddBadge = item.odd ? `<span class="px-2 py-0.5 rounded bg-teal-500/20 text-teal-300 font-black">@${escapeHtml(String(item.odd))}</span>` : "";
-                    const pickLine = item.pick ? `<p class="font-extrabold text-teal-300 text-xs">🎯 Pronostic : ${escapeHtml(item.pick)} ${oddBadge}</p>` : "";
-                    return `
-                    <div class="bg-slate-900/90 border border-slate-800 rounded-xl p-3 space-y-1">
-                        <div class="flex items-center justify-between gap-2 text-[10px]">
-                            <span class="font-extrabold text-white">👤 ${escapeHtml(item.author || "Tipster")}</span>
-                            <span class="text-slate-400">${escapeHtml(item.time || "")}</span>
-                        </div>
-                        ${pickLine}
-                        ${item.text ? `<p class="text-slate-200 leading-relaxed">${escapeHtml(item.text)}</p>` : ""}
-                    </div>`;
-                }).join("");
+                msgBox.innerHTML = aiHighlightHtml + entries.map(item => renderTipsterMessageItemHtml(item, r.id)).join("");
                 return;
             }
 
             const m = activeObj.match;
             const fid = Number(m.fixture_id);
-            if (kickerEl) kickerEl.textContent = "⚽ Mini Tchat du Match";
+            const isClosed = isMatchChatClosed(m);
+            if (kickerEl) kickerEl.textContent = isClosed ? "🏁 Mini Tchat Fermé (Match Terminé)" : "⚽ Mini Tchat du Match";
             if (titleEl) titleEl.textContent = `${m.home_team} vs ${m.away_team}`;
-            if (metaEl) metaEl.textContent = `${m.league || ""} • ${formatMatchScheduleText(m)}`;
+            if (metaEl) metaEl.textContent = `${m.league || ""} • ${isClosed ? "Terminé (FT)" : formatMatchScheduleText(m)}`;
+            updateTipsterComposerState(fid, isClosed);
 
             const entries = Array.isArray(localChats[String(fid)]) ? localChats[String(fid)] : [];
 
@@ -4035,32 +4269,35 @@
                 </div>` : "";
 
             if (!entries.length) {
-                msgBox.innerHTML = aiSeedHtml + `<p class="text-slate-400 text-[11px] py-2">Aucun pronostic partagé par la communauté sur ce match pour l'instant. Soyez le premier à publier le vôtre ci-dessous.</p>`;
+                msgBox.innerHTML = aiSeedHtml + `<p class="text-slate-400 text-[11px] py-2">${isClosed ? "Ce mini-tchat est fermé." : "Aucun pronostic partagé par la communauté VIP sur ce match pour l'instant."}</p>`;
                 return;
             }
 
-            msgBox.innerHTML = aiSeedHtml + entries.map(item => {
-                const oddBadge = item.odd ? `<span class="px-2 py-0.5 rounded bg-teal-500/20 text-teal-300 font-black">@${escapeHtml(String(item.odd))}</span>` : "";
-                const pickLine = item.pick ? `<p class="font-extrabold text-teal-300 text-xs">🎯 Pronostic : ${escapeHtml(item.pick)} ${oddBadge}</p>` : "";
-                return `
-                <div class="bg-slate-900/90 border border-slate-800 rounded-xl p-3 space-y-1">
-                    <div class="flex items-center justify-between gap-2 text-[10px]">
-                        <span class="font-extrabold text-white">👤 ${escapeHtml(item.author || "Tipster")}</span>
-                        <span class="text-slate-400">${escapeHtml(item.time || "")}</span>
-                    </div>
-                    ${pickLine}
-                    ${item.text ? `<p class="text-slate-200 leading-relaxed">${escapeHtml(item.text)}</p>` : ""}
-                </div>`;
-            }).join("");
+            msgBox.innerHTML = aiSeedHtml + entries.map(item => renderTipsterMessageItemHtml(item, fid)).join("");
         }
 
         async function postTipsterMessage() {
-            if (!CURRENT_USER) {
-                openAuthModal();
-                showToast("Connectez-vous pour publier votre pronostic dans le salon.");
+            if (!CURRENT_USER || !isUserVip()) {
+                showToast("Accès réservé aux membres VIP enregistrés.");
                 return;
             }
-            const roomId = Number(ACTIVE_TIPSTER_ROOM_ID || -100);
+            const activeObj = getActiveTipsterRoomObject();
+            if (!activeObj) return;
+            if (activeObj.type === "MATCH" && isMatchChatClosed(activeObj.match)) {
+                showToast("Ce match est terminé : le salon est automatiquement fermé.");
+                renderTipsterRoomList();
+                renderTipsterChatMessages();
+                return;
+            }
+
+            const roomId = activeObj.type === "STATIC" ? Number(activeObj.room.id) : Number(activeObj.match.fixture_id);
+            const sanction = getCurrentUserSanctionForRoom(roomId);
+            if (sanction) {
+                showToast("Action impossible : votre compte fait l'objet d'une restriction de modération.");
+                updateTipsterComposerState(roomId, false);
+                return;
+            }
+
             const pickEl = document.getElementById("tipster-pick-input");
             const oddEl = document.getElementById("tipster-odd-input");
             const msgEl = document.getElementById("tipster-msg-input");
@@ -4080,7 +4317,8 @@
                 if (!isNaN(nOdd) && nOdd > 1.0) oddClean = nOdd.toFixed(2);
             }
 
-            const authorName = CURRENT_USER.username || (CURRENT_USER.email ? CURRENT_USER.email.split("@")[0] : "Tipster");
+            // Publication systématique sous le pseudo enregistré de l'utilisateur
+            const authorName = getRegisteredAuthorPseudo();
             const timeLabel = new Date().toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
 
             const newMsg = {
@@ -4117,7 +4355,172 @@
             if (msgEl) msgEl.value = "";
             renderTipsterRoomList();
             renderTipsterChatMessages();
-            showToast("Message publié dans le salon !");
+            showToast(`Publié sous le pseudo ${authorName} !`);
+        }
+
+        // --- Fonctions de Modération Admin ---
+        function renderAdminTipsterModeration() {
+            const modPanel = document.getElementById("tipster-admin-mod-panel");
+            const listEl = document.getElementById("admin-tipster-sanctions-list");
+            const isAdmin = isCurrentUserAdmin();
+            if (modPanel) modPanel.classList.toggle("hidden", !isAdmin);
+            if (!isAdmin || !listEl) return;
+
+            const sanctions = getTipsterSanctions();
+            if (!sanctions.length) {
+                listEl.innerHTML = `<p class="text-[11px] text-slate-400">Aucune sanction active actuellement.</p>`;
+                return;
+            }
+            listEl.innerHTML = sanctions.map((s, idx) => {
+                const typeLbl = s.type === "BAN_GLOBAL"
+                    ? "⛔ Ban Global (tous tchats)"
+                    : (s.type === "BAN_ROOM" ? `🚫 Banni du salon #${s.roomId}` : `🔇 Mute sur le salon #${s.roomId}`);
+                const expLbl = s.expiresAt
+                    ? `Expire le ${new Date(s.expiresAt).toLocaleString("fr-FR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}`
+                    : "Permanent";
+                return `
+                <div class="bg-slate-950 border border-rose-500/30 rounded-lg px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                    <div>
+                        <strong class="text-white">${escapeHtml(s.target)}</strong> • <span class="text-rose-300 font-bold">${escapeHtml(typeLbl)}</span> • <span class="text-slate-400">${escapeHtml(expLbl)}</span>
+                    </div>
+                    <button type="button" onclick="adminRevokeTipsterSanction(${idx})" class="px-2 py-0.5 rounded bg-slate-800 hover:bg-emerald-500/25 text-emerald-300 font-bold cursor-pointer">Lever la sanction</button>
+                </div>`;
+            }).join("");
+        }
+
+        function adminCreateTipsterRoom() {
+            if (!isCurrentUserAdmin()) return;
+            const badgeEl = document.getElementById("admin-tipster-room-badge");
+            const titleEl = document.getElementById("admin-tipster-room-title");
+            const subEl = document.getElementById("admin-tipster-room-sub");
+
+            const title = String((titleEl && titleEl.value) || "").trim();
+            if (!title) {
+                showToast("Veuillez saisir un titre pour le nouveau salon.");
+                return;
+            }
+            const badge = String((badgeEl && badgeEl.value) || "").trim() || "💬 SALON VIP";
+            const subtitle = String((subEl && subEl.value) || "").trim() || "Salon créé par l'administrateur";
+
+            const cfg = getTipsterRoomConfig();
+            const newId = -Math.floor(1000 + Math.random() * 8999);
+            cfg.customRooms.push({
+                id: newId,
+                category: "LEAGUES",
+                badge,
+                title,
+                subtitle,
+                leagueFilter: []
+            });
+            saveTipsterRoomConfig(cfg);
+
+            if (badgeEl) badgeEl.value = "";
+            if (titleEl) titleEl.value = "";
+            if (subEl) subEl.value = "";
+
+            ACTIVE_TIPSTER_ROOM_ID = newId;
+            renderTipsterRoomList();
+            renderTipsterChatMessages();
+            showToast(`Salon « ${title} » créé !`);
+        }
+
+        function adminDeleteCurrentTipsterRoom() {
+            if (!isCurrentUserAdmin()) return;
+            const roomId = Number(ACTIVE_TIPSTER_ROOM_ID);
+            if (roomId === -100) {
+                showToast("Le salon principal Soirée Européenne ne peut pas être supprimé.");
+                return;
+            }
+            const cfg = getTipsterRoomConfig();
+            if (!cfg.deletedRoomIds.includes(roomId)) {
+                cfg.deletedRoomIds.push(roomId);
+            }
+            cfg.customRooms = cfg.customRooms.filter(r => Number(r.id) !== roomId);
+            saveTipsterRoomConfig(cfg);
+
+            ACTIVE_TIPSTER_ROOM_ID = -100;
+            renderTipsterRoomList();
+            renderTipsterChatMessages();
+            showToast("Salon supprimé.");
+        }
+
+        function adminApplyTipsterSanction() {
+            if (!isCurrentUserAdmin()) return;
+            const targetEl = document.getElementById("admin-mod-target");
+            const actionEl = document.getElementById("admin-mod-action");
+            const durEl = document.getElementById("admin-mod-duration");
+
+            const target = String((targetEl && targetEl.value) || "").trim();
+            if (!target) {
+                showToast("Veuillez saisir le pseudo ou l'email de l'utilisateur à modérer.");
+                return;
+            }
+            const actionType = String((actionEl && actionEl.value) || "MUTE_ROOM");
+            const hours = parseInt(String((durEl && durEl.value) || "24"), 10);
+            const expiresAt = hours > 0 ? new Date(Date.now() + hours * 3600 * 1000).toISOString() : null;
+            const roomId = Number(ACTIVE_TIPSTER_ROOM_ID || -100);
+
+            const sanctions = getTipsterSanctions().filter(s =>
+                !(String(s.target).toLowerCase() === target.toLowerCase() && s.type === actionType && Number(s.roomId || 0) === (actionType === "BAN_GLOBAL" ? 0 : roomId))
+            );
+            sanctions.push({
+                target,
+                type: actionType,
+                roomId: actionType === "BAN_GLOBAL" ? 0 : roomId,
+                expiresAt,
+                createdAt: new Date().toISOString()
+            });
+            saveTipsterSanctions(sanctions);
+
+            if (targetEl) targetEl.value = "";
+            renderAdminTipsterModeration();
+            renderTipsterChatMessages();
+            showToast(`Sanction appliquée à ${target}.`);
+        }
+
+        function adminQuickModerateAuthor(authorName, actionType) {
+            if (!isCurrentUserAdmin() || !authorName) return;
+            const roomId = Number(ACTIVE_TIPSTER_ROOM_ID || -100);
+            const expiresAt = new Date(Date.now() + 24 * 3600 * 1000).toISOString();
+            const sanctions = getTipsterSanctions();
+            sanctions.push({
+                target: authorName,
+                type: actionType,
+                roomId,
+                expiresAt,
+                createdAt: new Date().toISOString()
+            });
+            saveTipsterSanctions(sanctions);
+            renderAdminTipsterModeration();
+            showToast(`${authorName} : ${actionType === "MUTE_ROOM" ? "Mute 24h sur ce salon" : "Banni de ce salon"}.`);
+        }
+
+        function adminRevokeTipsterSanction(idx) {
+            if (!isCurrentUserAdmin()) return;
+            const sanctions = getTipsterSanctions();
+            sanctions.splice(idx, 1);
+            saveTipsterSanctions(sanctions);
+            renderAdminTipsterModeration();
+            renderTipsterChatMessages();
+            showToast("Sanction levée.");
+        }
+
+        async function adminDeleteTipsterMessage(roomId, msgId) {
+            if (!isCurrentUserAdmin()) return;
+            const localChats = getLocalTipsterChats();
+            const key = String(roomId);
+            if (Array.isArray(localChats[key])) {
+                localChats[key] = localChats[key].filter(m => String(m.id) !== String(msgId));
+                saveLocalTipsterChats(localChats);
+            }
+            if (sbClient && !isSandboxedPreview() && /^\d+$/.test(String(msgId))) {
+                try {
+                    await sbClient.from("match_tipster_chats").delete().eq("id", Number(msgId));
+                } catch (e) {}
+            }
+            renderTipsterRoomList();
+            renderTipsterChatMessages();
+            showToast("Message supprimé par la modération.");
         }
 
         async function refreshTipsterMessages(reRenderList = true) {
@@ -4135,7 +4538,7 @@
                         localChats[String(roomId)] = data.map(r => ({
                             id: r.id,
                             fixture_id: Number(r.fixture_id),
-                            author: r.author || "Tipster",
+                            author: r.author || "Membre VIP",
                             pick: r.pick || "",
                             odd: r.odd ? Number(r.odd).toFixed(2) : "",
                             text: r.message || "",
@@ -4150,6 +4553,12 @@
         }
 
         function renderTipsterTab() {
+            const hasVip = isUserVip();
+            document.getElementById("tipster-paywall-gate")?.classList.toggle("hidden", hasVip);
+            document.getElementById("tipster-content-wrap")?.classList.toggle("hidden", !hasVip);
+            if (!hasVip) return;
+
+            renderAdminTipsterModeration();
             renderTipsterRoomList();
             renderTipsterChatMessages();
             refreshTipsterMessages(false);
