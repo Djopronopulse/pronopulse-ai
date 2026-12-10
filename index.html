@@ -1609,44 +1609,61 @@
 
 
         function parseStructuredMatchAnalysis(m, analysisBlocks) {
-            const rawJoined = `${String(analysisBlocks.mainSummary || "")} ${String(analysisBlocks.tactical || "")}`.trim();
-            const sentences = rawJoined
-                .split(/(?<=[.!?])\s+(?=[A-ZÀÂÄÉÈÊËÎÏÔÖÙÛÜÇ0-9★⚠️📊⚽🌦️📋🧠])/)
-                .map(s => s.trim())
-                .filter(Boolean);
+            try {
+                const mainS = String((analysisBlocks && analysisBlocks.mainSummary) || "").trim();
+                const tactS = String((analysisBlocks && analysisBlocks.tactical) || "").trim();
+                const rawJoined = `${mainS} ${tactS}`.trim();
+                if (!rawJoined) {
+                    return { leadText: "", structuredItems: [], fallbackNotes: [] };
+                }
 
-            const pickSentence = (matcher) => {
-                const idx = sentences.findIndex(matcher);
-                if (idx === -1) return "";
-                const found = sentences[idx];
-                sentences.splice(idx, 1);
-                return found;
-            };
+                // Découpe simple et sûre sur la ponctuation de fin de phrase
+                const parts = rawJoined.split(/([.!?]+)\s+/).reduce((acc, cur, idx, arr) => {
+                    if (idx % 2 === 0) {
+                        const punct = arr[idx + 1] || "";
+                        const full = (cur + punct).trim();
+                        if (full) acc.push(full);
+                    }
+                    return acc;
+                }, []);
 
-            const xgSentence = pickSentence(/(?:espérance de buts|expected_goals|xg|buts attendus)/i);
-            const absSentence = pickSentence(/(?:absents?\s*(?:majeurs?|détectés)?|blessés?|suspendus?|infirmerie)/i);
-            const fatigueSentence = pickSentence(/(?:fatigue|repos|enchaînement|look-ahead|match à venir)/i);
-            const marketSentence = pickSentence(/(?:cotes?\s*(?:réelles|fr|estimées)|value\s*(?:estimée|edge)|chute de cote|dispersion|pinnacle|clv)/i);
-            const refereeSentence = pickSentence(/(?:arbitre|stade|altitude|pelouse synthétique|banc|entraîneur|profil tactique|régression)/i);
-            const htGoalsSentence = pickSentence(/(?:mi-temps|\bht\b|btts|\+0\.5\s*but|buts\s*ft)/i);
-            const noBetSentence = pickSentence(/(?:match à risque|no-bet|piège|⚠️)/i);
+                const pickSentence = (reObj) => {
+                    const idx = parts.findIndex(s => reObj.test(s));
+                    if (idx === -1) return "";
+                    const found = parts[idx];
+                    parts.splice(idx, 1);
+                    return found;
+                };
 
-            const remainingText = sentences.join(" ").trim();
+                const xgSentence = pickSentence(/espérance de buts|expected_goals|buts attendus| xg /i);
+                const absSentence = pickSentence(/absents?|blessés?|suspendus?|infirmerie/i);
+                const fatigueSentence = pickSentence(/fatigue|repos|enchaînement|look-ahead|match à venir/i);
+                const marketSentence = pickSentence(/cotes?|value|chute de cote|dispersion|pinnacle| clv /i);
+                const refereeSentence = pickSentence(/arbitre|stade|altitude|pelouse synthétique|entraîneur|profil tactique|régression/i);
+                const htGoalsSentence = pickSentence(/mi-temps| ht | btts |\+0\.5\s*but|buts\s*ft/i);
+                const noBetSentence = pickSentence(/match à risque|no-bet|piège/i);
 
-            const structuredItems = [];
-            if (xgSentence) structuredItems.push({ icon: "⚽", label: "Espérance de buts (xG)", text: xgSentence, tone: "text-emerald-300" });
-            if (htGoalsSentence) structuredItems.push({ icon: "⏱️", label: "Mi-temps, Buts & BTTS", text: htGoalsSentence, tone: "text-purple-300" });
-            if (marketSentence) structuredItems.push({ icon: "💹", label: "Lecture marché & cotes FR", text: marketSentence, tone: "text-sky-300" });
-            if (absSentence) structuredItems.push({ icon: "🏥", label: "Absents & effectifs", text: absSentence, tone: "text-rose-300" });
-            if (fatigueSentence) structuredItems.push({ icon: "🔋", label: "Calendrier & fraîcheur", text: fatigueSentence, tone: "text-amber-300" });
-            if (refereeSentence) structuredItems.push({ icon: "🧭", label: "Contexte terrain & tactique", text: refereeSentence, tone: "text-teal-300" });
-            if (noBetSentence) structuredItems.push({ icon: "⚠️", label: "Point de vigilance", text: noBetSentence, tone: "text-rose-400" });
+                const structuredItems = [];
+                if (xgSentence) structuredItems.push({ icon: "⚽", label: "Espérance de buts (xG)", text: xgSentence, tone: "text-emerald-300" });
+                if (htGoalsSentence) structuredItems.push({ icon: "⏱️", label: "Mi-temps, Buts & BTTS", text: htGoalsSentence, tone: "text-purple-300" });
+                if (marketSentence) structuredItems.push({ icon: "💹", label: "Lecture marché & cotes FR", text: marketSentence, tone: "text-sky-300" });
+                if (absSentence) structuredItems.push({ icon: "🏥", label: "Absents & effectifs", text: absSentence, tone: "text-rose-300" });
+                if (fatigueSentence) structuredItems.push({ icon: "🔋", label: "Calendrier & fraîcheur", text: fatigueSentence, tone: "text-amber-300" });
+                if (refereeSentence) structuredItems.push({ icon: "🧭", label: "Contexte terrain & tactique", text: refereeSentence, tone: "text-teal-300" });
+                if (noBetSentence) structuredItems.push({ icon: "⚠️", label: "Point de vigilance", text: noBetSentence, tone: "text-rose-400" });
 
-            return {
-                leadText: remainingText || analysisBlocks.mainSummary || "",
-                structuredItems,
-                fallbackNotes: !structuredItems.length && analysisBlocks.tactical ? [analysisBlocks.tactical] : []
-            };
+                return {
+                    leadText: parts.join(" ").trim() || mainS,
+                    structuredItems,
+                    fallbackNotes: !structuredItems.length && tactS ? [tactS] : []
+                };
+            } catch (e) {
+                return {
+                    leadText: (analysisBlocks && analysisBlocks.mainSummary) || "",
+                    structuredItems: [],
+                    fallbackNotes: (analysisBlocks && analysisBlocks.tactical) ? [analysisBlocks.tactical] : []
+                };
+            }
         }
 
                 function buildDetailedAnalysisFallback(m) {
@@ -1853,6 +1870,13 @@
         }
 
         function openMatchDetailModal(fixtureId) {
+            try { return _openMatchDetailModalInner(fixtureId); }
+            catch (err) {
+                console.error("openMatchDetailModal error:", err);
+                showToast("Impossible d'ouvrir la fiche du match.");
+            }
+        }
+        function _openMatchDetailModalInner(fixtureId) {
             const m = ALL_MATCHES.find(x => Number(x.fixture_id) === Number(fixtureId));
             const body = document.getElementById("match-modal-body");
             if (!m || !body) {
