@@ -446,47 +446,55 @@
             <div class="glass-panel rounded-3xl p-6 sm:p-8 space-y-6 border-teal-500/30">
                 <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-slate-800 pb-4">
                     <div class="space-y-1">
-                        <span class="px-3 py-1 rounded-full bg-teal-500/15 border border-teal-500/35 text-teal-300 text-[11px] font-extrabold">💬 COMMUNAUTÉ &amp; MINI TCHATS PAR MATCH</span>
-                        <h2 class="text-2xl font-black text-white mt-1">Salon Tipster — Partagez vos Pronostics Match par Match</h2>
-                        <p class="text-xs text-slate-400">Choisissez une affiche pour discuter avec la communauté et publier votre sélection, votre cote et votre analyse courte.</p>
+                        <span class="px-3 py-1 rounded-full bg-teal-500/15 border border-teal-500/35 text-teal-300 text-[11px] font-extrabold">💬 COMMUNAUTÉ TIPSTER • EUROPE, LIGUES &amp; MATCHS</span>
+                        <h2 class="text-2xl font-black text-white mt-1">Salons Tipster — Soirée Européenne, Championnats &amp; Matchs</h2>
+                        <p class="text-xs text-slate-400">Échangez en direct dans le salon général Soirée Européenne, par championnat majeur ou sur chaque affiche du jour.</p>
                     </div>
                     <div class="flex flex-wrap items-center gap-2 text-xs">
-                        <input id="tipster-search-match" type="text" oninput="renderTipsterMatchList()" placeholder="🔍 Filtrer un match..." class="bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white placeholder-slate-400">
+                        <input id="tipster-search-match" type="text" oninput="renderTipsterRoomList()" placeholder="🔍 Filtrer un salon ou match..." class="bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white placeholder-slate-400">
                         <button type="button" onclick="refreshTipsterMessages()" class="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-bold cursor-pointer">🔄 Actualiser</button>
                     </div>
                 </div>
 
+                <!-- Sélecteur rapide de catégorie de salons -->
+                <div class="flex flex-wrap items-center gap-2 text-xs">
+                    <button type="button" id="tipster-cat-all" onclick="setTipsterCategory('ALL')" class="px-3.5 py-1.5 rounded-xl font-extrabold bg-teal-400 text-slate-950 cursor-pointer">🌐 Tous les salons</button>
+                    <button type="button" id="tipster-cat-euro" onclick="setTipsterCategory('EURO')" class="px-3.5 py-1.5 rounded-xl font-bold bg-slate-900 border border-slate-800 text-indigo-300 hover:border-indigo-400/50 cursor-pointer">🏆 Soirée Européenne</button>
+                    <button type="button" id="tipster-cat-leagues" onclick="setTipsterCategory('LEAGUES')" class="px-3.5 py-1.5 rounded-xl font-bold bg-slate-900 border border-slate-800 text-amber-300 hover:border-amber-400/50 cursor-pointer">🏟️ Championnats Majeurs</button>
+                    <button type="button" id="tipster-cat-matches" onclick="setTipsterCategory('MATCHES')" class="px-3.5 py-1.5 rounded-xl font-bold bg-slate-900 border border-slate-800 text-emerald-300 hover:border-emerald-400/50 cursor-pointer">⚽ Mini Tchats par Match</button>
+                </div>
+
                 <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
-                    <!-- Colonne gauche : Sélecteur de match -->
+                    <!-- Colonne gauche : Salons (Soirée Européenne, Championnats, Matchs) -->
                     <div class="lg:col-span-4 space-y-2.5">
                         <div class="flex items-center justify-between text-xs">
-                            <span class="font-extrabold text-slate-200">⚽ Matchs disponibles</span>
+                            <span class="font-extrabold text-slate-200">📌 Salons de discussion</span>
                             <span id="tipster-match-count" class="text-[11px] text-teal-300 font-bold">0</span>
                         </div>
-                        <div id="tipster-match-list" class="space-y-2 max-h-[540px] overflow-y-auto pr-1 text-xs"></div>
+                        <div id="tipster-match-list" class="space-y-2 max-h-[560px] overflow-y-auto pr-1 text-xs"></div>
                     </div>
 
-                    <!-- Colonne droite : Mini tchat du match sélectionné + formulaire pronostic -->
-                    <div class="lg:col-span-8 bg-slate-950/90 border border-slate-800 rounded-2xl p-4 sm:p-5 flex flex-col justify-between space-y-4 min-h-[520px]">
+                    <!-- Colonne droite : Fil de discussion du salon actif + formulaire pronostic -->
+                    <div class="lg:col-span-8 bg-slate-950/90 border border-slate-800 rounded-2xl p-4 sm:p-5 flex flex-col justify-between space-y-4 min-h-[540px]">
                         <div id="tipster-active-match-header" class="border-b border-slate-800 pb-3 flex flex-wrap items-center justify-between gap-2">
                             <div>
-                                <p class="text-[11px] text-teal-300 font-bold">Mini Tchat du Match</p>
-                                <h3 id="tipster-selected-title" class="text-base font-black text-white">Sélectionnez un match à gauche</h3>
+                                <p id="tipster-selected-kicker" class="text-[11px] text-teal-300 font-bold">Salon Tipster</p>
+                                <h3 id="tipster-selected-title" class="text-base font-black text-white">Soirée Européenne — LDC, Europa &amp; Conference</h3>
                             </div>
                             <span id="tipster-selected-meta" class="px-2.5 py-1 rounded-full bg-slate-900 border border-slate-700 text-[11px] text-slate-300 font-semibold">--</span>
                         </div>
 
                         <!-- Fil des pronostics & messages -->
-                        <div id="tipster-chat-messages" class="flex-1 space-y-2.5 max-h-[300px] overflow-y-auto pr-1 text-xs"></div>
+                        <div id="tipster-chat-messages" class="flex-1 space-y-2.5 max-h-[320px] overflow-y-auto pr-1 text-xs"></div>
 
                         <!-- Formulaire de partage de pronostic -->
                         <div class="border-t border-slate-800 pt-3.5 space-y-2.5 text-xs">
                             <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                                <input id="tipster-pick-input" type="text" placeholder="🎯 Pronostic (ex: Victoire PSG / +2.5 buts)" class="sm:col-span-2 bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-white placeholder-slate-400">
-                                <input id="tipster-odd-input" type="number" step="0.01" min="1.01" placeholder="Cote (ex: 1.75)" class="bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-white placeholder-slate-400">
+                                <input id="tipster-pick-input" type="text" placeholder="🎯 Pronostic / Combiné (ex: PSG + Real Madrid)" class="sm:col-span-2 bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-white placeholder-slate-400">
+                                <input id="tipster-odd-input" type="number" step="0.01" min="1.01" placeholder="Cote (ex: 2.15)" class="bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-white placeholder-slate-400">
                             </div>
                             <div class="flex flex-col sm:flex-row gap-2">
-                                <input id="tipster-msg-input" type="text" onkeydown="if (event.key === 'Enter') postTipsterMessage()" placeholder="✍️ Votre argumentaire ou avis sur le match..." class="flex-1 bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-white placeholder-slate-400">
+                                <input id="tipster-msg-input" type="text" onkeydown="if (event.key === 'Enter') postTipsterMessage()" placeholder="✍️ Votre message, compo ou analyse pour ce salon..." class="flex-1 bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-white placeholder-slate-400">
                                 <button type="button" onclick="postTipsterMessage()" class="px-4 py-2 rounded-xl bg-teal-400 hover:bg-teal-300 text-slate-950 font-black shrink-0 cursor-pointer">
                                     📤 Publier
                                 </button>
@@ -3738,7 +3746,91 @@
             toggleForgotPasswordPanel(false);
         }
 
-        let ACTIVE_TIPSTER_FIXTURE_ID = null;
+        let ACTIVE_TIPSTER_ROOM_ID = -100;
+        let ACTIVE_TIPSTER_CATEGORY = "ALL";
+
+        const TIPSTER_STATIC_ROOMS = [
+            {
+                id: -100,
+                category: "EURO",
+                badge: "🏆 SOIRÉE EUROPÉENNE",
+                title: "Chat Général Soirée Européenne",
+                subtitle: "Ligue des Champions • Europa League • Conference League",
+                leagueFilter: ["ligue des champions", "europa league", "conference league"]
+            },
+            {
+                id: -201,
+                category: "LEAGUES",
+                badge: "🇫🇷 LIGUE 1",
+                title: "Salon Ligue 1 • France",
+                subtitle: "Analyses, compos et combinés Ligue 1",
+                leagueFilter: ["ligue 1 • france"]
+            },
+            {
+                id: -202,
+                category: "LEAGUES",
+                badge: "🏴󠁧󠁢󠁥󠁮󠁧󠁿 PREMIER LEAGUE",
+                title: "Salon Premier League • Angleterre",
+                subtitle: "Débats & pronostics championnat anglais",
+                leagueFilter: ["premier league • angleterre"]
+            },
+            {
+                id: -203,
+                category: "LEAGUES",
+                badge: "🇪🇸 LALIGA",
+                title: "Salon LaLiga • Espagne",
+                subtitle: "Débats & pronostics championnat espagnol",
+                leagueFilter: ["laliga • espagne"]
+            },
+            {
+                id: -204,
+                category: "LEAGUES",
+                badge: "🇮🇹 SERIE A",
+                title: "Salon Serie A • Italie",
+                subtitle: "Débats & pronostics championnat italien",
+                leagueFilter: ["serie a • italie"]
+            },
+            {
+                id: -205,
+                category: "LEAGUES",
+                badge: "🇩🇪 BUNDESLIGA",
+                title: "Salon Bundesliga • Allemagne",
+                subtitle: "Débats & pronostics championnat allemand",
+                leagueFilter: ["bundesliga • allemagne"]
+            },
+            {
+                id: -206,
+                category: "LEAGUES",
+                badge: "🇵🇹 LIGA PORTUGAL",
+                title: "Salon Liga Portugal",
+                subtitle: "Débats & pronostics championnat portugais",
+                leagueFilter: ["liga portugal • portugal"]
+            },
+            {
+                id: -207,
+                category: "LEAGUES",
+                badge: "🇳🇱 EREDIVISIE",
+                title: "Salon Eredivisie • Pays-Bas",
+                subtitle: "Débats & pronostics championnat néerlandais",
+                leagueFilter: ["eredivisie • pays-bas"]
+            },
+            {
+                id: -208,
+                category: "LEAGUES",
+                badge: "🇧🇪 JUPILER PRO LEAGUE",
+                title: "Salon Jupiler Pro League • Belgique",
+                subtitle: "Débats & pronostics championnat belge",
+                leagueFilter: ["jupiler pro league • belgique"]
+            },
+            {
+                id: -209,
+                category: "LEAGUES",
+                badge: "🇹🇷 SÜPER LIG",
+                title: "Salon Süper Lig • Turquie",
+                subtitle: "Débats & pronostics championnat turc",
+                leagueFilter: ["süper lig • turquie"]
+            }
+        ];
 
         function getLocalTipsterChats() {
             try {
@@ -3758,69 +3850,179 @@
             return pool.length > 0 ? pool : ALL_MATCHES;
         }
 
-        function selectTipsterMatch(fixtureId) {
-            ACTIVE_TIPSTER_FIXTURE_ID = Number(fixtureId);
-            renderTipsterMatchList();
+        function setTipsterCategory(cat) {
+            ACTIVE_TIPSTER_CATEGORY = cat || "ALL";
+            const mapping = {
+                ALL: "tipster-cat-all",
+                EURO: "tipster-cat-euro",
+                LEAGUES: "tipster-cat-leagues",
+                MATCHES: "tipster-cat-matches"
+            };
+            Object.entries(mapping).forEach(([key, elId]) => {
+                const btn = document.getElementById(elId);
+                if (!btn) return;
+                if (key === ACTIVE_TIPSTER_CATEGORY) {
+                    btn.className = "px-3.5 py-1.5 rounded-xl font-extrabold bg-teal-400 text-slate-950 cursor-pointer";
+                } else {
+                    btn.className = "px-3.5 py-1.5 rounded-xl font-bold bg-slate-900 border border-slate-800 text-slate-300 hover:border-teal-400/50 cursor-pointer";
+                }
+            });
+            renderTipsterRoomList();
             renderTipsterChatMessages();
         }
 
-        function renderTipsterMatchList() {
+        function selectTipsterRoom(roomId) {
+            ACTIVE_TIPSTER_ROOM_ID = Number(roomId);
+            renderTipsterRoomList();
+            renderTipsterChatMessages();
+            refreshTipsterMessages(false);
+        }
+
+        function getActiveTipsterRoomObject() {
+            const staticRoom = TIPSTER_STATIC_ROOMS.find(r => Number(r.id) === Number(ACTIVE_TIPSTER_ROOM_ID));
+            if (staticRoom) return { type: "STATIC", room: staticRoom };
+            const matchObj = ALL_MATCHES.find(m => Number(m.fixture_id) === Number(ACTIVE_TIPSTER_ROOM_ID));
+            if (matchObj) return { type: "MATCH", match: matchObj };
+            return { type: "STATIC", room: TIPSTER_STATIC_ROOMS[0] };
+        }
+
+        function renderTipsterRoomList() {
             const listBox = document.getElementById("tipster-match-list");
             const countEl = document.getElementById("tipster-match-count");
             const q = String((document.getElementById("tipster-search-match") && document.getElementById("tipster-search-match").value) || "").trim().toLowerCase();
             if (!listBox) return;
 
-            const matches = getTipsterPoolMatches().filter(m => {
-                if (!q) return true;
-                return `${m.home_team} ${m.away_team} ${m.league || ""}`.toLowerCase().includes(q);
+            const localChats = getLocalTipsterChats();
+            const items = [];
+
+            // 1) Salons fixes (Soirée Européenne + Championnats majeurs)
+            TIPSTER_STATIC_ROOMS.forEach(r => {
+                if (ACTIVE_TIPSTER_CATEGORY !== "ALL" && ACTIVE_TIPSTER_CATEGORY !== r.category) return;
+                if (q && !`${r.title} ${r.subtitle} ${r.badge}`.toLowerCase().includes(q)) return;
+                const msgCount = (localChats[String(r.id)] || []).length;
+                items.push({
+                    id: r.id,
+                    isSpecial: r.id === -100,
+                    badge: r.badge,
+                    title: r.title,
+                    sub: r.subtitle,
+                    msgCount
+                });
             });
 
-            if (countEl) countEl.textContent = `${matches.length} match(s)`;
-            if (!matches.length) {
-                listBox.innerHTML = `<div class="bg-slate-950/80 border border-slate-800 rounded-xl p-4 text-slate-400">Aucun match trouvé.</div>`;
+            // 2) Mini tchats par match
+            if (ACTIVE_TIPSTER_CATEGORY === "ALL" || ACTIVE_TIPSTER_CATEGORY === "MATCHES") {
+                const matches = getTipsterPoolMatches().filter(m => {
+                    if (!q) return true;
+                    return `${m.home_team} ${m.away_team} ${m.league || ""}`.toLowerCase().includes(q);
+                });
+                matches.slice(0, 25).forEach(m => {
+                    const fid = Number(m.fixture_id);
+                    const msgCount = (localChats[String(fid)] || []).length;
+                    items.push({
+                        id: fid,
+                        isSpecial: false,
+                        badge: m.league || "Match",
+                        title: `${m.home_team} vs ${m.away_team}`,
+                        sub: formatMatchScheduleText(m),
+                        msgCount
+                    });
+                });
+            }
+
+            if (countEl) countEl.textContent = `${items.length} salon(s)`;
+            if (!items.length) {
+                listBox.innerHTML = `<div class="bg-slate-950/80 border border-slate-800 rounded-xl p-4 text-slate-400">Aucun salon ou match trouvé.</div>`;
                 return;
             }
 
-            if (!ACTIVE_TIPSTER_FIXTURE_ID || !matches.some(m => Number(m.fixture_id) === Number(ACTIVE_TIPSTER_FIXTURE_ID))) {
-                ACTIVE_TIPSTER_FIXTURE_ID = Number(matches[0].fixture_id);
+            if (!items.some(it => Number(it.id) === Number(ACTIVE_TIPSTER_ROOM_ID))) {
+                ACTIVE_TIPSTER_ROOM_ID = Number(items[0].id);
             }
 
-            const localChats = getLocalTipsterChats();
-            listBox.innerHTML = matches.slice(0, 30).map(m => {
-                const fid = Number(m.fixture_id);
-                const isActive = fid === Number(ACTIVE_TIPSTER_FIXTURE_ID);
-                const msgCount = ((localChats[String(fid)] || [])).length;
+            listBox.innerHTML = items.map(it => {
+                const isActive = Number(it.id) === Number(ACTIVE_TIPSTER_ROOM_ID);
+                const baseBorder = it.isSpecial
+                    ? (isActive ? "bg-indigo-500/20 border-indigo-400 text-white" : "bg-gradient-to-r from-indigo-950/50 to-slate-950 border-indigo-500/40 hover:border-indigo-400 text-slate-200")
+                    : (isActive ? "bg-teal-500/15 border-teal-400 text-white" : "bg-slate-950/85 border-slate-800 hover:border-slate-700 text-slate-300");
                 return `
-                <button type="button" onclick="selectTipsterMatch(${fid})" class="w-full text-left rounded-xl p-3 border transition cursor-pointer ${isActive ? 'bg-teal-500/15 border-teal-400 text-white' : 'bg-slate-950/85 border-slate-800 hover:border-slate-700 text-slate-300'}">
+                <button type="button" onclick="selectTipsterRoom(${Number(it.id)})" class="w-full text-left rounded-xl p-3 border transition cursor-pointer ${baseBorder}">
                     <div class="flex items-center justify-between gap-2 text-[10px]">
-                        <span class="text-slate-400 truncate">${escapeHtml(m.league || "Match")}</span>
-                        <span class="px-1.5 py-0.5 rounded bg-slate-900 text-teal-300 font-bold shrink-0">💬 ${msgCount}</span>
+                        <span class="${it.isSpecial ? 'text-indigo-300 font-black' : 'text-slate-400 font-semibold'} truncate">${escapeHtml(it.badge)}</span>
+                        <span class="px-1.5 py-0.5 rounded bg-slate-900 text-teal-300 font-bold shrink-0">💬 ${it.msgCount}</span>
                     </div>
-                    <p class="font-extrabold text-xs text-white truncate mt-1">${escapeHtml(m.home_team)} vs ${escapeHtml(m.away_team)}</p>
-                    <p class="text-[10px] text-slate-400 mt-0.5">${escapeHtml(formatMatchScheduleText(m))}</p>
+                    <p class="font-extrabold text-xs text-white truncate mt-1">${escapeHtml(it.title)}</p>
+                    <p class="text-[10px] text-slate-400 truncate mt-0.5">${escapeHtml(it.sub)}</p>
                 </button>`;
             }).join("");
         }
 
         function renderTipsterChatMessages() {
+            const kickerEl = document.getElementById("tipster-selected-kicker");
             const titleEl = document.getElementById("tipster-selected-title");
             const metaEl = document.getElementById("tipster-selected-meta");
             const msgBox = document.getElementById("tipster-chat-messages");
             if (!msgBox) return;
 
-            const m = ALL_MATCHES.find(x => Number(x.fixture_id) === Number(ACTIVE_TIPSTER_FIXTURE_ID)) || getTipsterPoolMatches()[0];
-            if (!m) {
-                if (titleEl) titleEl.textContent = "Aucun match disponible";
-                if (metaEl) metaEl.textContent = "--";
-                msgBox.innerHTML = `<p class="text-slate-400">Aucun match actif pour ouvrir un mini tchat.</p>`;
+            const activeObj = getActiveTipsterRoomObject();
+            const localChats = getLocalTipsterChats();
+
+            if (activeObj.type === "STATIC") {
+                const r = activeObj.room;
+                const entries = Array.isArray(localChats[String(r.id)]) ? localChats[String(r.id)] : [];
+                if (kickerEl) kickerEl.textContent = r.badge;
+                if (titleEl) titleEl.textContent = r.title;
+                if (metaEl) metaEl.textContent = r.subtitle;
+
+                // Top picks IA du jour pour cette compétition / soirée européenne
+                const matchingAiGames = getTipsterPoolMatches().filter(m => {
+                    const lgLow = String(m.league || "").toLowerCase();
+                    return m.recommended_pick && r.leagueFilter.some(f => lgLow.includes(f));
+                }).slice(0, 3);
+
+                const aiHighlightHtml = matchingAiGames.length ? `
+                    <div class="bg-emerald-500/10 border border-emerald-500/30 rounded-xl p-3 space-y-1.5">
+                        <div class="flex items-center justify-between gap-2 text-[10px]">
+                            <span class="font-black text-emerald-300">🤖 Repères ScoreMind AI (${escapeHtml(r.badge)})</span>
+                            <span class="text-slate-400">${matchingAiGames.length} affiche(s) suivie(s)</span>
+                        </div>
+                        <div class="space-y-1 text-[11px]">
+                            ${matchingAiGames.map(gm => `
+                                <div class="flex items-center justify-between gap-2 text-slate-200">
+                                    <span class="truncate">• <strong>${escapeHtml(gm.home_team)} vs ${escapeHtml(gm.away_team)}</strong> : ${escapeHtml(gm.recommended_pick)}</span>
+                                    <span class="text-emerald-300 font-black shrink-0">@${Number(gm.bookmaker_odd || 1.65).toFixed(2)}</span>
+                                </div>
+                            `).join("")}
+                        </div>
+                    </div>` : "";
+
+                if (!entries.length) {
+                    msgBox.innerHTML = aiHighlightHtml + `<p class="text-slate-400 text-[11px] py-2">Aucun message dans ce salon pour l'instant. Lancez la discussion ou partagez votre ticket ci-dessous !</p>`;
+                    return;
+                }
+
+                msgBox.innerHTML = aiHighlightHtml + entries.map(item => {
+                    const oddBadge = item.odd ? `<span class="px-2 py-0.5 rounded bg-teal-500/20 text-teal-300 font-black">@${escapeHtml(String(item.odd))}</span>` : "";
+                    const pickLine = item.pick ? `<p class="font-extrabold text-teal-300 text-xs">🎯 Pronostic : ${escapeHtml(item.pick)} ${oddBadge}</p>` : "";
+                    return `
+                    <div class="bg-slate-900/90 border border-slate-800 rounded-xl p-3 space-y-1">
+                        <div class="flex items-center justify-between gap-2 text-[10px]">
+                            <span class="font-extrabold text-white">👤 ${escapeHtml(item.author || "Tipster")}</span>
+                            <span class="text-slate-400">${escapeHtml(item.time || "")}</span>
+                        </div>
+                        ${pickLine}
+                        ${item.text ? `<p class="text-slate-200 leading-relaxed">${escapeHtml(item.text)}</p>` : ""}
+                    </div>`;
+                }).join("");
                 return;
             }
 
+            const m = activeObj.match;
             const fid = Number(m.fixture_id);
+            if (kickerEl) kickerEl.textContent = "⚽ Mini Tchat du Match";
             if (titleEl) titleEl.textContent = `${m.home_team} vs ${m.away_team}`;
             if (metaEl) metaEl.textContent = `${m.league || ""} • ${formatMatchScheduleText(m)}`;
 
-            const localChats = getLocalTipsterChats();
             const entries = Array.isArray(localChats[String(fid)]) ? localChats[String(fid)] : [];
 
             const aiSeedHtml = m.recommended_pick ? `
@@ -3855,14 +4057,10 @@
         async function postTipsterMessage() {
             if (!CURRENT_USER) {
                 openAuthModal();
-                showToast("Connectez-vous pour publier votre pronostic dans le mini tchat.");
+                showToast("Connectez-vous pour publier votre pronostic dans le salon.");
                 return;
             }
-            const m = ALL_MATCHES.find(x => Number(x.fixture_id) === Number(ACTIVE_TIPSTER_FIXTURE_ID)) || getTipsterPoolMatches()[0];
-            if (!m) {
-                showToast("Aucun match sélectionné.");
-                return;
-            }
+            const roomId = Number(ACTIVE_TIPSTER_ROOM_ID || -100);
             const pickEl = document.getElementById("tipster-pick-input");
             const oddEl = document.getElementById("tipster-odd-input");
             const msgEl = document.getElementById("tipster-msg-input");
@@ -3882,13 +4080,12 @@
                 if (!isNaN(nOdd) && nOdd > 1.0) oddClean = nOdd.toFixed(2);
             }
 
-            const fid = Number(m.fixture_id);
             const authorName = CURRENT_USER.username || (CURRENT_USER.email ? CURRENT_USER.email.split("@")[0] : "Tipster");
             const timeLabel = new Date().toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
 
             const newMsg = {
                 id: "msg-" + Date.now(),
-                fixture_id: fid,
+                fixture_id: roomId,
                 author: authorName,
                 pick: pickVal,
                 odd: oddClean,
@@ -3898,7 +4095,7 @@
             };
 
             const localChats = getLocalTipsterChats();
-            const key = String(fid);
+            const key = String(roomId);
             const curList = Array.isArray(localChats[key]) ? localChats[key] : [];
             localChats[key] = [...curList, newMsg];
             saveLocalTipsterChats(localChats);
@@ -3906,7 +4103,7 @@
             if (sbClient && !isSandboxedPreview()) {
                 try {
                     await sbClient.from("match_tipster_chats").insert({
-                        fixture_id: fid,
+                        fixture_id: roomId,
                         author: authorName,
                         pick: pickVal || null,
                         odd: oddClean ? Number(oddClean) : null,
@@ -3918,23 +4115,24 @@
             if (pickEl) pickEl.value = "";
             if (oddEl) oddEl.value = "";
             if (msgEl) msgEl.value = "";
-            renderTipsterMatchList();
+            renderTipsterRoomList();
             renderTipsterChatMessages();
-            showToast("Pronostic publié dans le mini tchat du match !");
+            showToast("Message publié dans le salon !");
         }
 
-        async function refreshTipsterMessages() {
-            if (sbClient && !isSandboxedPreview() && ACTIVE_TIPSTER_FIXTURE_ID) {
+        async function refreshTipsterMessages(reRenderList = true) {
+            const roomId = Number(ACTIVE_TIPSTER_ROOM_ID || -100);
+            if (sbClient && !isSandboxedPreview()) {
                 try {
                     const { data, error } = await sbClient
                         .from("match_tipster_chats")
                         .select("id, fixture_id, author, pick, odd, message, created_at")
-                        .eq("fixture_id", Number(ACTIVE_TIPSTER_FIXTURE_ID))
+                        .eq("fixture_id", roomId)
                         .order("created_at", { ascending: true })
-                        .limit(50);
+                        .limit(60);
                     if (!error && Array.isArray(data) && data.length > 0) {
                         const localChats = getLocalTipsterChats();
-                        localChats[String(ACTIVE_TIPSTER_FIXTURE_ID)] = data.map(r => ({
+                        localChats[String(roomId)] = data.map(r => ({
                             id: r.id,
                             fixture_id: Number(r.fixture_id),
                             author: r.author || "Tipster",
@@ -3947,13 +4145,14 @@
                     }
                 } catch (e) {}
             }
-            renderTipsterMatchList();
+            if (reRenderList) renderTipsterRoomList();
             renderTipsterChatMessages();
         }
 
         function renderTipsterTab() {
-            renderTipsterMatchList();
+            renderTipsterRoomList();
             renderTipsterChatMessages();
+            refreshTipsterMessages(false);
         }
         // ==================== [FIN SOUS-BLOC 10F : MOT DE PASSE OUBLIE & MINI TCHATS TIPSTER] ====================
 
