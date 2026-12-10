@@ -2011,7 +2011,77 @@
                 showToast("Impossible d'ouvrir la fiche du match.");
             }
         }
-        function _openMatchDetailModalInner(fixtureId) {
+        function buildMainPickJustification(m, matchStars) {
+            try {
+                const pick = String((m && m.recommended_pick) || "Sélection IA").trim();
+                const oddNum = Number((m && m.bookmaker_odd) || (m && m.bookmaker_odds && m.bookmaker_odds.home) || 0);
+                const fp = (m && m.final_probabilities) || {};
+                const p1 = parseFloat(String(fp["1"] || "0").replace("%", "")) || 0;
+                const pn = parseFloat(String(fp["N"] || "0").replace("%", "")) || 0;
+                const p2 = parseFloat(String(fp["2"] || "0").replace("%", "")) || 0;
+                const top3 = Array.isArray(m && m.top_3_safe_bets) ? m.top_3_safe_bets : [];
+                const matchedBet = top3.find(b => String((b && b.selection) || "").trim().toLowerCase() === pick.toLowerCase());
+
+                const probVal = matchedBet && parseFloat(String(matchedBet.probability_pct || "0").replace("%", "")) > 0
+                    ? `${parseFloat(String(matchedBet.probability_pct).replace("%", "")).toFixed(1)}%`
+                    : (Math.max(p1, pn, p2) > 0 ? `${Math.max(p1, pn, p2).toFixed(1)}%` : null);
+
+                const edgeNum = Number((m && m.value_edge_pct) ?? (matchedBet && matchedBet.edge_pct) ?? 0);
+                const parts = [];
+
+                if (probVal && oddNum > 1) {
+                    const implied = (100 / oddNum).toFixed(1);
+                    parts.push(`Probabilité estimée à ${probVal} contre ${implied}% implicite à @${oddNum.toFixed(2)}`);
+                } else if (probVal) {
+                    parts.push(`Probabilité estimée à ${probVal}`);
+                }
+
+                if (Math.abs(edgeNum) >= 1.0) {
+                    parts.push(`value ${edgeNum > 0 ? "+" : ""}${edgeNum.toFixed(1)}%`);
+                }
+
+                if (m && m.bet_profile) {
+                    parts.push(`profil ${m.bet_profile}`);
+                }
+
+                const xg = (m && m.expected_goals) || {};
+                if (xg.home != null && xg.away != null) {
+                    parts.push(`xG ${Number(xg.home).toFixed(2)} - ${Number(xg.away).toFixed(2)}`);
+                }
+
+                // Extraction d'un signal contextuel fort depuis le raisonnement ou les champs du match
+                const reasonText = String((m && m.ai_reasoning) || (m && m.tactical_context) || "");
+                const signals = [];
+                if (m && m.steam_signal && m.steam_signal.drop_pct) {
+                    signals.push(`chute de cote (-${m.steam_signal.drop_pct}%)`);
+                }
+                if (m && m.referee && m.referee.name && m.referee.style && m.referee.style !== "neutral") {
+                    signals.push(`arbitre ${m.referee.name} (${m.referee.style})`);
+                }
+                if (m && m.venue_special) {
+                    signals.push(m.venue_special);
+                }
+                if (/absent|blessé|suspendu/i.test(reasonText)) {
+                    signals.push("absences prises en compte");
+                }
+                if (/fatigue|repos|look-ahead/i.test(reasonText)) {
+                    signals.push("calendrier/fraîcheur intégré");
+                }
+
+                let sentence = parts.length
+                    ? `Choix retenu pour son rapport fiabilité/cote (${matchStars || 3}/5 ★) : ${parts.join(", ")}.`
+                    : `Choix retenu comme option la plus cohérente par le modèle IA (${matchStars || 3}/5 ★).`;
+
+                if (signals.length) {
+                    sentence += ` Facteurs clés : ${signals.slice(0, 3).join(", ")}.`;
+                }
+                return sentence;
+            } catch (e) {
+                return "Sélection retenue comme la plus équilibrée selon les probabilités et la cote du marché.";
+            }
+        }
+
+                function _openMatchDetailModalInner(fixtureId) {
             const m = ALL_MATCHES.find(x => Number(x.fixture_id) === Number(fixtureId));
             const body = document.getElementById("match-modal-body");
             if (!m || !body) {
@@ -2093,15 +2163,20 @@
                         <span class="px-2.5 py-0.5 rounded-full bg-slate-900 border border-slate-700 text-slate-200 font-bold">🕒 ${koFormatted}</span>
                     </div>
                     <h3 class="text-xl font-black text-white">${escapeHtml(label)}</h3>
-                    <div class="bg-emerald-500/10 border border-emerald-500/30 rounded-xl p-3 flex flex-wrap items-center justify-between gap-2">
-                        <div>
-                            <div class="flex flex-wrap items-center gap-2">
-                                <span class="text-[10px] uppercase tracking-wide text-emerald-300 font-extrabold">Pronostic Principal IA (${escapeHtml(m.confidence_grade || "A")})</span>
-                                <span class="text-xs font-bold">${renderStarsHtml(matchStars)} <span class="text-slate-300">(${matchStars}/5)</span></span>
+                    <div class="bg-emerald-500/10 border border-emerald-500/30 rounded-xl p-3 space-y-2">
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <div>
+                                <div class="flex flex-wrap items-center gap-2">
+                                    <span class="text-[10px] uppercase tracking-wide text-emerald-300 font-extrabold">Pronostic Principal IA (${escapeHtml(m.confidence_grade || "A")})</span>
+                                    <span class="text-xs font-bold">${renderStarsHtml(matchStars)} <span class="text-slate-300">(${matchStars}/5)</span></span>
+                                </div>
+                                <p class="text-sm font-black text-white mt-0.5">${escapeHtml(m.recommended_pick || "Sélection IA")}</p>
                             </div>
-                            <p class="text-sm font-black text-white mt-0.5">${escapeHtml(m.recommended_pick || "Sélection IA")}</p>
+                            <span class="px-3 py-1 rounded-xl bg-emerald-500 text-slate-950 font-black text-sm">@${Number(m.bookmaker_odd || odds1n2.home || 1.65).toFixed(2)}</span>
                         </div>
-                        <span class="px-3 py-1 rounded-xl bg-emerald-500 text-slate-950 font-black text-sm">@${Number(m.bookmaker_odd || odds1n2.home || 1.65).toFixed(2)}</span>
+                        <p class="text-[11px] text-emerald-100/90 bg-slate-950/60 border border-emerald-500/20 rounded-lg px-3 py-2 leading-relaxed">
+                            💡 <strong>Pourquoi ce choix :</strong> ${escapeHtml(buildMainPickJustification(m, matchStars))}
+                        </p>
                     </div>
                     ${(m.no_bet_warning && m.no_bet_warning.is_trap) || String(m.confidence_grade || "").toUpperCase() === "C" ? `
                     <div class="bg-rose-500/15 border border-rose-500/40 rounded-xl px-3.5 py-2.5 text-rose-200 text-[11px] space-y-1">
