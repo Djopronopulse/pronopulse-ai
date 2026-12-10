@@ -2652,21 +2652,27 @@ def compute_basic_payload(m: Dict, model_weight: float = 0.38, elo_ratings: Opti
     sorted_1n2 = sorted([p1, pn, p2], reverse=True)
     is_tight_match = (sorted_1n2[0] - sorted_1n2[1]) < 0.11
 
+    has_elo_pair = bool(elo_diff_val is not None)
+    data_completeness_factor = 1.0 if (m.get("lineups_confirmed") and has_elo_pair) else (0.85 if (m.get("lineups_confirmed") or has_elo_pair) else 0.72)
+
     def _value_evaluation(prob_pct: float, odd_val: float) -> Tuple[float, float]:
         if not has_real_odds or odd_val <= 1.05:
             return 0.0, 0.0
         implied_pct = (1.0 / odd_val) * 100.0
         edge = round(prob_pct - implied_pct, 1)
-        odd_sweet_spot = 1.5 if (1.45 <= odd_val <= 2.40 and edge > 0.0) else 0.0
+        # Jamais de bonus de value si l'edge est négatif ou quasi nul (< 1.5%)
+        if edge < 1.5:
+            return edge, 0.0
+        odd_sweet_spot = 1.2 if (1.45 <= odd_val <= 2.35) else 0.0
         if edge >= 10.0:
-            return edge, round(6.5 + odd_sweet_spot, 1)
-        if edge >= 6.0:
-            return edge, round(4.5 + odd_sweet_spot, 1)
-        if edge >= 3.0:
-            return edge, round(2.5 + odd_sweet_spot, 1)
-        if edge >= 1.0:
-            return edge, round(1.0 + odd_sweet_spot, 1)
-        return edge, 0.0
+            raw_b = 6.0 + odd_sweet_spot
+        elif edge >= 6.0:
+            raw_b = 4.2 + odd_sweet_spot
+        elif edge >= 3.0:
+            raw_b = 2.4 + odd_sweet_spot
+        else:
+            raw_b = 1.0 + odd_sweet_spot
+        return edge, round(raw_b * data_completeness_factor, 1)
 
     raw_candidates = [
         {
@@ -2714,11 +2720,13 @@ def compute_basic_payload(m: Dict, model_weight: float = 0.38, elo_ratings: Opti
         safety_bonus = 4.0 if c["probability_pct"] >= 72.0 else (2.0 if c["probability_pct"] >= 65.0 else 0.0)
         variance_penalty = -3.0 if (c["probability_pct"] < 55.0 and float(c.get("odd") or 0.0) > 2.20) else 0.0
         trust_score = round(c["probability_pct"] + c["context_bias"] + m_bias + v_bon + safety_bonus + variance_penalty, 1)
+        bet_profile = "Value" if (edge_pct >= 3.0 and float(c.get("odd") or 0.0) >= 1.55) else "Sécurité"
         all_prono_candidates.append({
             **c,
             "edge_pct": edge_pct,
             "value_bonus": v_bon,
             "trust_score": trust_score,
+            "bet_profile": bet_profile,
         })
     eligible_main = [c for c in all_prono_candidates if float(c.get("odd") or 0.0) >= min_odd_floor]
     pool_main = eligible_main if eligible_main else all_prono_candidates
@@ -2772,6 +2780,8 @@ def compute_basic_payload(m: Dict, model_weight: float = 0.38, elo_ratings: Opti
         confidence_score = 74
     if not has_real_odds and confidence_score > 72:
         confidence_score = 72
+    if not m.get("lineups_confirmed") and not has_elo_pair and confidence_score > 76:
+        confidence_score = 76
 
     # Détection "Match Piège / No-Bet" (forte entropie, désaccord bookmakers, ou écart extrême modèle/marché)
     trap_reasons: List[str] = []
@@ -2971,6 +2981,8 @@ def compute_basic_payload(m: Dict, model_weight: float = 0.38, elo_ratings: Opti
         "closing_odd": float(odd),
         "clv_pct": round(((float(m.get("initial_pick_odd") or odd) / max(1.01, float(odd))) - 1.0) * 100.0, 2) if (m.get("initial_pick") == pick and m.get("initial_pick_odd")) else 0.0,
         "secondary_markets": secondary_mkts,
+        "bet_profile": best_prono.get("bet_profile") or "Sécurité",
+        "data_completeness": round(data_completeness_factor, 2),
         "recommended_pick": pick,
         "bookmaker_odd": odd,
         "ai_reasoning": detailed_reasoning,
