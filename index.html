@@ -351,6 +351,7 @@
                         <button type="button" id="chip-FAV" onclick="setQuickChip('FAV')" class="px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-900 text-slate-300 border border-slate-800 hover:border-amber-500/40 cursor-pointer">★ Mes Favoris (<span id="fav-count-badge">0</span>)</button>
                         <button type="button" id="chip-SHARP" onclick="setQuickChip('SHARP')" class="px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-900 text-slate-300 border border-slate-800 hover:border-rose-500/40 cursor-pointer">📉 Chutes de Cote</button>
                         <button type="button" id="chip-GRADE_A" onclick="setQuickChip('GRADE_A')" class="px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-900 text-slate-300 border border-slate-800 hover:border-emerald-500/40 cursor-pointer">🛡️ Confiance A / A+</button>
+                        <button type="button" id="chip-VALUE" onclick="setQuickChip('VALUE')" class="px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-900 text-slate-300 border border-slate-800 hover:border-sky-500/40 cursor-pointer">💎 Value</button>
                     </div>
                     <select id="sort-matches" onchange="renderMatches()" class="bg-slate-900 border border-slate-700 rounded-xl px-3 py-1.5 text-xs font-semibold text-sky-300">
                         <option value="KICKOFF_ASC">🕒 Début : Plus proche → Plus éloigné</option>
@@ -480,7 +481,7 @@
                                 <li>✓ Sans engagement</li>
                             </ul>
                         </div>
-                        <button type="button" onclick="openAuthModal()" class="w-full py-2.5 rounded-xl bg-slate-800 hover:bg-amber-500 hover:text-slate-950 border border-amber-500/40 text-amber-300 font-black transition cursor-pointer">Choisir le Pass 7 Jours</button>
+                        <button type="button" onclick="selectVipPlan('Pass 7 Jours', '6,90 € / 7 jours', 'Accès complet 7 jours sans engagement après activation du compte.')" class="w-full py-2.5 rounded-xl bg-slate-800 hover:bg-amber-500 hover:text-slate-950 border border-amber-500/40 text-amber-300 font-black transition cursor-pointer">Choisir le Pass 7 Jours</button>
                     </div>
 
                     <!-- Mensuel 1 Mois -->
@@ -504,7 +505,7 @@
                                 <li>✓ Alertes favoris &amp; bilan complet</li>
                             </ul>
                         </div>
-                        <button type="button" onclick="openAuthModal()" class="w-full py-2.5 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-black transition cursor-pointer">Choisir le Pass 1 Mois</button>
+                        <button type="button" onclick="selectVipPlan('Pass 1 Mois', '19,90 € / mois', 'Accès intégral 30 jours • 0,66 € / jour sans engagement.')" class="w-full py-2.5 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-black transition cursor-pointer">Choisir le Pass 1 Mois</button>
                     </div>
 
                     <!-- Trimestriel 3 Mois (Populaire) -->
@@ -531,7 +532,7 @@
                                 <li>✓ Meilleur compromis durée / tarif</li>
                             </ul>
                         </div>
-                        <button type="button" onclick="openAuthModal()" class="w-full py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black shadow-lg shadow-emerald-500/25 transition cursor-pointer">Choisir le Trimestriel</button>
+                        <button type="button" onclick="selectVipPlan('Pass Trimestriel', '49,90 € / 3 mois', 'Accès intégral 90 jours • Économisez ~10 € vs mensuel.')" class="w-full py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black shadow-lg shadow-emerald-500/25 transition cursor-pointer">Choisir le Trimestriel</button>
                     </div>
 
                     <!-- Annuel 12 Mois -->
@@ -558,7 +559,7 @@
                                 <li>✓ Priorité sur les évolutions IA</li>
                             </ul>
                         </div>
-                        <button type="button" onclick="openAuthModal()" class="w-full py-2.5 rounded-xl bg-purple-500 hover:bg-purple-400 text-white font-black transition cursor-pointer">Choisir le Pass Annuel</button>
+                        <button type="button" onclick="selectVipPlan('Pass Annuel', '149,00 € / an', 'Accès VIP intégral 12 mois • ~0,40 € / jour.')" class="w-full py-2.5 rounded-xl bg-purple-500 hover:bg-purple-400 text-white font-black transition cursor-pointer">Choisir le Pass Annuel</button>
                     </div>
                 </div>
             </div>
@@ -603,6 +604,10 @@
             <div class="flex items-center justify-between border-b border-slate-800 pb-3">
                 <h3 id="auth-modal-title" class="text-base font-black text-white">🔐 Connexion Membre</h3>
                 <button type="button" onclick="closeAuthModal()" class="px-2.5 py-1 rounded-lg bg-slate-800 text-white font-bold cursor-pointer">✕</button>
+            </div>
+            <div id="auth-selected-vip-banner" class="hidden bg-amber-500/15 border border-amber-500/40 rounded-xl px-3.5 py-2.5 text-amber-200 space-y-0.5">
+                <p class="font-black text-amber-300">👑 Formule VIP sélectionnée : <span id="auth-vip-plan-label"></span></p>
+                <p id="auth-vip-plan-desc" class="text-[11px] text-amber-100/90"></p>
             </div>
             <div class="flex gap-2">
                 <button type="button" id="auth-mode-login" onclick="setAuthMode('login')" class="flex-1 py-1.5 rounded-lg font-bold bg-emerald-500 text-slate-950 cursor-pointer">Connexion</button>
@@ -957,7 +962,7 @@
 
         function setQuickChip(chip) {
             ACTIVE_QUICK_CHIP = chip;
-            ["ALL", "FAV", "SHARP", "GRADE_A"].forEach(id => {
+            ["ALL", "FAV", "SHARP", "GRADE_A", "VALUE"].forEach(id => {
                 const el = document.getElementById("chip-" + id);
                 if (!el) return;
                 el.className = id === chip
@@ -1222,12 +1227,37 @@
             }
         }
 
-        function openAuthModal() {
+        let SELECTED_VIP_PLAN = null;
+
+        function selectVipPlan(planName, priceText, descText) {
+            SELECTED_VIP_PLAN = { planName, priceText, descText };
+            safeSetStorage("pp_selected_vip_plan", JSON.stringify(SELECTED_VIP_PLAN));
+            openAuthModal(SELECTED_VIP_PLAN);
+        }
+
+        function updateVipBannerInAuthModal(planObj) {
+            const banner = document.getElementById("auth-selected-vip-banner");
+            const lbl = document.getElementById("auth-vip-plan-label");
+            const desc = document.getElementById("auth-vip-plan-desc");
+            if (!banner || !lbl || !desc) return;
+            if (planObj && planObj.planName) {
+                lbl.textContent = `${planObj.planName} (${planObj.priceText})`;
+                desc.textContent = `${planObj.descText} Connectez-vous ou créez votre compte pour finaliser.`;
+                banner.classList.remove("hidden");
+            } else {
+                banner.classList.add("hidden");
+            }
+        }
+
+        function openAuthModal(planOverride = null) {
             setAuthMode("login");
+            updateVipBannerInAuthModal(planOverride || SELECTED_VIP_PLAN);
             document.getElementById("auth-modal")?.classList.remove("hidden");
         }
 
         function closeAuthModal() {
+            SELECTED_VIP_PLAN = null;
+            updateVipBannerInAuthModal(null);
             document.getElementById("auth-modal")?.classList.add("hidden");
         }
 
@@ -1881,6 +1911,7 @@
                 if (search && !`${m.home_team} ${m.away_team} ${m.league}`.toLowerCase().includes(search)) return false;
                 if (ACTIVE_QUICK_CHIP === "FAV" && !favs.includes(m.fixture_id)) return false;
                 if (ACTIVE_QUICK_CHIP === "GRADE_A" && !["A+", "A"].includes(m.confidence_grade)) return false;
+                if (ACTIVE_QUICK_CHIP === "VALUE" && String(m.bet_profile || "").toLowerCase() !== "value" && Number(m.value_edge_pct || 0) < 3.0) return false;
                 if (ACTIVE_QUICK_CHIP === "SHARP") {
                     const op = m.opening_odds || {};
                     const cur = m.bookmaker_odds || {};
@@ -1951,6 +1982,7 @@
                         <div class="bg-slate-950/90 border border-emerald-500/30 rounded-xl p-3 space-y-1.5">
                             <div class="flex items-center justify-between gap-2">
                                 <span class="text-xs font-extrabold text-emerald-300 truncate">🎯 ${escapeHtml(pickLabel)}</span>
+                                ${m.bet_profile ? `<span class="px-1.5 py-0.5 rounded text-[10px] font-extrabold shrink-0 ${String(m.bet_profile).toLowerCase() === 'value' ? 'bg-sky-500/20 text-sky-300 border border-sky-500/35' : 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30'}">${escapeHtml(m.bet_profile)}</span>` : ""}
                                 <span class="px-2.5 py-0.5 rounded-lg bg-emerald-500 text-slate-950 font-black text-xs">@${oddVal}</span>
                             </div>
                             <p class="text-[11px] text-slate-400">Mise conseillée : <strong class="text-emerald-400">${stake} €</strong></p>
@@ -1965,7 +1997,7 @@
                     </div>
                     <div class="flex items-center gap-2">
                         <button type="button" onclick="openMatchDetailModal(${m.fixture_id})" class="flex-1 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-bold text-xs cursor-pointer">
-                            📋 Analyse, absents &amp; marchés
+                            ${(!isUserVip() && CURRENT_USER && !getUnlockedDailyDetailFixtureId()) ? "🎁 Utiliser ma fiche gratuite du jour" : "📋 Analyse, absents &amp; marchés"}
                         </button>
                     </div>
                 </article>`;
