@@ -443,40 +443,122 @@
                     <div>
                         <span class="px-3 py-1 rounded-full bg-amber-500/15 border border-amber-500/30 text-amber-300 text-[11px] font-extrabold">👑 ESPACE MEMBRE &amp; OFFRE VIP</span>
                         <h2 class="text-2xl font-black text-white mt-2">Accès Complet aux Analyses, Absents, Marchés &amp; Combinés</h2>
-                        <p class="text-xs text-slate-300 mt-1">Comparez l'accès inscrit non abonné (1 fiche détaillée par jour) et l'accès VIP complet.</p>
+                        <p class="text-xs text-slate-300 mt-1">Choisissez la formule adaptée à votre rythme : sans engagement, accès immédiat après activation.</p>
                     </div>
                     <div id="vip-current-status" class="bg-slate-950/90 border border-slate-800 rounded-2xl px-4 py-3 text-xs"></div>
                 </div>
 
-                <div class="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
-                    <div class="bg-slate-950/85 border border-slate-800 rounded-2xl p-5 space-y-3">
-                        <h3 class="font-extrabold text-sm text-white">🆓 Inscrit (Non VIP)</h3>
-                        <p class="text-2xl font-black text-slate-200">0 €</p>
-                        <ul class="space-y-1.5 text-slate-300">
-                            <li>✓ Page d'accueil, bilan &amp; offres VIP</li>
-                            <li>✓ 1 fiche détaillée par jour</li>
-                            <li>✕ Reste du site réservé VIP</li>
-                        </ul>
+                <!-- Rappel Accès Inscrit Gratuit -->
+                <div class="bg-slate-950/80 border border-slate-800 rounded-2xl px-5 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+                    <div class="flex flex-wrap items-center gap-2.5">
+                        <span class="px-2.5 py-1 rounded-full bg-slate-800 text-slate-200 font-extrabold text-[11px]">🆓 Inscrit Gratuit • 0 €</span>
+                        <span class="text-slate-300">Accueil, bilan vérifié &amp; <strong>1 fiche détaillée offerte / jour</strong> (reste du site réservé VIP).</span>
                     </div>
-                    <div class="bg-slate-950/85 border border-amber-500/40 rounded-2xl p-5 space-y-3">
-                        <h3 class="font-extrabold text-sm text-amber-300">⚡ Pass VIP 7 Jours</h3>
-                        <p class="text-2xl font-black text-white">Semaine</p>
-                        <ul class="space-y-1.5 text-slate-300">
-                            <li>✓ Accès complet au site et aux fiches</li>
-                            <li>✓ Combinés quotidiens de 09h00</li>
-                            <li>✓ Tous les marchés secondaires &amp; lignes + / -</li>
-                        </ul>
-                        <button type="button" onclick="openAuthModal()" class="w-full py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black cursor-pointer">Activer via mon compte</button>
+                    <button type="button" onclick="openAuthModal(); setAuthMode('signup');" class="px-3.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-bold shrink-0 cursor-pointer">Créer un compte gratuit</button>
+                </div>
+
+                <!-- Grille des 4 Offres VIP -->
+                <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4 text-xs">
+                    <!-- Pass 7 Jours -->
+                    <div class="bg-slate-950/85 border border-slate-800 hover:border-amber-500/40 rounded-2xl p-5 flex flex-col justify-between space-y-4 transition">
+                        <div class="space-y-3">
+                            <div class="flex items-center justify-between gap-2">
+                                <h3 class="font-extrabold text-sm text-amber-300">⚡ Pass 7 Jours</h3>
+                                <span class="px-2 py-0.5 rounded-full bg-slate-900 border border-slate-700 text-slate-300 font-bold text-[10px]">Découverte</span>
+                            </div>
+                            <div>
+                                <div class="flex items-baseline gap-1.5">
+                                    <span class="text-3xl font-black text-white">6,90 €</span>
+                                    <span class="text-[11px] text-slate-400 font-semibold">/ 7 jours</span>
+                                </div>
+                                <p class="text-[11px] text-slate-400 mt-1">Idéal pour tester sur un week-end + Coupes d'Europe</p>
+                            </div>
+                            <ul class="space-y-1.5 text-slate-300 pt-1">
+                                <li>✓ Accès complet au site &amp; fiches IA</li>
+                                <li>✓ 4 Combinés quotidiens de 09h00</li>
+                                <li>✓ Marchés secondaires &amp; lignes + / - FR</li>
+                                <li>✓ Sans engagement</li>
+                            </ul>
+                        </div>
+                        <button type="button" onclick="openAuthModal()" class="w-full py-2.5 rounded-xl bg-slate-800 hover:bg-amber-500 hover:text-slate-950 border border-amber-500/40 text-amber-300 font-black transition cursor-pointer">Choisir le Pass 7 Jours</button>
                     </div>
-                    <div class="bg-slate-950/85 border border-emerald-500/40 rounded-2xl p-5 space-y-3">
-                        <h3 class="font-extrabold text-sm text-emerald-300">👑 Pass VIP 30 Jours</h3>
-                        <p class="text-2xl font-black text-white">Mensuel</p>
-                        <ul class="space-y-1.5 text-slate-300">
-                            <li>✓ Accès intégral 24h/24 &amp; alertes favoris</li>
-                            <li>✓ Suivi bankroll &amp; mises calculées</li>
-                            <li>✓ Priorité sur les analyses haute confiance</li>
-                        </ul>
-                        <button type="button" onclick="openAuthModal()" class="w-full py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black cursor-pointer">Activer via mon compte</button>
+
+                    <!-- Mensuel 1 Mois -->
+                    <div class="bg-slate-950/85 border border-sky-500/35 hover:border-sky-400/60 rounded-2xl p-5 flex flex-col justify-between space-y-4 transition">
+                        <div class="space-y-3">
+                            <div class="flex items-center justify-between gap-2">
+                                <h3 class="font-extrabold text-sm text-sky-300">👑 Pass 1 Mois</h3>
+                                <span class="px-2 py-0.5 rounded-full bg-sky-500/15 border border-sky-500/30 text-sky-300 font-bold text-[10px]">Mensuel</span>
+                            </div>
+                            <div>
+                                <div class="flex items-baseline gap-1.5">
+                                    <span class="text-3xl font-black text-white">19,90 €</span>
+                                    <span class="text-[11px] text-slate-400 font-semibold">/ mois</span>
+                                </div>
+                                <p class="text-[11px] text-sky-300/90 font-semibold mt-1">Soit 0,66 € / jour • Liberté totale</p>
+                            </div>
+                            <ul class="space-y-1.5 text-slate-300 pt-1">
+                                <li>✓ Accès intégral 24h/24 &amp; illimité</li>
+                                <li>✓ 4 Combinés quotidiens de 09h00</li>
+                                <li>✓ Suivi bankroll &amp; mises calculées</li>
+                                <li>✓ Alertes favoris &amp; bilan complet</li>
+                            </ul>
+                        </div>
+                        <button type="button" onclick="openAuthModal()" class="w-full py-2.5 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-black transition cursor-pointer">Choisir le Pass 1 Mois</button>
+                    </div>
+
+                    <!-- Trimestriel 3 Mois (Populaire) -->
+                    <div class="relative bg-gradient-to-b from-emerald-950/45 via-slate-950/95 to-slate-950 border-2 border-emerald-500/70 rounded-2xl p-5 flex flex-col justify-between space-y-4 shadow-xl shadow-emerald-500/10">
+                        <div class="absolute -top-3 left-1/2 -translate-x-1/2 px-3 py-0.5 rounded-full bg-emerald-500 text-slate-950 font-black text-[10px] tracking-wide uppercase whitespace-nowrap shadow">
+                            ⭐ Le plus populaire • -16%
+                        </div>
+                        <div class="space-y-3 pt-1">
+                            <div class="flex items-center justify-between gap-2">
+                                <h3 class="font-extrabold text-sm text-emerald-300">🔥 Pass Trimestriel</h3>
+                                <span class="px-2 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-500/40 text-emerald-300 font-extrabold text-[10px]">3 mois</span>
+                            </div>
+                            <div>
+                                <div class="flex items-baseline gap-1.5">
+                                    <span class="text-3xl font-black text-white">49,90 €</span>
+                                    <span class="text-[11px] text-slate-400 font-semibold">/ 3 mois</span>
+                                </div>
+                                <p class="text-[11px] text-emerald-300 font-bold mt-1">Soit 16,63 € / mois (~10 € économisés)</p>
+                            </div>
+                            <ul class="space-y-1.5 text-slate-200 pt-1">
+                                <li>✓ Tout l'accès VIP illimité pendant 90 jours</li>
+                                <li>✓ 4 Combinés quotidiens de 09h00</li>
+                                <li>✓ Analyses complètes, absents &amp; météo</li>
+                                <li>✓ Meilleur compromis durée / tarif</li>
+                            </ul>
+                        </div>
+                        <button type="button" onclick="openAuthModal()" class="w-full py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black shadow-lg shadow-emerald-500/25 transition cursor-pointer">Choisir le Trimestriel</button>
+                    </div>
+
+                    <!-- Annuel 12 Mois -->
+                    <div class="relative bg-gradient-to-b from-purple-950/35 via-slate-950/95 to-slate-950 border border-purple-500/50 hover:border-purple-400/80 rounded-2xl p-5 flex flex-col justify-between space-y-4 transition">
+                        <div class="absolute -top-3 left-1/2 -translate-x-1/2 px-3 py-0.5 rounded-full bg-purple-500 text-white font-black text-[10px] tracking-wide uppercase whitespace-nowrap shadow">
+                            💎 Meilleure économie • -38%
+                        </div>
+                        <div class="space-y-3 pt-1">
+                            <div class="flex items-center justify-between gap-2">
+                                <h3 class="font-extrabold text-sm text-purple-300">🏆 Pass Annuel</h3>
+                                <span class="px-2 py-0.5 rounded-full bg-purple-500/20 border border-purple-500/40 text-purple-200 font-extrabold text-[10px]">12 mois</span>
+                            </div>
+                            <div>
+                                <div class="flex items-baseline gap-1.5">
+                                    <span class="text-3xl font-black text-white">149,00 €</span>
+                                    <span class="text-[11px] text-slate-400 font-semibold">/ an</span>
+                                </div>
+                                <p class="text-[11px] text-purple-300 font-bold mt-1">Soit 12,42 € / mois (~4,5 mois offerts)</p>
+                            </div>
+                            <ul class="space-y-1.5 text-slate-300 pt-1">
+                                <li>✓ Accès VIP intégral toute la saison</li>
+                                <li>✓ ~0,40 € / jour seulement</li>
+                                <li>✓ Tous les combinés &amp; marchés FR</li>
+                                <li>✓ Priorité sur les évolutions IA</li>
+                            </ul>
+                        </div>
+                        <button type="button" onclick="openAuthModal()" class="w-full py-2.5 rounded-xl bg-purple-500 hover:bg-purple-400 text-white font-black transition cursor-pointer">Choisir le Pass Annuel</button>
                     </div>
                 </div>
             </div>
@@ -3091,8 +3173,9 @@
                     </div>
                     <div class="flex flex-wrap items-center gap-1.5">
                         <button type="button" onclick="adminManageVip('${escapeHtml(u.email)}', 7, 'VIP 7 Jours')" class="px-2.5 py-1 rounded-lg bg-amber-500/20 hover:bg-amber-500/35 border border-amber-500/40 text-amber-300 font-bold cursor-pointer">+7j VIP</button>
-                        <button type="button" onclick="adminManageVip('${escapeHtml(u.email)}', 30, 'VIP 30 Jours')" class="px-2.5 py-1 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/35 border border-emerald-500/40 text-emerald-300 font-bold cursor-pointer">+30j VIP</button>
-                        <button type="button" onclick="adminManageVip('${escapeHtml(u.email)}', 365, 'VIP 365 Jours')" class="px-2.5 py-1 rounded-lg bg-purple-500/20 hover:bg-purple-500/35 border border-purple-500/40 text-purple-300 font-bold cursor-pointer">+365j VIP</button>
+                        <button type="button" onclick="adminManageVip('${escapeHtml(u.email)}', 30, 'VIP 1 Mois')" class="px-2.5 py-1 rounded-lg bg-sky-500/20 hover:bg-sky-500/35 border border-sky-500/40 text-sky-300 font-bold cursor-pointer">+30j VIP</button>
+                        <button type="button" onclick="adminManageVip('${escapeHtml(u.email)}', 90, 'VIP Trimestriel')" class="px-2.5 py-1 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/35 border border-emerald-500/40 text-emerald-300 font-bold cursor-pointer">+90j VIP</button>
+                        <button type="button" onclick="adminManageVip('${escapeHtml(u.email)}', 365, 'VIP Annuel')" class="px-2.5 py-1 rounded-lg bg-purple-500/20 hover:bg-purple-500/35 border border-purple-500/40 text-purple-300 font-bold cursor-pointer">+365j VIP</button>
                         ${!isSelfAdmin ? `
                         <button type="button" onclick="adminManageVip('${escapeHtml(u.email)}', 0, 'Gratuit')" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold cursor-pointer">Retirer VIP</button>
                         <button type="button" onclick="adminDeleteUser('${escapeHtml(u.id || "")}', '${escapeHtml(u.email)}')" class="px-2.5 py-1 rounded-lg bg-rose-500/20 hover:bg-rose-500/35 border border-rose-500/40 text-rose-300 font-bold cursor-pointer">Supprimer</button>
