@@ -556,11 +556,10 @@ def resolve_available_gemini_model() -> Optional[str]:
     if not GEMINI_API_KEY or not HAS_GENAI_SDK:
         return None
     preferred = [
-        "gemini-2.5-flash-lite",
         "gemini-2.0-flash-lite",
         "gemini-2.0-flash",
-        "gemini-3-flash-preview",
         "gemini-flash-latest",
+        "gemini-3-flash-preview",
     ]
     available: List[str] = []
     for api_ver in ("v1beta", "v1"):
@@ -3538,3 +3537,41 @@ def main():
 
 if __name__ == "__main__":
     main()
+cron_ai.yml : passage à actions/checkout@v5 pour supprimer l'avertissement Node.js 20 .
+
+
+cron_ai
+name: ScoreMind AI Cron
+
+on:
+  schedule:
+    # 08h00 CET (07:00 UTC) : briefing matinal avec Google Search avant publication des combinés à 09h00
+    - cron: "0 7 * * *"
+    # 09h05 CET (08:05 UTC) : publication et figeage officiel des 4 combinés du jour
+    - cron: "5 8 * * *"
+    # 11h00, 13h00, 15h00, 17h00 CET (10h, 12h, 14h, 16h UTC) : passage toutes les 2h en journée
+    - cron: "0 10,12,14,16 * * *"
+    # 18h30 à 23h30 CET (17h30 à 22h30 UTC) : suivi toutes les 1h30 sur la soirée (compos & scores FT)
+    - cron: "30 17,19,21,22 * * *"
+    # 01h30 CET (00:30 UTC) : clôture nocturne (MLS / Liga MX / Brésil)
+    - cron: "30 0 * * *"
+  workflow_dispatch:
+
+jobs:
+  run-ai-predictor:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Installer les dépendances
+        run: pip install -r requirements.txt
+
+      - name: Exécuter le moteur ScoreMind AI
+        run: python3 ai_prediction_engine.py
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          ODDS_API_KEY: ${{ secrets.ODDS_API_KEY }}
+          API_FOOTBALL_KEY: ${{ secrets.API_FOOTBALL_KEY }}
+          MAX_GEMINI_CALLS_PER_RUN: "12"
