@@ -235,6 +235,7 @@ _GEO_CACHE: Dict[str, Optional[Tuple[float, float]]] = {}
 _ROSTER_CACHE: Dict[str, Dict] = {}
 _ODDS_API_CACHE: Dict[str, List[Dict]] = {}
 _ALT_TOTALS_CACHE: Dict[str, Dict[str, Dict[str, float]]] = {}
+_FR_BTTS_CACHE: Dict[str, Dict[str, float]] = {}
 _GEMINI_SEM = Semaphore(3)
 _RESOLVED_GEMINI_MODEL: Optional[str] = None
 _FAILED_GEMINI_MODELS: set = set()
@@ -1053,19 +1054,21 @@ def _is_iso_recent(iso_str: Optional[str], max_age_seconds: int) -> bool:
         return False
 
 
-def _fetch_fr_alternate_totals_for_event(sp_key: str, odd_event_id: str) -> Dict[str, Dict[str, float]]:
+def _fetch_fr_event_markets(sp_key: str, odd_event_id: str) -> Tuple[Dict[str, Dict[str, float]], Dict[str, float]]:
     """
-    Récupère toutes les lignes de buts (ex: 2.5, 3.5, 4.5, 5.5...) chez les bookmakers français
-    via l'endpoint événement /events/{eventId}/odds avec markets=alternate_totals.
+    Récupère les lignes de buts (alternate_totals) ET le marché BTTS (btts) chez les
+    bookmakers français via l'endpoint événement /events/{eventId}/odds.
     """
     cache_key = f"{sp_key}::{odd_event_id}"
-    if cache_key in _ALT_TOTALS_CACHE:
-        return _ALT_TOTALS_CACHE[cache_key]
+    if cache_key in _ALT_TOTALS_CACHE and cache_key in _FR_BTTS_CACHE:
+        return _ALT_TOTALS_CACHE[cache_key], _FR_BTTS_CACHE[cache_key]
 
     out_lines: Dict[str, Dict[str, float]] = {}
+    out_btts: Dict[str, float] = {}
     if not ODDS_API_KEY or not sp_key or not odd_event_id:
         _ALT_TOTALS_CACHE[cache_key] = out_lines
-        return out_lines
+        _FR_BTTS_CACHE[cache_key] = out_btts
+        return out_lines, out_btts
 
     try:
         r = requests.get(
@@ -1073,7 +1076,7 @@ def _fetch_fr_alternate_totals_for_event(sp_key: str, odd_event_id: str) -> Dict
             params={
                 "apiKey": ODDS_API_KEY,
                 "regions": "fr",
-                "markets": "alternate_totals",
+                "markets": "alternate_totals,btts",
                 "oddsFormat": "decimal",
             },
             timeout=6,
@@ -1093,24 +1096,37 @@ def _fetch_fr_alternate_totals_for_event(sp_key: str, odd_event_id: str) -> Dict
             selected_bms = fr_bms if fr_bms else all_bms
 
             buckets: Dict[str, Dict[str, List[float]]] = {}
+            btts_yes_list: List[float] = []
+            btts_no_list: List[float] = []
+
             for bm in selected_bms:
                 for mkt in bm.get("markets") or []:
-                    if mkt.get("key") != "alternate_totals":
-                        continue
-                    for oc in mkt.get("outcomes") or []:
-                        pt = oc.get("point")
-                        price = oc.get("price")
-                        if pt is None or not isinstance(price, (int, float)) or price <= 1.01:
-                            continue
-                        pt_key = f"{float(pt):.1f}"
-                        if pt_key not in ALLOWED_GOAL_LINES:
-                            continue
-                        side = (oc.get("name") or "").strip().lower()
-                        slot = buckets.setdefault(pt_key, {"over": [], "under": []})
-                        if side == "over":
-                            slot["over"].append(float(price))
-                        elif side == "under":
-                            slot["under"].append(float(price))
+                    m_key = mkt.get("key")
+                    if m_key == "alternate_totals":
+                        for oc in mkt.get("outcomes") or []:
+                            pt = oc.get("point")
+                            price = oc.get("price")
+                            if pt is None or not isinstance(price, (int, float)) or price <= 1.01:
+                                continue
+                            pt_key = f"{float(pt):.1f}"
+                            if pt_key not in ALLOWED_GOAL_LINES:
+                                continue
+                            side = (oc.get("name") or "").strip().lower()
+                            slot = buckets.setdefault(pt_key, {"over": [], "under": []})
+                            if side == "over":
+                                slot["over"].append(float(price))
+                            elif side == "under":
+                                slot["under"].append(float(price))
+                    elif m_key == "btts":
+                        for oc in mkt.get("outcomes") or []:
+                            price = oc.get("price")
+                            if not isinstance(price, (int, float)) or price <= 1.01:
+                                continue
+                            side_raw = (oc.get("name") or "").strip().lower()
+                            if side_raw in ("yes", "oui"):
+                                btts_yes_list.append(float(price))
+                            elif side_raw in ("no", "non"):
+                                btts_no_list.append(float(price))
 
             for pt_key, sides in buckets.items():
                 entry_t: Dict[str, float] = {}
@@ -1120,11 +1136,17 @@ def _fetch_fr_alternate_totals_for_event(sp_key: str, odd_event_id: str) -> Dict
                     entry_t["under"] = round(sum(sides["under"]) / len(sides["under"]), 2)
                 if entry_t:
                     out_lines[pt_key] = entry_t
+
+            if btts_yes_list:
+                out_btts["yes"] = round(sum(btts_yes_list) / len(btts_yes_list), 2)
+            if btts_no_list:
+                out_btts["no"] = round(sum(btts_no_list) / len(btts_no_list), 2)
     except Exception:
         pass
 
     _ALT_TOTALS_CACHE[cache_key] = out_lines
-    return out_lines
+    _FR_BTTS_CACHE[cache_key] = out_btts
+    return out_lines, out_btts
 
 
 def _maybe_apply_apifootball_fallback(m: Dict, totals_real: Dict[str, Dict[str, float]]) -> Dict[str, Dict[str, float]]:
@@ -1603,6 +1625,8 @@ def fetch_all_matches(max_matches: int = 350, existing_predictions: Optional[Dic
                     m["bookmaker_count"] = int(cached_odds["bookmaker_count"])
                 if isinstance(cached_odds.get("sharp_odds"), dict) and cached_odds["sharp_odds"].get("home"):
                     m["sharp_odds_real"] = cached_odds["sharp_odds"]
+                if isinstance(cached_odds.get("btts"), dict) and cached_odds["btts"]:
+                    m["bookmaker_btts_real"] = cached_odds["btts"]
                 m["odds_cache"] = cached_odds
                 API_USAGE_STATS["odds_cache_hits"] += 1
                 real_odds_applied += 1
@@ -1744,9 +1768,10 @@ def fetch_all_matches(max_matches: int = 350, existing_predictions: Optional[Dic
                     except Exception:
                         pass
 
+                    btts_real: Dict[str, float] = {}
                     if ev_odd_id and is_soon and alt_calls_used < max_alt_calls_per_run:
                         alt_calls_used += 1
-                        alt_lines = _fetch_fr_alternate_totals_for_event(sp_key, ev_odd_id)
+                        alt_lines, btts_real = _fetch_fr_event_markets(sp_key, ev_odd_id)
                         for pt_k, slot_v in alt_lines.items():
                             totals_real[pt_k] = slot_v
 
@@ -1772,6 +1797,8 @@ def fetch_all_matches(max_matches: int = 350, existing_predictions: Optional[Dic
                         m["bookmaker_dispersion_pct"] = dispersion_pct
                         m["bookmaker_count"] = len(selected_bms)
                         m["bookmaker_totals_real"] = totals_real
+                        if btts_real:
+                            m["bookmaker_btts_real"] = btts_real
                         if totals_real:
                             totals_applied += 1
                         m["odds_cache"] = {
@@ -1782,6 +1809,7 @@ def fetch_all_matches(max_matches: int = 350, existing_predictions: Optional[Dic
                             "dispersion_pct": dispersion_pct,
                             "bookmaker_count": len(selected_bms),
                             "totals": totals_real,
+                            "btts": btts_real,
                         }
                         real_odds_applied += 1
                     break
@@ -2509,14 +2537,30 @@ def compute_basic_payload(m: Dict, model_weight: float = 0.38, elo_ratings: Opti
     pmf_h_goals = [_poisson_pmf(i, lam_h_goals) for i in range(max_g + 1)]
     pmf_a_goals = [_poisson_pmf(j, lam_a_goals) for j in range(max_g + 1)]
 
-    p_btts_yes = 0.0
+    p_btts_model = 0.0
     for i in range(max_g + 1):
         for j in range(max_g + 1):
             if i >= 1 and j >= 1:
-                p_btts_yes += joint_mat_goals[i][j]
+                p_btts_model += joint_mat_goals[i][j]
+    p_btts_model = max(0.06, min(0.94, p_btts_model))
 
-    p_btts_yes = max(0.06, min(0.94, p_btts_yes))
-    p_btts_no = 1.0 - p_btts_yes
+    real_btts = m.get("bookmaker_btts_real") if isinstance(m.get("bookmaker_btts_real"), dict) else {}
+    has_real_btts_pair = bool(real_btts.get("yes") and real_btts.get("no"))
+    if has_real_btts_pair:
+        p_yes_mkt, p_no_mkt = _devig_power([float(real_btts["yes"]), float(real_btts["no"])])
+        p_btts_yes = max(0.06, min(0.94, 0.35 * p_btts_model + 0.65 * p_yes_mkt))
+        p_btts_no = 1.0 - p_btts_yes
+    elif real_btts.get("yes"):
+        p_yes_mkt = max(0.06, min(0.94, 0.925 / float(real_btts["yes"])))
+        p_btts_yes = max(0.06, min(0.94, 0.35 * p_btts_model + 0.65 * p_yes_mkt))
+        p_btts_no = 1.0 - p_btts_yes
+    elif real_btts.get("no"):
+        p_no_mkt = max(0.06, min(0.94, 0.925 / float(real_btts["no"])))
+        p_btts_no = max(0.06, min(0.94, 0.35 * p_btts_model + 0.65 * p_no_mkt))
+        p_btts_yes = 1.0 - p_btts_no
+    else:
+        p_btts_yes = p_btts_model
+        p_btts_no = 1.0 - p_btts_yes
 
     comb_xg = lam_h_goals + lam_a_goals
     ht_ratio = 0.45 + max(-0.04, min(0.04, (comb_xg - 2.65) * 0.025)) - (0.015 if is_cup else 0.0)
@@ -2638,8 +2682,8 @@ def compute_basic_payload(m: Dict, model_weight: float = 0.38, elo_ratings: Opti
                 "under": round(max(1.03, 0.945 / pun_clamped), 2),
             }
 
-    btts_odd_yes = round(max(1.10, 0.93 / p_btts_yes), 2)
-    btts_odd_no = round(max(1.10, 0.93 / p_btts_no), 2)
+    btts_odd_yes = round(float(real_btts["yes"]), 2) if real_btts.get("yes") else round(max(1.10, 0.925 / p_btts_yes), 2)
+    btts_odd_no = round(float(real_btts["no"]), 2) if real_btts.get("no") else round(max(1.10, 0.925 / p_btts_no), 2)
 
     dc_best_prob = max(dc_1x_prob, dc_x2_prob)
     dc_best_sel = f"Double Chance {home} ou Nul (1X)" if dc_1x_prob >= dc_x2_prob else f"Double Chance Nul ou {away} (X2)"
