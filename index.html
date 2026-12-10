@@ -2255,14 +2255,13 @@
             showToast("Bilan remis à 0 à compter de maintenant.");
         }
 
-        function evaluateSinglePickResult(m) {
-            if (m.pick_result === "WON" || m.pick_result === "LOST") return m.pick_result;
-            const gh = Number(m.goals_home ?? 0);
-            const ga = Number(m.goals_away ?? 0);
+        function evaluatePickAgainstScore(pickStr, homeTeam, awayTeam, goalsHome, goalsAway) {
+            const gh = Number(goalsHome ?? 0);
+            const ga = Number(goalsAway ?? 0);
             const totalGoals = gh + ga;
-            const pick = String(m.recommended_pick || "").toLowerCase().trim();
-            const homeName = String(m.home_team || "").toLowerCase().trim();
-            const awayName = String(m.away_team || "").toLowerCase().trim();
+            const pick = String(pickStr || "").toLowerCase().trim();
+            const homeName = String(homeTeam || "").toLowerCase().trim();
+            const awayName = String(awayTeam || "").toLowerCase().trim();
 
             if (!pick) return "PENDING";
 
@@ -2302,6 +2301,61 @@
             }
 
             return "PENDING";
+        }
+
+        function evaluateSinglePickResult(m) {
+            if (m.pick_result === "WON" || m.pick_result === "LOST") return m.pick_result;
+            return evaluatePickAgainstScore(m.recommended_pick, m.home_team, m.away_team, m.goals_home, m.goals_away);
+        }
+
+        function evaluateComboTicket(legs) {
+            if (!Array.isArray(legs) || legs.length === 0) {
+                return { status: "PENDING", evaluatedLegs: [] };
+            }
+            const byId = new Map();
+            const byLabel = new Map();
+            ALL_MATCHES.forEach(m => {
+                if (m.fixture_id !== undefined && m.fixture_id !== null) {
+                    byId.set(Number(m.fixture_id), m);
+                }
+                const kDash = `${String(m.home_team || "").toLowerCase().trim()} - ${String(m.away_team || "").toLowerCase().trim()}`;
+                const kVs = `${String(m.home_team || "").toLowerCase().trim()} vs ${String(m.away_team || "").toLowerCase().trim()}`;
+                if (kDash.length > 3) byLabel.set(kDash, m);
+                if (kVs.length > 4) byLabel.set(kVs, m);
+            });
+
+            let hasLost = false;
+            let allWon = true;
+
+            const evaluatedLegs = legs.map(l => {
+                const matchKey = String(l.match || "").toLowerCase().trim();
+                const m = (l.fixture_id !== undefined && l.fixture_id !== null ? byId.get(Number(l.fixture_id)) : null)
+                    || byLabel.get(matchKey)
+                    || null;
+
+                if (!m) {
+                    allWon = false;
+                    return { ...l, _legStatus: "PENDING", _score: null };
+                }
+
+                const gh = Number(m.goals_home ?? 0);
+                const ga = Number(m.goals_away ?? 0);
+                if (m.status_short === "FT") {
+                    const res = evaluatePickAgainstScore(l.pick, m.home_team, m.away_team, gh, ga);
+                    if (res === "LOST") hasLost = true;
+                    if (res !== "WON") allWon = false;
+                    return { ...l, _legStatus: res, _score: `${gh}-${ga}` };
+                }
+                if (m.status_short === "LIVE") {
+                    allWon = false;
+                    return { ...l, _legStatus: "LIVE", _score: `${gh}-${ga}` };
+                }
+                allWon = false;
+                return { ...l, _legStatus: "PENDING", _score: null };
+            });
+
+            const status = hasLost ? "LOST" : (allWon ? "WON" : "PENDING");
+            return { status, evaluatedLegs };
         }
 
         const OFFICIAL_LEAGUE_WHITELIST = new Set([
@@ -2433,13 +2487,14 @@
                     const legs = srv3[meta.key];
                     if (Array.isArray(legs) && legs.length > 0) {
                         const totalOdd = legs.reduce((acc, l) => acc * Number(l.odd || 1), 1);
+                        const evalRes = evaluateComboTicket(legs);
                         archivedCombos.push({
                             date: srvDate,
                             title: meta.title,
-                            legs,
+                            legs: evalRes.evaluatedLegs,
                             totalOdd,
                             stakeUnits: meta.stake,
-                            status: "PENDING"
+                            status: evalRes.status
                         });
                     }
                 });
@@ -2462,13 +2517,14 @@
                                 const alreadyIn = archivedCombos.some(x => x.date === dateLabel && x.title.includes(meta.title));
                                 if (!alreadyIn) {
                                     const totalOdd = legs.reduce((acc, l) => acc * Number(l.odd || 1), 1);
+                                    const evalRes = evaluateComboTicket(legs);
                                     archivedCombos.push({
                                         date: dateLabel,
                                         title: meta.title,
-                                        legs,
+                                        legs: evalRes.evaluatedLegs,
                                         totalOdd,
                                         stakeUnits: meta.stake,
-                                        status: "PENDING"
+                                        status: evalRes.status
                                     });
                                 }
                             }
@@ -2478,20 +2534,22 @@
             } catch (e) {}
 
             const filteredArchivedCombos = archivedCombos.filter(c => {
+                const cMs = Date.parse(c.date + "T09:00:00Z");
+                if (maxAgeMs !== Infinity && !isNaN(cMs) && (nowMs - cMs) > maxAgeMs) return false;
                 if (c.status === "PENDING") return true;
                 if (resetMs <= 0) return true;
-                const cMs = Date.parse(c.date + "T09:00:00Z");
                 return isNaN(cMs) || cMs >= resetMs;
             });
 
+            const fallbackConfEval = evaluateComboTicket(GENERATED_COMBOS.conf || []);
             const fallbackCombos = [
                 {
                     date: new Date().toISOString().slice(0, 10),
                     title: "🛡️ Combiné Confiance IA (09h00)",
-                    legs: GENERATED_COMBOS.conf || [],
+                    legs: fallbackConfEval.evaluatedLegs,
                     totalOdd: (GENERATED_COMBOS.conf || []).reduce((acc, l) => acc * Number(l.odd || 1), 1) || 2.35,
                     stakeUnits: 5.0,
-                    status: "PENDING"
+                    status: fallbackConfEval.status
                 },
                 ...(resetMs > 0 ? [] : [
                     {
@@ -2688,15 +2746,28 @@
                                     </div>
                                 </div>
                                 <div class="space-y-1.5">
-                                    ${(c.legs || []).map(l => `
-                                        <div class="bg-slate-900/80 border border-slate-800 rounded-xl px-3 py-2 flex items-center justify-between gap-2">
+                                    ${(c.legs || []).map(l => {
+                                        const lStat = l._legStatus || (c.status === "WON" ? "WON" : "PENDING");
+                                        const scoreTxt = l._score ? ` (${escapeHtml(l._score)})` : "";
+                                        const legBadge = lStat === "WON"
+                                            ? `<span class="text-[10px] font-extrabold text-emerald-300">✅${scoreTxt}</span>`
+                                            : (lStat === "LOST"
+                                                ? `<span class="text-[10px] font-extrabold text-rose-400">❌${scoreTxt}</span>`
+                                                : (lStat === "LIVE"
+                                                    ? `<span class="text-[10px] font-extrabold text-rose-300">🔴${scoreTxt}</span>`
+                                                    : `<span class="text-[10px] font-semibold text-slate-500">⏳</span>`));
+                                        const legBorder = lStat === "WON"
+                                            ? "border-emerald-500/30"
+                                            : (lStat === "LOST" ? "border-rose-500/35" : "border-slate-800");
+                                        return `
+                                        <div class="bg-slate-900/80 border ${legBorder} rounded-xl px-3 py-2 flex items-center justify-between gap-2">
                                             <div class="min-w-0">
-                                                <p class="text-[11px] text-slate-400 truncate">${escapeHtml(l.match)}</p>
+                                                <p class="text-[11px] text-slate-400 truncate">${escapeHtml(l.match)} ${legBadge}</p>
                                                 <p class="font-bold text-white truncate">${escapeHtml(l.pick)}</p>
                                             </div>
                                             <span class="font-black text-emerald-300 shrink-0">@${Number(l.odd || 1.5).toFixed(2)}</span>
-                                        </div>
-                                    `).join("")}
+                                        </div>`;
+                                    }).join("")}
                                 </div>
                             </div>
                         </div>`;
