@@ -1608,8 +1608,10 @@ def fetch_all_matches(max_matches: int = 350, existing_predictions: Optional[Dic
             fid = int(m["fixture_id"])
             prev_pl = existing_map.get(fid) or {}
             cached_odds = prev_pl.get("odds_cache") if isinstance(prev_pl.get("odds_cache"), dict) else None
-            has_fr_alt_source = bool(cached_odds and cached_odds.get("source_region") == "fr_alt")
-            if (not force_odds_now) and (not m.get("lineup_just_confirmed")) and cached_odds and has_fr_alt_source and _is_iso_recent(cached_odds.get("cached_at"), 3600) and cached_odds.get("home") and cached_odds.get("away"):
+            # Cache des cotes sur 2h (7200s) pour limiter la conso The Odds API, sauf si force_odds_now
+            # ou si les compos viennent d'être confirmées dans les 90 min avant le coup d'envoi
+            has_usable_odds = bool(cached_odds and cached_odds.get("home") and cached_odds.get("away"))
+            if (not force_odds_now) and (not m.get("lineup_just_confirmed")) and has_usable_odds and _is_iso_recent(cached_odds.get("cached_at"), 7200):
                 m["bookmaker_odds_real"] = {
                     "home": float(cached_odds["home"]),
                     "draw": float(cached_odds.get("draw") or 3.50),
