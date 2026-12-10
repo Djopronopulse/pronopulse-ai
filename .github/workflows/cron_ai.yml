@@ -1,4 +1,4 @@
-name: PronoPulse AI Cron
+name: ScoreMind AI Cron
 
 on:
   schedule:
@@ -24,7 +24,7 @@ jobs:
       - name: Installer les dépendances
         run: pip install -r requirements.txt
 
-      - name: Exécuter le moteur PronoPulse AI
+      - name: Exécuter le moteur ScoreMind AI
         run: python3 ai_prediction_engine.py
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
