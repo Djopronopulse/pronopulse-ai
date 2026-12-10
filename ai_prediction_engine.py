@@ -79,6 +79,76 @@ LEAGUE_PROFILES: Dict[str, Dict[str, float]] = {
 }
 DEFAULT_LEAGUE_PROFILE = {"avg_goals": 2.70, "rho": -0.10, "home_adv": 1.12}
 
+# Stades à forte spécificité (Altitude extrême ou Pelouse synthétique) donnant un avantage domicile mesurable
+SPECIAL_VENUES: Dict[str, Dict] = {
+    # Altitude (Liga MX / Amériques)
+    "toluca": {"type": "altitude", "home_mult": 1.07, "away_mult": 0.92, "label": "Altitude élevée (Toluca ~2660m)"},
+    "nemesio diez": {"type": "altitude", "home_mult": 1.07, "away_mult": 0.92, "label": "Altitude élevée (Toluca ~2660m)"},
+    "azteca": {"type": "altitude", "home_mult": 1.05, "away_mult": 0.94, "label": "Altitude (Mexico ~2240m)"},
+    "universitario": {"type": "altitude", "home_mult": 1.04, "away_mult": 0.95, "label": "Altitude (Mexico)"},
+    "pachuca": {"type": "altitude", "home_mult": 1.06, "away_mult": 0.93, "label": "Altitude élevée (Pachuca ~2430m)"},
+    "hidalgo": {"type": "altitude", "home_mult": 1.06, "away_mult": 0.93, "label": "Altitude élevée (Pachuca ~2430m)"},
+    "puebla": {"type": "altitude", "home_mult": 1.05, "away_mult": 0.94, "label": "Altitude (Puebla ~2140m)"},
+    "cuauhtemoc": {"type": "altitude", "home_mult": 1.05, "away_mult": 0.94, "label": "Altitude (Puebla ~2140m)"},
+    "colorado": {"type": "altitude", "home_mult": 1.05, "away_mult": 0.94, "label": "Altitude (Denver ~1600m)"},
+    "salt lake": {"type": "altitude", "home_mult": 1.04, "away_mult": 0.95, "label": "Altitude (Salt Lake City ~1300m)"},
+    # Pelouse synthétique (Europe & MLS)
+    "aspmyra": {"type": "turf", "home_mult": 1.08, "away_mult": 0.91, "label": "Pelouse synthétique & climat nordique (Bodø/Glimt)"},
+    "bodo": {"type": "turf", "home_mult": 1.08, "away_mult": 0.91, "label": "Pelouse synthétique (Bodø/Glimt)"},
+    "wankdorf": {"type": "turf", "home_mult": 1.05, "away_mult": 0.95, "label": "Pelouse synthétique (Young Boys Berne)"},
+    "lumen field": {"type": "turf", "home_mult": 1.04, "away_mult": 0.96, "label": "Pelouse synthétique (Seattle)"},
+    "bc place": {"type": "turf", "home_mult": 1.04, "away_mult": 0.96, "label": "Pelouse synthétique (Vancouver)"},
+    "mercedes-benz": {"type": "turf", "home_mult": 1.03, "away_mult": 0.97, "label": "Pelouse synthétique (Atlanta)"},
+    "gillette": {"type": "turf", "home_mult": 1.03, "away_mult": 0.97, "label": "Pelouse synthétique (New England)"},
+    "providence park": {"type": "turf", "home_mult": 1.04, "away_mult": 0.96, "label": "Pelouse synthétique (Portland)"},
+}
+
+# Profils d'arbitres majeurs (Ligue 1, Top 5 Europe & UEFA)
+# style="strict" : hache le jeu, beaucoup de fautes/cartons -> léger malus buts ouverts (favorable Under), hausse légère penaltys
+# style="fluid"  : laisse jouer, peu d'interruptions -> léger bonus rythme / Over / BTTS
+REFEREE_PROFILES: Dict[str, Dict] = {
+    # France (Ligue 1)
+    "clement turpin": {"style": "fluid", "goals_mult": 1.03, "label": "Arbitre permissif / jeu fluide"},
+    "clément turpin": {"style": "fluid", "goals_mult": 1.03, "label": "Arbitre permissif / jeu fluide"},
+    "francois letexier": {"style": "strict", "goals_mult": 0.97, "label": "Arbitre strict (fautes/cartons fréquents)"},
+    "françois letexier": {"style": "strict", "goals_mult": 0.97, "label": "Arbitre strict (fautes/cartons fréquents)"},
+    "benoit bastien": {"style": "strict", "goals_mult": 0.96, "label": "Arbitre strict / rythme haché"},
+    "benoît bastien": {"style": "strict", "goals_mult": 0.96, "label": "Arbitre strict / rythme haché"},
+    "jerome brisard": {"style": "strict", "goals_mult": 0.97, "label": "Arbitre strict"},
+    "jérôme brisard": {"style": "strict", "goals_mult": 0.97, "label": "Arbitre strict"},
+    "ruddy buquet": {"style": "strict", "goals_mult": 0.96, "label": "Arbitre très strict (cartons élevés)"},
+    "stephanie frappart": {"style": "strict", "goals_mult": 0.97, "label": "Arbitre strict"},
+    "stéphanie frappart": {"style": "strict", "goals_mult": 0.97, "label": "Arbitre strict"},
+    "willy delajod": {"style": "fluid", "goals_mult": 1.02, "label": "Arbitre plutôt fluide"},
+    # Angleterre (Premier League)
+    "michael oliver": {"style": "fluid", "goals_mult": 1.03, "label": "Arbitre fluide (laisse jouer)"},
+    "anthony taylor": {"style": "strict", "goals_mult": 0.97, "label": "Arbitre strict (cartons/penaltys)"},
+    "simon hooper": {"style": "fluid", "goals_mult": 1.02, "label": "Arbitre fluide"},
+    "chris kavanagh": {"style": "strict", "goals_mult": 0.97, "label": "Arbitre strict"},
+    "stuart attwell": {"style": "strict", "goals_mult": 0.97, "label": "Arbitre strict"},
+    # Espagne (LaLiga)
+    "jesus gil manzano": {"style": "strict", "goals_mult": 0.95, "label": "Arbitre très strict (rythme haché)"},
+    "jesús gil manzano": {"style": "strict", "goals_mult": 0.95, "label": "Arbitre très strict (rythme haché)"},
+    "jose maria sanchez martinez": {"style": "strict", "goals_mult": 0.96, "label": "Arbitre strict (cartons élevés)"},
+    "alejandro hernandez": {"style": "strict", "goals_mult": 0.96, "label": "Arbitre strict"},
+    "ricardo de burgos": {"style": "fluid", "goals_mult": 1.02, "label": "Arbitre plutôt fluide"},
+    # Italie (Serie A)
+    "daniele orsato": {"style": "strict", "goals_mult": 0.96, "label": "Arbitre strict"},
+    "marco guida": {"style": "strict", "goals_mult": 0.97, "label": "Arbitre strict"},
+    "davide massa": {"style": "strict", "goals_mult": 0.96, "label": "Arbitre strict"},
+    "maurizio mariani": {"style": "fluid", "goals_mult": 1.02, "label": "Arbitre fluide"},
+    # Allemagne (Bundesliga) & UEFA
+    "felix zwayer": {"style": "strict", "goals_mult": 0.97, "label": "Arbitre strict"},
+    "daniel siebert": {"style": "strict", "goals_mult": 0.97, "label": "Arbitre strict"},
+    "deniz aytekin": {"style": "fluid", "goals_mult": 1.03, "label": "Arbitre fluide (jeu ouvert)"},
+    "szymon marciniak": {"style": "fluid", "goals_mult": 1.03, "label": "Arbitre UEFA fluide (laisse jouer)"},
+    "slavko vincic": {"style": "strict", "goals_mult": 0.97, "label": "Arbitre UEFA strict"},
+    "slavko vinčić": {"style": "strict", "goals_mult": 0.97, "label": "Arbitre UEFA strict"},
+    "danny makkelie": {"style": "fluid", "goals_mult": 1.03, "label": "Arbitre UEFA fluide"},
+    "istvan kovacs": {"style": "strict", "goals_mult": 0.96, "label": "Arbitre UEFA très strict"},
+    "istván kovács": {"style": "strict", "goals_mult": 0.96, "label": "Arbitre UEFA très strict"},
+}
+
 # Statistiques globales de consommation API durant une exécution
 API_USAGE_STATS = {
     "gemini_calls": 0,
@@ -607,6 +677,7 @@ def fetch_event_injuries_and_lineups(slug: str, event_id: str, home_team: str, a
         "away_squad_sheet": [],
         "lineups_confirmed": False,
         "espn_odds": None,
+        "referee": None,
     }
     if not slug or not event_id:
         return result
@@ -616,6 +687,17 @@ def fetch_event_injuries_and_lineups(slug: str, event_id: str, home_team: str, a
         if r.status_code != 200:
             return result
         data = r.json() or {}
+
+        # Extraction de l'arbitre principal (gameInfo.officials)
+        officials = ((data.get("gameInfo") or {}).get("officials")) or []
+        if officials and isinstance(officials, list):
+            ref_obj = next(
+                (o for o in officials if "referee" in str(((o or {}).get("position") or {}).get("name") or "").lower()),
+                officials[0],
+            )
+            ref_name = str((ref_obj or {}).get("fullName") or (ref_obj or {}).get("displayName") or "").strip()
+            if ref_name:
+                result["referee"] = ref_name
 
         pickcenter = data.get("pickcenter") or []
         if pickcenter and isinstance(pickcenter, list):
@@ -740,15 +822,17 @@ def enrich_match_with_gemini_search(m: Dict) -> Dict:
                     f"(date : {m.get('kickoff')}). "
                     "Recherche dans la presse sportive récente (7 derniers jours) et sites d'infos : "
                     "1) les joueurs absents, blesses, malades ou suspendus (carton rouge) pour chaque equipe ; "
-                    "2) d'eventuelles tensions dans les vestiaires, conflit joueur/entraineur, mise a l'ecart ou crise interne ; "
-                    "3) une note tactique et une info sur les compositions. "
-                    "Reponds uniquement par un JSON valide avec ces 7 cles : "
+                    "2) d'eventuelles tensions dans les vestiaires, conflit joueur/entraineur, crise interne ou changement recent d'entraineur (< 5 matchs) ; "
+                    "3) une note tactique (style de jeu, coups de pied arretes) et une info sur les compositions. "
+                    "Reponds uniquement par un JSON valide avec ces 9 cles : "
                     '{"home_absents": ["Nom (motif exact)"], '
                     '"away_absents": ["Nom (motif exact)"], '
                     '"home_morale_delta": 0, '
                     '"away_morale_delta": 0, '
+                    '"home_new_manager": false, '
+                    '"away_new_manager": false, '
                     '"press_tension_summary": "Resume court (1-2 phrases) des tensions vestiaires/presse ou RAS", '
-                    '"tactical_note": "Analyse courte 2 phrases en francais sur la forme et les enjeux", '
+                    '"tactical_note": "Analyse courte 2 phrases en francais sur la forme, le style et les enjeux", '
                     '"lineup_note": "Infos compositions probables ou officielles en 1 phrase"}. '
                     "home_morale_delta et away_morale_delta doivent etre des entiers entre -2 (crise grave/conflit ouvert) et +2 (tres forte dynamique positive)."
                 )
@@ -1039,6 +1123,9 @@ def fetch_all_matches(max_matches: int = 350, existing_predictions: Optional[Dic
     today_str = now_utc.strftime("%Y%m%d")
     tomorrow_str = (now_utc + timedelta(days=1)).strftime("%Y%m%d")
     day2_str = (now_utc + timedelta(days=2)).strftime("%Y%m%d")
+    day3_str = (now_utc + timedelta(days=3)).strftime("%Y%m%d")
+    day4_str = (now_utc + timedelta(days=4)).strftime("%Y%m%d")
+    lookahead_horizon_utc = now_utc + timedelta(hours=114)
 
     standings_by_slug: Dict[str, Dict[str, Dict]] = {}
     with ThreadPoolExecutor(max_workers=10) as pool:
@@ -1072,7 +1159,7 @@ def fetch_all_matches(max_matches: int = 350, existing_predictions: Optional[Dic
         slug, league_label = item
         found: List[Dict] = []
         url = f"https://site.api.espn.com/apis/site/v2/sports/soccer/{slug}/scoreboard"
-        date_queries: List[Optional[str]] = [None, yesterday_str, today_str, tomorrow_str, day2_str]
+        date_queries: List[Optional[str]] = [None, yesterday_str, today_str, tomorrow_str, day2_str, day3_str, day4_str]
         for d_str in date_queries:
             try:
                 req_params = {"dates": d_str} if d_str else None
@@ -1091,7 +1178,7 @@ def fetch_all_matches(max_matches: int = 350, existing_predictions: Optional[Dic
                         ko_dt = datetime.fromisoformat(kickoff_raw.replace("Z", "+00:00"))
                         if state == "post" and ko_dt < (now_utc - timedelta(hours=36)):
                             continue
-                        if state == "pre" and ko_dt > horizon_utc:
+                        if state == "pre" and ko_dt > lookahead_horizon_utc:
                             continue
                     except Exception:
                         if state == "post":
@@ -1163,8 +1250,22 @@ def fetch_all_matches(max_matches: int = 350, existing_predictions: Optional[Dic
             print(f"  - {l_label} : {cnt} match(s)", flush=True)
 
     dedup = {m["fixture_id"]: m for m in all_raw}
+    # On ne garde dans `ordered` (matchs à synchroniser) que ceux dans la fenêtre 54h,
+    # tout en conservant `all_raw` sur 4 jours pour la détection Look-Ahead.
+    in_horizon_matches = []
+    for m_d in dedup.values():
+        if m_d.get("status_short") != "NS":
+            in_horizon_matches.append(m_d)
+            continue
+        try:
+            ko_d = datetime.fromisoformat(str(m_d.get("kickoff") or "").replace("Z", "+00:00"))
+            if ko_d <= horizon_utc:
+                in_horizon_matches.append(m_d)
+        except Exception:
+            in_horizon_matches.append(m_d)
+
     ordered = sorted(
-        dedup.values(),
+        in_horizon_matches,
         key=lambda x: (0 if x["status_short"] == "LIVE" else (1 if x["status_short"] == "NS" else 2), x.get("kickoff") or "")
     )[:max_matches]
 
@@ -1218,6 +1319,8 @@ def fetch_all_matches(max_matches: int = 350, existing_predictions: Optional[Dic
                 a_abs = list(dict.fromkeys(a_abs + [str(x).strip() for x in gemini_cache["away_absents"] if str(x).strip()]))
             m["home_morale_delta"] = int(gemini_cache.get("home_morale_delta") or 0)
             m["away_morale_delta"] = int(gemini_cache.get("away_morale_delta") or 0)
+            m["home_new_manager"] = bool(gemini_cache.get("home_new_manager"))
+            m["away_new_manager"] = bool(gemini_cache.get("away_new_manager"))
             m["press_tension_summary"] = str(gemini_cache.get("press_tension_summary") or "").strip()
             m["gemini_tactical_note"] = str(gemini_cache.get("tactical_note") or "").strip()
             m["gemini_lineup_note"] = str(gemini_cache.get("lineup_note") or "").strip()
@@ -1232,6 +1335,8 @@ def fetch_all_matches(max_matches: int = 350, existing_predictions: Optional[Dic
                         a_abs = list(dict.fromkeys(a_abs + [str(x).strip() for x in g_data["away_absents"] if str(x).strip()]))
                     m["home_morale_delta"] = g_data.get("home_morale_delta", 0)
                     m["away_morale_delta"] = g_data.get("away_morale_delta", 0)
+                    m["home_new_manager"] = bool(g_data.get("home_new_manager"))
+                    m["away_new_manager"] = bool(g_data.get("away_new_manager"))
                     if g_data.get("press_tension_summary"):
                         m["press_tension_summary"] = str(g_data["press_tension_summary"]).strip()
                     if g_data.get("tactical_note"):
@@ -1244,6 +1349,8 @@ def fetch_all_matches(max_matches: int = 350, existing_predictions: Optional[Dic
                         "away_absents": g_data.get("away_absents") or [],
                         "home_morale_delta": m.get("home_morale_delta", 0),
                         "away_morale_delta": m.get("away_morale_delta", 0),
+                        "home_new_manager": bool(m.get("home_new_manager")),
+                        "away_new_manager": bool(m.get("away_new_manager")),
                         "press_tension_summary": m.get("press_tension_summary", ""),
                         "tactical_note": m.get("gemini_tactical_note", ""),
                         "lineup_note": m.get("gemini_lineup_note", ""),
@@ -1268,6 +1375,8 @@ def fetch_all_matches(max_matches: int = 350, existing_predictions: Optional[Dic
         m["home_lineup"] = summary_info["home_lineup"]
         m["away_lineup"] = summary_info["away_lineup"]
         m["lineups_confirmed"] = summary_info["lineups_confirmed"]
+        if summary_info.get("referee"):
+            m["referee"] = summary_info["referee"]
         prev_lineups_confirmed = bool(prev_pl.get("lineups_confirmed"))
         m["lineup_just_confirmed"] = bool(summary_info["lineups_confirmed"] and not prev_lineups_confirmed)
 
@@ -1285,8 +1394,32 @@ def fetch_all_matches(max_matches: int = 350, existing_predictions: Optional[Dic
             m["bookmaker_odds_real"] = summary_info["espn_odds"]
         return m
 
-    # Construction de la carte des derniers matchs (FT) pour calculer les jours de repos (fatigue)
+    # Construction de la carte des derniers matchs (FT) pour calculer la fatigue ET la sur/sous-performance xG (régression à la moyenne)
     last_match_by_team: Dict[str, List[datetime]] = {}
+    xg_diff_history_by_team: Dict[str, List[float]] = {}
+    for prev_fid, prev_pl in existing_map.items():
+        if prev_fid in (QUOTA_STATUS_FIXTURE_ID, DAILY_COMBOS_FIXTURE_ID) or not isinstance(prev_pl, dict):
+            continue
+        if prev_pl.get("status_short") != "FT":
+            continue
+        xg_obj = prev_pl.get("expected_goals")
+        if not isinstance(xg_obj, dict):
+            continue
+        try:
+            xg_h = float(xg_obj.get("home") or 0.0)
+            xg_a = float(xg_obj.get("away") or 0.0)
+            gh = float(prev_pl.get("goals_home") or 0.0)
+            ga = float(prev_pl.get("goals_away") or 0.0)
+            if xg_h > 0:
+                nh = _norm_team(prev_pl.get("home_team") or "")
+                if nh:
+                    xg_diff_history_by_team.setdefault(nh, []).append(gh - xg_h)
+            if xg_a > 0:
+                na = _norm_team(prev_pl.get("away_team") or "")
+                if na:
+                    xg_diff_history_by_team.setdefault(na, []).append(ga - xg_a)
+        except Exception:
+            continue
     def _register_recent_match(h_name: str, a_name: str, ko_str: str, st: str):
         if st != "FT" or not ko_str:
             return
@@ -1313,6 +1446,24 @@ def fetch_all_matches(max_matches: int = 350, existing_predictions: Optional[Dic
     for rm in all_raw:
         _register_recent_match(rm.get("home_team") or "", rm.get("away_team") or "", rm.get("kickoff") or "", rm.get("status_short") or "")
 
+    # Carte des matchs à venir (NS) pour détecter l'effet "Match d'après" (Look-Ahead Spot)
+    upcoming_by_team: Dict[str, List[Tuple[datetime, str, str]]] = {}
+    for rm in all_raw:
+        if rm.get("status_short") != "NS" or not rm.get("kickoff"):
+            continue
+        try:
+            u_dt = datetime.fromisoformat(str(rm.get("kickoff")).replace("Z", "+00:00"))
+            if u_dt.tzinfo is None:
+                u_dt = u_dt.replace(tzinfo=timezone.utc)
+        except Exception:
+            continue
+        rm_slug = str(rm.get("espn_slug") or "")
+        rm_league = str(rm.get("league") or "")
+        for tn in (rm.get("home_team") or "", rm.get("away_team") or ""):
+            nk = _norm_team(tn)
+            if nk:
+                upcoming_by_team.setdefault(nk, []).append((u_dt, rm_slug, rm_league))
+
     for m_item in ordered:
         if m_item.get("status_short") != "NS":
             continue
@@ -1322,12 +1473,37 @@ def fetch_all_matches(max_matches: int = 350, existing_predictions: Optional[Dic
                 ko_dt = ko_dt.replace(tzinfo=timezone.utc)
         except Exception:
             continue
-        for side_k, t_key in (("home_rest_days", "home_team"), ("away_rest_days", "away_team")):
+        cur_slug = str(m_item.get("espn_slug") or "")
+        is_cur_euro = cur_slug.startswith("uefa.")
+        for side_k, la_k, t_key in (
+            ("home_rest_days", "home_lookahead", "home_team"),
+            ("away_rest_days", "away_lookahead", "away_team"),
+        ):
             nk = _norm_team(m_item.get(t_key) or "")
             prev_dates = [d for d in last_match_by_team.get(nk, []) if 0.5 < (ko_dt - d).total_seconds() / 86400.0 <= 14.0]
             if prev_dates:
                 most_recent = max(prev_dates)
                 m_item[side_k] = round((ko_dt - most_recent).total_seconds() / 86400.0, 1)
+
+            # Look-Ahead : match européen ou match officiel dans les 1.5 à 4.2 jours suivants
+            next_matches = [
+                (d, sl, lg) for (d, sl, lg) in upcoming_by_team.get(nk, [])
+                if 1.5 <= (d - ko_dt).total_seconds() / 86400.0 <= 4.2
+            ]
+            if next_matches:
+                next_matches.sort(key=lambda x: x[0])
+                nd, n_slug, n_league = next_matches[0]
+                days_to_next = round((nd - ko_dt).total_seconds() / 86400.0, 1)
+                if (not is_cur_euro) and n_slug.startswith("uefa."):
+                    m_item[la_k] = {"days": days_to_next, "league": n_league, "severity": "high"}
+                elif days_to_next <= 3.2:
+                    m_item[la_k] = {"days": days_to_next, "league": n_league, "severity": "medium"}
+
+            # Historique sur/sous-performance xG (jusqu'aux 5 derniers matchs FT en base)
+            xg_diffs = xg_diff_history_by_team.get(nk, [])[-5:]
+            if len(xg_diffs) >= 2:
+                xg_key = "home_xg_overperf" if t_key == "home_team" else "away_xg_overperf"
+                m_item[xg_key] = round(sum(xg_diffs), 2)
 
     with ThreadPoolExecutor(max_workers=10) as pool:
         ordered = list(pool.map(_attach_details, ordered))
@@ -1366,6 +1542,10 @@ def fetch_all_matches(max_matches: int = 350, existing_predictions: Optional[Dic
                     m["bookmaker_totals_real"] = cached_odds["totals"]
                     if cached_odds["totals"]:
                         totals_applied += 1
+                if cached_odds.get("dispersion_pct") is not None:
+                    m["bookmaker_dispersion_pct"] = float(cached_odds["dispersion_pct"])
+                if cached_odds.get("bookmaker_count") is not None:
+                    m["bookmaker_count"] = int(cached_odds["bookmaker_count"])
                 m["odds_cache"] = cached_odds
                 API_USAGE_STATS["odds_cache_hits"] += 1
                 real_odds_applied += 1
@@ -1487,12 +1667,22 @@ def fetch_all_matches(max_matches: int = 350, existing_predictions: Optional[Dic
                     totals_real = _maybe_apply_apifootball_fallback(m, totals_real)
 
                     if h_list and a_list:
+                        avg_h = sum(h_list) / len(h_list)
+                        avg_d = (sum(d_list) / len(d_list)) if d_list else 3.50
+                        avg_a = sum(a_list) / len(a_list)
+                        # Dispersion des cotes entre bookmakers FR (indice de désaccord du marché)
+                        spread_h = (max(h_list) - min(h_list)) / avg_h if len(h_list) >= 2 and avg_h > 0 else 0.0
+                        spread_a = (max(a_list) - min(a_list)) / avg_a if len(a_list) >= 2 and avg_a > 0 else 0.0
+                        dispersion_pct = round(max(spread_h, spread_a) * 100.0, 1)
+
                         odds_obj = {
-                            "home": round(sum(h_list) / len(h_list), 2),
-                            "draw": round(sum(d_list) / len(d_list), 2) if d_list else 3.50,
-                            "away": round(sum(a_list) / len(a_list), 2),
+                            "home": round(avg_h, 2),
+                            "draw": round(avg_d, 2),
+                            "away": round(avg_a, 2),
                         }
                         m["bookmaker_odds_real"] = odds_obj
+                        m["bookmaker_dispersion_pct"] = dispersion_pct
+                        m["bookmaker_count"] = len(selected_bms)
                         m["bookmaker_totals_real"] = totals_real
                         if totals_real:
                             totals_applied += 1
@@ -1500,6 +1690,8 @@ def fetch_all_matches(max_matches: int = 350, existing_predictions: Optional[Dic
                             "cached_at": datetime.now(timezone.utc).isoformat(),
                             "source_region": "fr_alt",
                             **odds_obj,
+                            "dispersion_pct": dispersion_pct,
+                            "bookmaker_count": len(selected_bms),
                             "totals": totals_real,
                         }
                         real_odds_applied += 1
@@ -1869,11 +2061,117 @@ def compute_basic_payload(m: Dict, model_weight: float = 0.38) -> Dict:
         lam_h *= 1.03
         fatigue_notes.append(f"{away} en enchaînement court ({a_rest}j de repos)")
 
+    # Effet "Match d'après" (Look-Ahead Spot : match européen ou enchaînement proche à venir)
+    h_la = m.get("home_lookahead") if isinstance(m.get("home_lookahead"), dict) else None
+    a_la = m.get("away_lookahead") if isinstance(m.get("away_lookahead"), dict) else None
+    lookahead_notes: List[str] = []
+    if h_la:
+        la_pen = 0.93 if h_la.get("severity") == "high" else 0.97
+        lam_h *= la_pen
+        lookahead_notes.append(f"{home} joue {h_la.get('league', 'un match')} dans {h_la.get('days')}j (rotation possible)")
+    if a_la:
+        la_pen = 0.93 if a_la.get("severity") == "high" else 0.97
+        lam_a *= la_pen
+        lookahead_notes.append(f"{away} joue {a_la.get('league', 'un match')} dans {a_la.get('days')}j (rotation possible)")
+
+    # Spécificité Stade : Altitude extrême ou Pelouse synthétique
+    venue_search_txt = f"{m.get('venue', '')} {m.get('city', '')} {home}".lower()
+    venue_special_label = ""
+    for v_key, v_cfg in SPECIAL_VENUES.items():
+        if v_key in venue_search_txt:
+            lam_h *= float(v_cfg["home_mult"])
+            lam_a *= float(v_cfg["away_mult"])
+            venue_special_label = str(v_cfg["label"])
+            break
+
     # Enjeu du match (motivation classement)
     h_mot_mult, h_mot_label = _compute_motivation_multiplier(h_st, is_cup)
     a_mot_mult, a_mot_label = _compute_motivation_multiplier(a_st, is_cup)
     lam_h *= h_mot_mult
     lam_a *= a_mot_mult
+
+    # Profil de l'arbitre (strict/haché vs fluide/ouvert)
+    referee_name = str(m.get("referee") or "").strip()
+    referee_profile_info = None
+    if referee_name:
+        ref_low = referee_name.lower()
+        for rk, rcfg in REFEREE_PROFILES.items():
+            if rk in ref_low or ref_low in rk:
+                r_mult = float(rcfg["goals_mult"])
+                lam_h *= r_mult
+                lam_a *= r_mult
+                referee_profile_info = {"name": referee_name, "style": rcfg["style"], "label": rcfg["label"]}
+                break
+        if not referee_profile_info:
+            referee_profile_info = {"name": referee_name, "style": "neutral", "label": "Profil arbitre standard"}
+
+    # Effet "Nouvel entraîneur" (New Manager Bounce : choc psychologique & discipline défensive)
+    press_and_tact_low = f"{m.get('press_tension_summary', '')} {m.get('gemini_tactical_note', '')}".lower()
+    nm_keywords = ("nouvel entraîneur", "nouvel entraineur", "nouveau coach", "intérimaire", "interim", "new manager", "nommé sur le banc")
+    h_new_mgr = bool(m.get("home_new_manager")) or (home.lower() in press_and_tact_low and any(k in press_and_tact_low for k in nm_keywords))
+    a_new_mgr = bool(m.get("away_new_manager")) or (away.lower() in press_and_tact_low and any(k in press_and_tact_low for k in nm_keywords))
+    new_mgr_notes: List[str] = []
+    if h_new_mgr:
+        lam_a *= 0.92
+        lam_h *= 1.03
+        new_mgr_notes.append(f"{home} (effet nouvel entraîneur : discipline défensive accrue)")
+    if a_new_mgr:
+        lam_h *= 0.92
+        lam_a *= 1.03
+        new_mgr_notes.append(f"{away} (effet nouvel entraîneur : discipline défensive accrue)")
+
+    # Clash de styles (Double bloc bas vs Duel ouvert + Coups de pied arrêtés)
+    style_clash_label = ""
+    rho_style_adj = 0.0
+    h_gf_v = float(gf_h) if gf_h is not None else 1.35
+    h_ga_v = float(ga_h) if ga_h is not None else 1.25
+    a_gf_v = float(gf_a) if gf_a is not None else 1.25
+    a_ga_v = float(ga_a) if ga_a is not None else 1.35
+
+    if h_gf_v <= 1.15 and h_ga_v <= 1.10 and a_gf_v <= 1.15 and a_ga_v <= 1.15:
+        lam_h *= 0.94
+        lam_a *= 0.94
+        rho_style_adj = -0.04
+        style_clash_label = "Double bloc bas (match fermé, forte probabilité de petits scores)"
+    elif h_gf_v >= 1.65 and h_ga_v >= 1.30 and a_gf_v >= 1.50 and a_ga_v >= 1.35:
+        lam_h *= 1.04
+        lam_a *= 1.04
+        rho_style_adj = 0.02
+        style_clash_label = "Duel ouvert / transitions rapides (favorable buts & BTTS)"
+
+    sp_keywords = ("coup de pied arrêté", "coups de pied arrêtés", "corner", "jeu aérien", "set piece", "set-piece")
+    if any(k in press_and_tact_low for k in sp_keywords):
+        if h_gf_v >= a_gf_v:
+            lam_h *= 1.03
+        else:
+            lam_a *= 1.03
+        style_clash_label = (style_clash_label + " • " if style_clash_label else "") + "Facteur coups de pied arrêtés / jeu aérien détecté"
+
+    # Régression à la moyenne (Sur/Sous-performance xG récente pour éviter les faux favoris)
+    h_xg_ov = m.get("home_xg_overperf")
+    a_xg_ov = m.get("away_xg_overperf")
+    regression_notes: List[str] = []
+    if h_xg_ov is not None:
+        if float(h_xg_ov) >= 2.2:
+            lam_h *= 0.95
+            regression_notes.append(f"{home} en sur-régime xG (+{h_xg_ov} buts vs xG -> régression attendue)")
+        elif float(h_xg_ov) <= -2.2:
+            lam_h *= 1.04
+            regression_notes.append(f"{home} en sous-régime xG ({h_xg_ov} buts vs xG -> rebond attendu)")
+    elif h_form >= 0.10 and h_gf_v < 1.25:
+        lam_h *= 0.96
+        regression_notes.append(f"{home} sur-performe ses stats offensives (régression prudente)")
+
+    if a_xg_ov is not None:
+        if float(a_xg_ov) >= 2.2:
+            lam_a *= 0.95
+            regression_notes.append(f"{away} en sur-régime xG (+{a_xg_ov} buts vs xG -> régression attendue)")
+        elif float(a_xg_ov) <= -2.2:
+            lam_a *= 1.04
+            regression_notes.append(f"{away} en sous-régime xG ({a_xg_ov} buts vs xG -> rebond attendu)")
+    elif a_form >= 0.10 and a_gf_v < 1.15:
+        lam_a *= 0.96
+        regression_notes.append(f"{away} sur-performe ses stats offensives (régression prudente)")
 
     # Suivi cote d'ouverture (Opening Odds) & détection de chute de cote (Steam >= 8%)
     opening_odds = m.get("opening_odds") if isinstance(m.get("opening_odds"), dict) else None
@@ -1937,7 +2235,7 @@ def compute_basic_payload(m: Dict, model_weight: float = 0.38) -> Dict:
 
     for i in range(max_g + 1):
         for j in range(max_g + 1):
-            prob_ij = pmf_h[i] * pmf_a[j] * _dixon_coles_tau(i, j, lam_h, lam_a, rho=league_rho)
+            prob_ij = pmf_h[i] * pmf_a[j] * _dixon_coles_tau(i, j, lam_h, lam_a, rho=max(-0.18, min(-0.04, league_rho + rho_style_adj)))
             norm_dc += prob_ij
             if i > j:
                 p1 += prob_ij
@@ -2239,7 +2537,18 @@ def compute_basic_payload(m: Dict, model_weight: float = 0.38) -> Dict:
     if is_cup:
         signal_bonus -= 5.0
 
-    signal_bonus = max(-10.0, min(7.0, signal_bonus))
+    # Indice de dispersion entre bookmakers FR (consensus fort vs incertitude marché)
+    dispersion_pct = float(m.get("bookmaker_dispersion_pct") or 0.0)
+    bookmaker_count = int(m.get("bookmaker_count") or 0)
+    if has_real_odds and bookmaker_count >= 2:
+        if dispersion_pct <= 3.0:
+            signal_bonus += 1.5
+        elif dispersion_pct >= 10.0:
+            signal_bonus -= 4.0
+        elif dispersion_pct >= 7.0:
+            signal_bonus -= 2.0
+
+    signal_bonus = max(-12.0, min(8.0, signal_bonus))
     confidence_score = int(max(42, min(92, round(best_raw_prob_pct + signal_bonus))))
 
     if is_cup and confidence_score > 74:
@@ -2247,9 +2556,25 @@ def compute_basic_payload(m: Dict, model_weight: float = 0.38) -> Dict:
     if not has_real_odds and confidence_score > 72:
         confidence_score = 72
 
+    # Détection "Match Piège / No-Bet" (forte entropie, désaccord bookmakers, ou écart extrême modèle/marché)
+    trap_reasons: List[str] = []
+    if is_tight_match and best_raw_prob_pct < 62.0:
+        trap_reasons.append("Issue très indécise (forte entropie)")
+    if dispersion_pct >= 9.0:
+        trap_reasons.append(f"Fort désaccord entre bookmakers FR ({dispersion_pct}%)")
+    if has_real_odds and abs(best_edge_pct) >= 16.0:
+        trap_reasons.append(f"Écart extrême modèle/marché ({best_edge_pct:+.1f}%)")
+    if is_cup and not m.get("lineups_confirmed") and confidence_score < 64:
+        trap_reasons.append("Coupe nationale sans compositions confirmées")
+    is_no_bet_trap = len(trap_reasons) >= 2 or (confidence_score < 52)
+    if is_no_bet_trap and confidence_score > 56:
+        confidence_score = 56
+
     match_stars = stars_from_confidence(confidence_score)
 
-    if confidence_score >= 70 and not is_cup and has_real_odds:
+    if is_no_bet_trap:
+        conf_grade = "C"
+    elif confidence_score >= 70 and not is_cup and has_real_odds:
         conf_grade = "A+"
     elif confidence_score >= 58:
         conf_grade = "A"
@@ -2299,9 +2624,23 @@ def compute_basic_payload(m: Dict, model_weight: float = 0.38) -> Dict:
         stars_note = f" Absences majeures détectées : {', '.join(all_key_abs)}."
     if fatigue_notes:
         stars_note += f" Fatigue calendrier : {' ; '.join(fatigue_notes)}."
+    if lookahead_notes:
+        stars_note += f" Match à venir (Look-Ahead) : {' ; '.join(lookahead_notes)}."
+    if venue_special_label:
+        stars_note += f" Facteur stade : {venue_special_label}."
+    if referee_profile_info and referee_profile_info.get("style") != "neutral":
+        stars_note += f" Arbitre ({referee_profile_info['name']}) : {referee_profile_info['label']}."
+    if new_mgr_notes:
+        stars_note += f" Banc : {' ; '.join(new_mgr_notes)}."
+    if style_clash_label:
+        stars_note += f" Profil tactique : {style_clash_label}."
+    if regression_notes:
+        stars_note += f" Régression xG : {' ; '.join(regression_notes)}."
     if steam_side:
         steam_team = home if steam_side == "home" else away
         stars_note += f" Chute de cote détectée sur {steam_team} (-{steam_drop_pct}%)."
+    if is_no_bet_trap:
+        stars_note += f" ⚠️ Match à risque élevé (No-Bet conseillé) : {' ; '.join(trap_reasons) or 'confiance faible'}."
     gemini_note = f" {m['gemini_tactical_note']}" if m.get("gemini_tactical_note") else ""
     lineup_note = f" {m['gemini_lineup_note']}" if m.get("gemini_lineup_note") else ""
 
@@ -2399,6 +2738,14 @@ def compute_basic_payload(m: Dict, model_weight: float = 0.38) -> Dict:
         "rest_days": {"home": h_rest, "away": a_rest},
         "motivation": {"home": h_mot_label or "Standard", "away": a_mot_label or "Standard"},
         "recalculated_on_lineup": bool(m.get("lineup_just_confirmed")),
+        "bookmaker_dispersion_pct": dispersion_pct if has_real_odds else None,
+        "venue_special": venue_special_label or None,
+        "lookahead": {"home": h_la, "away": a_la} if (h_la or a_la) else None,
+        "no_bet_warning": {"is_trap": is_no_bet_trap, "reasons": trap_reasons},
+        "referee": referee_profile_info,
+        "new_manager_bounce": {"home": h_new_mgr, "away": a_new_mgr} if (h_new_mgr or a_new_mgr) else None,
+        "style_clash": style_clash_label or None,
+        "xg_regression": {"home_overperf": h_xg_ov, "away_overperf": a_xg_ov} if (h_xg_ov is not None or a_xg_ov is not None) else None,
         "secondary_markets": secondary_mkts,
         "recommended_pick": pick,
         "bookmaker_odd": odd,
@@ -2619,7 +2966,7 @@ def sync_daily_combos_to_supabase(existing_predictions: Dict[int, Dict], synced_
     if prev_combos.get("cycle_key") == cycle_key and isinstance(prev_combos.get("by_legs"), dict):
         return
 
-    ns_items = [p for p in synced_payloads if p.get("status_short") == "NS" and p.get("recommended_pick")]
+    ns_items = [p for p in synced_payloads if p.get("status_short") == "NS" and p.get("recommended_pick") and not ((p.get("no_bet_warning") or {}).get("is_trap"))]
     if not ns_items:
         return
 
