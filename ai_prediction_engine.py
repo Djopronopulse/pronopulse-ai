@@ -43,11 +43,11 @@ FRENCH_BOOKMAKER_KEYS = {
 
 # Réglages d'ajustement par marché (modifiable selon les retours du bilan réel)
 MARKET_BIAS_OVERRIDES: Dict[str, float] = {
-    "Issue du match (1N2)": 0.0,
-    "Double Chance": 2.0,
-    "Nombre de buts (FT)": 1.2,
-    "Les 2 équipes marquent (BTTS)": 0.8,
-    "Résultat Mi-Temps (HT)": -2.0,
+    "Issue du match (1N2)": -1.5,
+    "Double Chance": 3.5,
+    "Nombre de buts (FT)": 2.5,
+    "Les 2 équipes marquent (BTTS)": 0.5,
+    "Résultat Mi-Temps (HT)": -5.0,
 }
 
 # Seuils de buts (+ / -) autorisés uniquement : 0.5 à 5.5 par pas de 1.0
@@ -174,18 +174,18 @@ def stars_from_confidence(score: float) -> int:
     return 1
 
 
-def sharpen_three_way(p1: float, pn: float, p2: float, gamma: float = 1.24) -> Tuple[float, float, float]:
+def sharpen_three_way(p1: float, pn: float, p2: float, gamma: float = 1.04) -> Tuple[float, float, float]:
     """
-    Applique une calibration de contraste maîtrisée pour obtenir des probabilités
-    cohérentes sans surévaluer les extrêmes.
+    Calibration douce pour préserver la fidélité des probabilités réelles
+    sans gonfler artificiellement les favoris.
     """
     a1 = max(0.03, float(p1)) ** gamma
     an = max(0.03, float(pn)) ** gamma
     a2 = max(0.03, float(p2)) ** gamma
     tot = a1 + an + a2
-    r1 = max(0.06, min(0.86, a1 / tot))
+    r1 = max(0.05, min(0.88, a1 / tot))
     rn = max(0.08, min(0.42, an / tot))
-    r2 = max(0.06, min(0.86, a2 / tot))
+    r2 = max(0.05, min(0.88, a2 / tot))
     s = r1 + rn + r2
     return r1 / s, rn / s, r2 / s
 
@@ -1420,6 +1420,19 @@ def _poisson_pmf(k: int, lam: float) -> float:
     return math.exp(-lam_safe) * (lam_safe ** k) / math.factorial(k)
 
 
+def _dixon_coles_tau(i: int, j: int, lam_h: float, lam_a: float, rho: float = -0.10) -> float:
+    """Facteur de correction Dixon-Coles pour les scores faibles (0-0, 1-0, 0-1, 1-1)."""
+    if i == 0 and j == 0:
+        return max(0.05, 1.0 - lam_h * lam_a * rho)
+    if i == 0 and j == 1:
+        return max(0.05, 1.0 + lam_h * rho)
+    if i == 1 and j == 0:
+        return max(0.05, 1.0 + lam_a * rho)
+    if i == 1 and j == 1:
+        return max(0.05, 1.0 - rho)
+    return 1.0
+
+
 def _compute_absent_penalty(absents: List[str], scorers: List[Dict], lineup: List[str]) -> Tuple[float, List[str]]:
     """
     Calcule l'impact des absences en distinguant les forfaits/blessures/suspensions confirmés
@@ -1649,10 +1662,12 @@ def compute_basic_payload(m: Dict) -> Dict:
     p1 = 0.0
     pn = 0.0
     p2 = 0.0
+    norm_dc = 0.0
 
     for i in range(max_g + 1):
         for j in range(max_g + 1):
-            prob_ij = pmf_h[i] * pmf_a[j]
+            prob_ij = pmf_h[i] * pmf_a[j] * _dixon_coles_tau(i, j, lam_h, lam_a, rho=-0.10)
+            norm_dc += prob_ij
             if i > j:
                 p1 += prob_ij
             elif i == j:
@@ -1660,12 +1675,15 @@ def compute_basic_payload(m: Dict) -> Dict:
             else:
                 p2 += prob_ij
 
-    if has_real_odds:
-        p1 = 0.52 * p1 + 0.48 * base_p1
-        pn = 0.52 * pn + 0.48 * base_pn
-        p2 = 0.52 * p2 + 0.48 * base_p2
+    if norm_dc > 0:
+        p1, pn, p2 = p1 / norm_dc, pn / norm_dc, p2 / norm_dc
 
-    p1, pn, p2 = sharpen_three_way(p1, pn, p2, gamma=1.24)
+    if has_real_odds:
+        p1 = 0.38 * p1 + 0.62 * base_p1
+        pn = 0.38 * pn + 0.62 * base_pn
+        p2 = 0.38 * p2 + 0.62 * base_p2
+
+    p1, pn, p2 = sharpen_three_way(p1, pn, p2, gamma=1.04)
 
     real_totals = m.get("bookmaker_totals_real") or {}
     market_goals_scale = _calibrate_totals_scale_from_market(lam_h, lam_a, real_totals, max_g=max_g)
@@ -1801,33 +1819,40 @@ def compute_basic_payload(m: Dict) -> Dict:
     dc_best_sel = f"Double Chance {home} ou Nul (1X)" if dc_1x_prob >= dc_x2_prob else f"Double Chance Nul ou {away} (X2)"
     dc_best_odd = round(max(1.05, 0.93 / max(0.10, dc_best_prob / 100.0)), 2)
 
+    min_odd_floor = 1.30
     goals_candidate: Optional[Dict] = None
     if goals_lines_payload:
-        best_goal_opt = None
+        eligible_goal_opts = []
+        fallback_goal_opts = []
         for pt_str, entry in goals_lines_payload.items():
             if entry.get("over"):
-                best_ov = {
+                opt_ov = {
                     "selection": f"Plus de {pt_str} buts",
-                    "probability_pct": entry.get("over_prob", 50.0),
-                    "odd": entry["over"],
+                    "probability_pct": float(entry.get("over_prob", 50.0)),
+                    "odd": float(entry["over"]),
                 }
-                if best_goal_opt is None or best_ov["probability_pct"] > best_goal_opt["probability_pct"]:
-                    best_goal_opt = best_ov
+                fallback_goal_opts.append(opt_ov)
+                if opt_ov["odd"] >= min_odd_floor:
+                    eligible_goal_opts.append(opt_ov)
             if entry.get("under"):
-                best_un = {
+                opt_un = {
                     "selection": f"Moins de {pt_str} buts",
-                    "probability_pct": entry.get("under_prob", 50.0),
-                    "odd": entry["under"],
+                    "probability_pct": float(entry.get("under_prob", 50.0)),
+                    "odd": float(entry["under"]),
                 }
-                if best_goal_opt is None or best_un["probability_pct"] > best_goal_opt["probability_pct"]:
-                    best_goal_opt = best_un
-        if best_goal_opt:
+                fallback_goal_opts.append(opt_un)
+                if opt_un["odd"] >= min_odd_floor:
+                    eligible_goal_opts.append(opt_un)
+
+        pool_goals = eligible_goal_opts if eligible_goal_opts else fallback_goal_opts
+        if pool_goals:
+            best_goal_opt = max(pool_goals, key=lambda x: x["probability_pct"])
             goals_candidate = {
                 "market": "Nombre de buts (FT)",
                 "selection": best_goal_opt["selection"],
                 "probability_pct": best_goal_opt["probability_pct"],
                 "odd": best_goal_opt["odd"],
-                "context_bias": (1.5 if is_low_scoring_tie else 0.0),
+                "context_bias": (2.0 if is_low_scoring_tie else 0.5),
             }
 
     btts_best_prob = round(max(p_btts_yes, p_btts_no) * 100, 1)
@@ -1898,15 +1923,15 @@ def compute_basic_payload(m: Dict) -> Dict:
     for c in raw_candidates:
         edge_pct, v_bon = _value_evaluation(c["probability_pct"], c["odd"])
         m_bias = float(MARKET_BIAS_OVERRIDES.get(c["market"], 0.0))
-        trust_score = round(c["probability_pct"] + c["context_bias"] + m_bias + v_bon, 1)
+        safety_bonus = 4.0 if c["probability_pct"] >= 72.0 else (2.0 if c["probability_pct"] >= 65.0 else 0.0)
+        variance_penalty = -3.0 if (c["probability_pct"] < 55.0 and float(c.get("odd") or 0.0) > 2.20) else 0.0
+        trust_score = round(c["probability_pct"] + c["context_bias"] + m_bias + v_bon + safety_bonus + variance_penalty, 1)
         all_prono_candidates.append({
             **c,
             "edge_pct": edge_pct,
             "value_bonus": v_bon,
             "trust_score": trust_score,
         })
-
-    min_odd_floor = 1.30
     eligible_main = [c for c in all_prono_candidates if float(c.get("odd") or 0.0) >= min_odd_floor]
     pool_main = eligible_main if eligible_main else all_prono_candidates
 
