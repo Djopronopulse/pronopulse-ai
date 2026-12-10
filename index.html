@@ -329,7 +329,7 @@
                 </div>
 
                 <div class="space-y-2">
-                    <h3 class="text-sm font-extrabold text-white">📌 Sélections Individuelles du Jour</h3>
+                    <h3 class="text-sm font-extrabold text-white">📌 Sélections Individuelles du Jour (Date du jour uniquement)</h3>
                     <div id="selections-list" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
                 </div>
             </div>
@@ -2555,12 +2555,24 @@
             renderComboCard("goals-combo-container", "goals-combo-badge", combosToDisplay.goals, 0.03);
             renderComboCard("mix-combo-container", "mix-combo-badge", combosToDisplay.mix, 0.025);
 
+            const todayKey = getTodayDayKey();
+            const toLocalDayStr = (iso) => {
+                if (!iso) return "";
+                const d = new Date(iso);
+                if (isNaN(d.getTime())) return "";
+                return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+            };
+            const todaySelectionsPool = activePool.filter(m => {
+                if (m.status_short === "LIVE") return true;
+                return toLocalDayStr(m.kickoff) === todayKey;
+            });
+
             const selList = document.getElementById("selections-list");
             if (selList) {
-                if (!activePool.length) {
-                    selList.innerHTML = `<div class="col-span-full glass-panel rounded-2xl p-6 text-center text-xs text-slate-400">Connectez-vous ou activez votre accès pour voir les sélections débloquées.</div>`;
+                if (!todaySelectionsPool.length) {
+                    selList.innerHTML = `<div class="col-span-full glass-panel rounded-2xl p-6 text-center text-xs text-slate-400">Aucun match programmé sur la date du jour (${escapeHtml(todayKey)}) dans les sélections actives.</div>`;
                 } else {
-                    selList.innerHTML = activePool.slice(0, 8).map(m => `
+                    selList.innerHTML = todaySelectionsPool.slice(0, 8).map(m => `
                         <div class="glass-panel rounded-2xl p-4 flex items-center justify-between gap-3 border-slate-800">
                             <div>
                                 <div class="text-[11px] text-slate-400">${escapeHtml(m.league)} • <span class="text-emerald-300 font-semibold">${escapeHtml(formatMatchScheduleText(m))}</span> • Confiance <strong class="text-emerald-300">${escapeHtml(m.confidence_grade || "B")}</strong></div>
