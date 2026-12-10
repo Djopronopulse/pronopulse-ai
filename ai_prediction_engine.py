@@ -239,6 +239,27 @@ _GEMINI_SEM = Semaphore(3)
 _RESOLVED_GEMINI_MODEL: Optional[str] = None
 _FAILED_GEMINI_MODELS: set = set()
 
+# Économie stricte Gemini :
+# - Plafond strict par run (ex. 12 appels max)
+# - Google Search activé UNIQUEMENT sur le créneau matinal (06h30–09h30 Europe/Paris) ET sur les ligues/coupes majeures
+MAX_GEMINI_CALLS_PER_RUN = int(os.environ.get("MAX_GEMINI_CALLS_PER_RUN", "12") or "12")
+GEMINI_PRIORITY_SLUGS = {
+    "fra.1",
+    "fra.coupe_de_france",
+    "eng.1",
+    "eng.fa",
+    "eng.league_cup",
+    "esp.1",
+    "esp.copa_del_rey",
+    "ita.1",
+    "ita.coppa_italia",
+    "ger.1",
+    "ger.dfb_pokal",
+    "uefa.champions",
+    "uefa.europa",
+    "uefa.europa.conf",
+}
+
 ESPN_TO_ODDS_SPORT_KEY: Dict[str, str] = {
     "fra.1": "soccer_france_ligue_one",
     "fra.coupe_de_france": "soccer_france_coupe_de_france",
@@ -535,11 +556,10 @@ def resolve_available_gemini_model() -> Optional[str]:
     if not GEMINI_API_KEY or not HAS_GENAI_SDK:
         return None
     preferred = [
-        "gemini-3-flash-preview",
-        "gemini-3.0-flash",
         "gemini-2.5-flash-lite",
-        "gemini-2.0-flash",
         "gemini-2.0-flash-lite",
+        "gemini-2.0-flash",
+        "gemini-3-flash-preview",
         "gemini-flash-latest",
     ]
     available: List[str] = []
@@ -807,17 +827,33 @@ def fetch_event_injuries_and_lineups(slug: str, event_id: str, home_team: str, a
     return result
 
 
+def _is_morning_search_window_utc(now_utc: Optional[datetime] = None) -> bool:
+    """Fenêtre matinale dédiée au briefing avant publication des combinés à 09h00 (05h00 à 09h15 UTC)."""
+    dt = now_utc or datetime.now(timezone.utc)
+    mins = dt.hour * 60 + dt.minute
+    return (5 * 60) <= mins <= (9 * 60 + 15)
+
+
 def enrich_match_with_gemini_search(m: Dict) -> Dict:
     """
-    Interroge Gemini avec Google Search (v1beta) uniquement pour un match avant coup d'envoi (NS).
+    Interroge Gemini avec plafond par run, sans Google Search par défaut (activé uniquement
+    sur le créneau matinal 08h00 pour les ligues/coupes majeures) et sans thinking coûteux.
     """
     global GEMINI_QUOTA_EXHAUSTED, _RESOLVED_GEMINI_MODEL
     if m.get("status_short") != "NS":
         return {}
     if not GEMINI_API_KEY or not HAS_GENAI_SDK or GEMINI_QUOTA_EXHAUSTED:
         return {}
+    slug = str(m.get("espn_slug") or "")
+    if slug not in GEMINI_PRIORITY_SLUGS:
+        return {}
+    if API_USAGE_STATS["gemini_calls"] >= MAX_GEMINI_CALLS_PER_RUN:
+        return {}
+
+    use_web_search = _is_morning_search_window_utc()
+
     with _GEMINI_SEM:
-        if GEMINI_QUOTA_EXHAUSTED:
+        if GEMINI_QUOTA_EXHAUSTED or API_USAGE_STATS["gemini_calls"] >= MAX_GEMINI_CALLS_PER_RUN:
             return {}
         for _attempt in range(3):
             model_name = resolve_available_gemini_model()
@@ -826,31 +862,34 @@ def enrich_match_with_gemini_search(m: Dict) -> Dict:
             try:
                 client = genai.Client(api_key=GEMINI_API_KEY, http_options=types.HttpOptions(api_version="v1beta"))
                 prompt = (
-                    f"Match de football ({m.get('league')}) : {m.get('home_team')} vs {m.get('away_team')} "
-                    f"(date : {m.get('kickoff')}). "
-                    "Recherche dans la presse sportive récente (7 derniers jours) et sites d'infos : "
-                    "1) les joueurs absents, blesses, malades ou suspendus (carton rouge) pour chaque equipe ; "
-                    "2) d'eventuelles tensions dans les vestiaires, conflit joueur/entraineur, crise interne ou changement recent d'entraineur (< 5 matchs) ; "
-                    "3) une note tactique (style de jeu, coups de pied arretes) et une info sur les compositions. "
-                    "Reponds uniquement par un JSON valide avec ces 9 cles : "
-                    '{"home_absents": ["Nom (motif exact)"], '
-                    '"away_absents": ["Nom (motif exact)"], '
+                    f"Match ({m.get('league')}) : {m.get('home_team')} vs {m.get('away_team')} ({m.get('kickoff')}). "
+                    "Donne un JSON court (sans texte autour) : "
+                    '{"home_absents": ["Nom (motif)"], '
+                    '"away_absents": ["Nom (motif)"], '
                     '"home_morale_delta": 0, '
                     '"away_morale_delta": 0, '
                     '"home_new_manager": false, '
                     '"away_new_manager": false, '
-                    '"press_tension_summary": "Resume court (1-2 phrases) des tensions vestiaires/presse ou RAS", '
-                    '"tactical_note": "Analyse courte 2 phrases en francais sur la forme, le style et les enjeux", '
-                    '"lineup_note": "Infos compositions probables ou officielles en 1 phrase"}. '
-                    "home_morale_delta et away_morale_delta doivent etre des entiers entre -2 (crise grave/conflit ouvert) et +2 (tres forte dynamique positive)."
+                    '"press_tension_summary": "1 phrase max ou RAS", '
+                    '"tactical_note": "1-2 phrases courtes sur forme/style", '
+                    '"lineup_note": "1 phrase courte"}. '
+                    "Deltas entiers entre -2 et +2."
                 )
+                cfg_kwargs = {
+                    "temperature": 0.1,
+                    "max_output_tokens": 350,
+                }
+                if use_web_search:
+                    cfg_kwargs["tools"] = [types.Tool(google_search=types.GoogleSearch())]
+                try:
+                    cfg_kwargs["thinking_config"] = types.ThinkingConfig(thinking_budget=0)
+                except Exception:
+                    pass
+
                 response = client.models.generate_content(
                     model=model_name,
                     contents=prompt,
-                    config=types.GenerateContentConfig(
-                        tools=[types.Tool(google_search=types.GoogleSearch())],
-                        temperature=0.1,
-                    ),
+                    config=types.GenerateContentConfig(**cfg_kwargs),
                 )
                 API_USAGE_STATS["gemini_calls"] += 1
                 raw_txt = (response.text or "").strip()
@@ -1307,18 +1346,19 @@ def fetch_all_matches(max_matches: int = 350, existing_predictions: Optional[Dic
         h_abs = list(dict.fromkeys(home_roster_info["absents"] + summary_info["home_absents"]))
         a_abs = list(dict.fromkeys(away_roster_info["absents"] + summary_info["away_absents"]))
 
-        is_within_24h = True
+        is_within_gemini_window = True
         is_imminent_kickoff = False
         try:
             ko_dt = datetime.fromisoformat(str(m.get("kickoff") or "").replace("Z", "+00:00"))
             delta_sec = (ko_dt - datetime.now(timezone.utc)).total_seconds()
-            is_within_24h = delta_sec <= 24 * 3600
+            is_within_gemini_window = delta_sec <= 18 * 3600
             is_imminent_kickoff = -600 <= delta_sec <= 5400
         except Exception:
             pass
 
+        is_priority_league = str(m.get("espn_slug") or "") in GEMINI_PRIORITY_SLUGS
         gemini_cache = prev_pl.get("gemini_cache") if isinstance(prev_pl.get("gemini_cache"), dict) else None
-        cache_ttl = 1800 if is_imminent_kickoff else 21600
+        cache_ttl = 1800 if is_imminent_kickoff else 64800
         if gemini_cache and _is_iso_recent(gemini_cache.get("cached_at"), cache_ttl):
             API_USAGE_STATS["gemini_cache_hits"] += 1
             if isinstance(gemini_cache.get("home_absents"), list):
@@ -1333,7 +1373,7 @@ def fetch_all_matches(max_matches: int = 350, existing_predictions: Optional[Dic
             m["gemini_tactical_note"] = str(gemini_cache.get("tactical_note") or "").strip()
             m["gemini_lineup_note"] = str(gemini_cache.get("lineup_note") or "").strip()
             m["gemini_cache"] = gemini_cache
-        elif is_within_24h and GEMINI_API_KEY and HAS_GENAI_SDK:
+        elif is_priority_league and is_within_gemini_window and GEMINI_API_KEY and HAS_GENAI_SDK and API_USAGE_STATS["gemini_calls"] < MAX_GEMINI_CALLS_PER_RUN:
             try:
                 g_data = enrich_match_with_gemini_search(m)
                 if g_data:
