@@ -1607,7 +1607,49 @@
                 }));
         }
 
-        function buildDetailedAnalysisFallback(m) {
+
+        function parseStructuredMatchAnalysis(m, analysisBlocks) {
+            const rawJoined = `${String(analysisBlocks.mainSummary || "")} ${String(analysisBlocks.tactical || "")}`.trim();
+            const sentences = rawJoined
+                .split(/(?<=[.!?])\s+(?=[A-ZÀÂÄÉÈÊËÎÏÔÖÙÛÜÇ0-9★⚠️📊⚽🌦️📋🧠])/)
+                .map(s => s.trim())
+                .filter(Boolean);
+
+            const pickSentence = (matcher) => {
+                const idx = sentences.findIndex(matcher);
+                if (idx === -1) return "";
+                const found = sentences[idx];
+                sentences.splice(idx, 1);
+                return found;
+            };
+
+            const xgSentence = pickSentence(/(?:espérance de buts|expected_goals|xg|buts attendus)/i);
+            const absSentence = pickSentence(/(?:absents?\s*(?:majeurs?|détectés)?|blessés?|suspendus?|infirmerie)/i);
+            const fatigueSentence = pickSentence(/(?:fatigue|repos|enchaînement|look-ahead|match à venir)/i);
+            const marketSentence = pickSentence(/(?:cotes?\s*(?:réelles|fr|estimées)|value\s*(?:estimée|edge)|chute de cote|dispersion|pinnacle|clv)/i);
+            const refereeSentence = pickSentence(/(?:arbitre|stade|altitude|pelouse synthétique|banc|entraîneur|profil tactique|régression)/i);
+            const htGoalsSentence = pickSentence(/(?:mi-temps| ht |btts|\+0\.5\s*but|buts\s*ft)/i);
+            const noBetSentence = pickSentence(/(?:match à risque|no-bet|piège|⚠️)/i);
+
+            const remainingText = sentences.join(" ").trim();
+
+            const structuredItems = [];
+            if (xgSentence) structuredItems.push({ icon: "⚽", label: "Espérance de buts (xG)", text: xgSentence, tone: "text-emerald-300" });
+            if (htGoalsSentence) structuredItems.push({ icon: "⏱️", label: "Mi-temps, Buts & BTTS", text: htGoalsSentence, tone: "text-purple-300" });
+            if (marketSentence) structuredItems.push({ icon: "💹", label: "Lecture marché & cotes FR", text: marketSentence, tone: "text-sky-300" });
+            if (absSentence) structuredItems.push({ icon: "🏥", label: "Absents & effectifs", text: absSentence, tone: "text-rose-300" });
+            if (fatigueSentence) structuredItems.push({ icon: "🔋", label: "Calendrier & fraîcheur", text: fatigueSentence, tone: "text-amber-300" });
+            if (refereeSentence) structuredItems.push({ icon: "🧭", label: "Contexte terrain & tactique", text: refereeSentence, tone: "text-teal-300" });
+            if (noBetSentence) structuredItems.push({ icon: "⚠️", label: "Point de vigilance", text: noBetSentence, tone: "text-rose-400" });
+
+            return {
+                leadText: remainingText || analysisBlocks.mainSummary || "",
+                structuredItems,
+                fallbackNotes: !structuredItems.length && analysisBlocks.tactical ? [analysisBlocks.tactical] : []
+            };
+        }
+
+                function buildDetailedAnalysisFallback(m) {
             const fp = m.final_probabilities || {};
             const p1 = fp["1"] || "--";
             const pn = fp["N"] || "--";
@@ -1863,6 +1905,7 @@
             const btts = (m.secondary_markets && m.secondary_markets.btts) || {};
             const absInfo = getMatchAbsentsInfo(m);
             const analysisBlocks = buildDetailedAnalysisFallback(m);
+            const parsedAnalysis = parseStructuredMatchAnalysis(m, analysisBlocks);
 
             const matchStars = parseInt(m.stars, 10) || fallbackStarsFromScore(
                 m.confidence_score || parseFloat(String(fp["1"] || "60").replace("%", ""))
@@ -1947,11 +1990,35 @@
                     </div>
                 </div>
 
-                <!-- Analyse Détaillée & Contexte Tactique -->
-                <div class="bg-slate-950/90 border border-slate-800 rounded-2xl p-4 space-y-2.5">
-                    <h4 class="font-extrabold text-white text-sm">🧠 Analyse Détaillée &amp; Contexte du Match</h4>
-                    <p class="text-slate-200 leading-relaxed">${escapeHtml(analysisBlocks.mainSummary)}</p>
-                    <p class="text-slate-300 leading-relaxed border-t border-slate-800/80 pt-2">${escapeHtml(analysisBlocks.tactical)}</p>
+                <!-- Analyse Détaillée & Contexte Tactique (Aéré & Structuré) -->
+                <div class="bg-slate-950/90 border border-slate-800 rounded-2xl p-4 sm:p-5 space-y-3.5">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <h4 class="font-extrabold text-white text-sm">🧠 Analyse Détaillée &amp; Contexte du Match</h4>
+                        <span class="text-[10px] font-bold text-slate-400">Lecture structurée point par point</span>
+                    </div>
+
+                    ${parsedAnalysis.leadText ? `
+                    <p class="text-slate-200 leading-relaxed bg-slate-900/60 border border-slate-800/80 rounded-xl p-3">
+                        ${escapeHtml(parsedAnalysis.leadText)}
+                    </p>` : ""}
+
+                    ${parsedAnalysis.structuredItems.length > 0 ? `
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+                        ${parsedAnalysis.structuredItems.map(item => `
+                            <div class="bg-slate-900/85 border border-slate-800 rounded-xl p-3 space-y-1">
+                                <p class="text-[11px] font-extrabold ${item.tone}">${item.icon} ${escapeHtml(item.label)}</p>
+                                <p class="text-[11px] text-slate-300 leading-relaxed">${escapeHtml(item.text)}</p>
+                            </div>
+                        `).join("")}
+                    </div>` : ""}
+
+                    ${parsedAnalysis.fallbackNotes.length > 0 ? `
+                    <div class="space-y-2 border-t border-slate-800/80 pt-2.5">
+                        ${parsedAnalysis.fallbackNotes.map(note => `
+                            <p class="text-slate-300 leading-relaxed">${escapeHtml(note)}</p>
+                        `).join("")}
+                    </div>` : ""}
+
                     <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1 text-[11px]">
                         <div class="bg-slate-900/90 border border-slate-800 rounded-xl px-3 py-2 text-sky-300">
                             🌦️ <strong>Météo stade :</strong> ${escapeHtml(m.weather_summary || "Conditions standards prévues au coup d'envoi.")}
