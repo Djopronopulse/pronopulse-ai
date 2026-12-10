@@ -1,5 +1,5 @@
 """
-PronoPulse AI - Moteur Backend IA (ESPN Parallèle + Météo Open-Meteo + Absents & Stars + Gemini Search + Modèle Poisson HT/FT)
+ScoreMind AI - Moteur Backend IA (ESPN Parallèle + Météo Open-Meteo + Absents & Stars + Gemini Search + Modèle Poisson HT/FT)
 Calcule les espérances de buts (lambda_home, lambda_away), les probabilités d'issue (1/N/2) calibrées,
 les lignes de buts & BTTS (strictement limitées aux bookmakers FR via The Odds API h2h, totals & alternate_totals,
 avec fallback API-Football sur la ligne 2.5 si absente),
@@ -52,6 +52,32 @@ MARKET_BIAS_OVERRIDES: Dict[str, float] = {
 
 # Seuils de buts (+ / -) autorisés uniquement : 0.5 à 5.5 par pas de 1.0
 ALLOWED_GOAL_LINES = {"0.5", "1.5", "2.5", "3.5", "4.5", "5.5"}
+
+# Profils statistiques par championnat (moyenne de buts, corrélation Dixon-Coles rho, avantage domicile)
+LEAGUE_PROFILES: Dict[str, Dict[str, float]] = {
+    "fra.1": {"avg_goals": 2.60, "rho": -0.11, "home_adv": 1.12},
+    "fra.coupe_de_france": {"avg_goals": 2.65, "rho": -0.09, "home_adv": 1.08},
+    "eng.1": {"avg_goals": 2.95, "rho": -0.09, "home_adv": 1.11},
+    "eng.fa": {"avg_goals": 2.80, "rho": -0.09, "home_adv": 1.08},
+    "eng.league_cup": {"avg_goals": 2.85, "rho": -0.09, "home_adv": 1.08},
+    "esp.1": {"avg_goals": 2.52, "rho": -0.12, "home_adv": 1.14},
+    "esp.copa_del_rey": {"avg_goals": 2.60, "rho": -0.10, "home_adv": 1.09},
+    "ita.1": {"avg_goals": 2.58, "rho": -0.12, "home_adv": 1.11},
+    "ita.coppa_italia": {"avg_goals": 2.55, "rho": -0.11, "home_adv": 1.09},
+    "ger.1": {"avg_goals": 3.15, "rho": -0.08, "home_adv": 1.12},
+    "ger.dfb_pokal": {"avg_goals": 3.10, "rho": -0.08, "home_adv": 1.09},
+    "por.1": {"avg_goals": 2.68, "rho": -0.11, "home_adv": 1.13},
+    "ned.1": {"avg_goals": 3.12, "rho": -0.08, "home_adv": 1.12},
+    "bel.1": {"avg_goals": 2.88, "rho": -0.09, "home_adv": 1.12},
+    "tur.1": {"avg_goals": 2.82, "rho": -0.10, "home_adv": 1.15},
+    "bra.1": {"avg_goals": 2.45, "rho": -0.13, "home_adv": 1.16},
+    "usa.1": {"avg_goals": 2.98, "rho": -0.08, "home_adv": 1.15},
+    "mex.1": {"avg_goals": 2.78, "rho": -0.10, "home_adv": 1.14},
+    "uefa.champions": {"avg_goals": 2.95, "rho": -0.09, "home_adv": 1.10},
+    "uefa.europa": {"avg_goals": 2.82, "rho": -0.10, "home_adv": 1.11},
+    "uefa.europa.conf": {"avg_goals": 2.78, "rho": -0.10, "home_adv": 1.11},
+}
+DEFAULT_LEAGUE_PROFILE = {"avg_goals": 2.70, "rho": -0.10, "home_adv": 1.12}
 
 # Statistiques globales de consommation API durant une exécution
 API_USAGE_STATS = {
@@ -474,7 +500,7 @@ def fetch_team_roster_and_injuries(slug: str, team_name: str, is_home: bool = Tr
     cache_key = f"{slug}::{team_name.lower().strip()}"
     if cache_key in _ROSTER_CACHE:
         return _ROSTER_CACHE[cache_key]
-    out_data = {"scorers": [], "absents": [], "squad_names": []}
+    out_data = {"scorers": [], "absents": [], "squad_names": [], "goalkeepers": [], "defenders": []}
     if not slug or not team_name:
         return out_data
 
@@ -513,6 +539,8 @@ def fetch_team_roster_and_injuries(slug: str, team_name: str, is_home: bool = Tr
         athletes = (rr.json() or {}).get("athletes") or []
         attackers: List[str] = []
         others: List[str] = []
+        goalkeepers: List[str] = []
+        defenders: List[str] = []
         absents_found: List[str] = []
         squad_names: List[str] = []
 
@@ -536,7 +564,11 @@ def fetch_team_roster_and_injuries(slug: str, team_name: str, is_home: bool = Tr
 
             pos_name = ((ath.get("position") or {}).get("name") or "").lower()
             pos_abbr = ((ath.get("position") or {}).get("abbreviation") or "").upper()
-            if any(k in pos_name for k in ("forward", "striker", "wing", "attack")) or pos_abbr in ("F", "FW", "ST", "LW", "RW"):
+            if any(k in pos_name for k in ("goalkeeper", "keeper")) or pos_abbr in ("G", "GK"):
+                goalkeepers.append(full_name)
+            elif any(k in pos_name for k in ("defender", "back", "center-back", "centre-back")) or pos_abbr in ("D", "DF", "CB", "LB", "RB", "WB"):
+                defenders.append(full_name)
+            elif any(k in pos_name for k in ("forward", "striker", "wing", "attack")) or pos_abbr in ("F", "FW", "ST", "LW", "RW"):
                 attackers.append(full_name)
             elif any(k in pos_name for k in ("midfield",)) or pos_abbr in ("M", "MF", "AM", "CM"):
                 others.append(full_name)
@@ -556,6 +588,8 @@ def fetch_team_roster_and_injuries(slug: str, team_name: str, is_home: bool = Tr
             ]
         out_data["absents"] = absents_found[:8]
         out_data["squad_names"] = squad_names
+        out_data["goalkeepers"] = goalkeepers[:3]
+        out_data["defenders"] = defenders[:8]
     except Exception:
         pass
 
@@ -833,19 +867,40 @@ def fetch_league_standings_map(slug: str) -> Dict[str, Dict]:
                     continue
                 stats_dict = {s.get("name"): s.get("value") for s in (entry.get("stats") or []) if s.get("name")}
                 disp_dict = {s.get("name"): s.get("displayValue") for s in (entry.get("stats") or []) if s.get("name")}
-                gp = max(1, int(stats_dict.get("gamesPlayed") or 0))
+                gp_raw = int(stats_dict.get("gamesPlayed") or 0)
+                gp = max(1, gp_raw)
                 gf = int(stats_dict.get("pointsFor") or stats_dict.get("goalsFor") or 0)
                 ga = int(stats_dict.get("pointsAgainst") or stats_dict.get("goalsAgainst") or 0)
+                gf_pg = round(gf / gp, 2) if gp_raw > 0 else None
+                ga_pg = round(ga / gp, 2) if gp_raw > 0 else None
+
+                h_gp = int(stats_dict.get("homeGamesPlayed") or 0)
+                h_gf = stats_dict.get("homePointsFor") if stats_dict.get("homePointsFor") is not None else stats_dict.get("homeGoalsFor")
+                h_ga = stats_dict.get("homePointsAgainst") if stats_dict.get("homePointsAgainst") is not None else stats_dict.get("homeGoalsAgainst")
+                a_gp = int(stats_dict.get("awayGamesPlayed") or stats_dict.get("roadGamesPlayed") or 0)
+                a_gf = stats_dict.get("awayPointsFor") if stats_dict.get("awayPointsFor") is not None else (stats_dict.get("awayGoalsFor") if stats_dict.get("awayGoalsFor") is not None else stats_dict.get("roadPointsFor"))
+                a_ga = stats_dict.get("awayPointsAgainst") if stats_dict.get("awayPointsAgainst") is not None else (stats_dict.get("awayGoalsAgainst") if stats_dict.get("awayGoalsAgainst") is not None else stats_dict.get("roadPointsAgainst"))
+
+                home_gf_pg = round(float(h_gf) / h_gp, 2) if (h_gp > 0 and h_gf is not None) else (round(gf_pg * 1.12, 2) if gf_pg is not None else None)
+                home_ga_pg = round(float(h_ga) / h_gp, 2) if (h_gp > 0 and h_ga is not None) else (round(ga_pg * 0.90, 2) if ga_pg is not None else None)
+                away_gf_pg = round(float(a_gf) / a_gp, 2) if (a_gp > 0 and a_gf is not None) else (round(gf_pg * 0.88, 2) if gf_pg is not None else None)
+                away_ga_pg = round(float(a_ga) / a_gp, 2) if (a_gp > 0 and a_ga is not None) else (round(ga_pg * 1.10, 2) if ga_pg is not None else None)
+
                 form_raw = str(disp_dict.get("streak") or disp_dict.get("form") or stats_dict.get("streak") or "")
                 standings_map[t_name.lower()] = {
                     "rank": int(stats_dict.get("rank") or idx),
                     "points": int(stats_dict.get("points") or 0),
                     "gd": int(stats_dict.get("pointDifferential") or (gf - ga)),
-                    "games_played": gp if stats_dict.get("gamesPlayed") else 0,
+                    "games_played": gp_raw,
                     "gf": gf,
                     "ga": ga,
-                    "gf_per_game": round(gf / gp, 2) if stats_dict.get("gamesPlayed") else None,
-                    "ga_per_game": round(ga / gp, 2) if stats_dict.get("gamesPlayed") else None,
+                    "gf_per_game": gf_pg,
+                    "ga_per_game": ga_pg,
+                    "home_gf_per_game": home_gf_pg,
+                    "home_ga_per_game": home_ga_pg,
+                    "away_gf_per_game": away_gf_pg,
+                    "away_ga_per_game": away_ga_pg,
+                    "has_real_ha_splits": bool(h_gp > 0 and a_gp > 0 and h_gf is not None and a_gf is not None),
                     "total_teams": max(total_teams, int(stats_dict.get("rank") or idx)),
                     "record": str(disp_dict.get("overall") or disp_dict.get("total") or ""),
                     "form_raw": form_raw,
@@ -1128,6 +1183,10 @@ def fetch_all_matches(max_matches: int = 350, existing_predictions: Optional[Dic
         away_roster_info = fetch_team_roster_and_injuries(m.get("espn_slug") or "", m.get("away_team") or "", False)
         m["home_scorers"] = home_roster_info["scorers"]
         m["away_scorers"] = away_roster_info["scorers"]
+        m["home_goalkeepers"] = home_roster_info.get("goalkeepers") or []
+        m["away_goalkeepers"] = away_roster_info.get("goalkeepers") or []
+        m["home_defenders"] = home_roster_info.get("defenders") or []
+        m["away_defenders"] = away_roster_info.get("defenders") or []
 
         summary_info = fetch_event_injuries_and_lineups(
             m.get("espn_slug") or "",
@@ -1209,9 +1268,66 @@ def fetch_all_matches(max_matches: int = 350, existing_predictions: Optional[Dic
         m["home_lineup"] = summary_info["home_lineup"]
         m["away_lineup"] = summary_info["away_lineup"]
         m["lineups_confirmed"] = summary_info["lineups_confirmed"]
+        prev_lineups_confirmed = bool(prev_pl.get("lineups_confirmed"))
+        m["lineup_just_confirmed"] = bool(summary_info["lineups_confirmed"] and not prev_lineups_confirmed)
+
+        # Conserve les cotes d'ouverture si déjà enregistrées
+        if isinstance(prev_pl.get("opening_odds"), dict) and prev_pl["opening_odds"].get("home"):
+            m["opening_odds"] = prev_pl["opening_odds"]
+        elif isinstance(prev_pl.get("odds_cache"), dict) and prev_pl["odds_cache"].get("home"):
+            m["opening_odds"] = {
+                "home": float(prev_pl["odds_cache"]["home"]),
+                "draw": float(prev_pl["odds_cache"].get("draw") or 3.50),
+                "away": float(prev_pl["odds_cache"]["away"]),
+            }
+
         if summary_info.get("espn_odds"):
             m["bookmaker_odds_real"] = summary_info["espn_odds"]
         return m
+
+    # Construction de la carte des derniers matchs (FT) pour calculer les jours de repos (fatigue)
+    last_match_by_team: Dict[str, List[datetime]] = {}
+    def _register_recent_match(h_name: str, a_name: str, ko_str: str, st: str):
+        if st != "FT" or not ko_str:
+            return
+        try:
+            dt_m = datetime.fromisoformat(str(ko_str).replace("Z", "+00:00"))
+            if dt_m.tzinfo is None:
+                dt_m = dt_m.replace(tzinfo=timezone.utc)
+        except Exception:
+            return
+        for tn in (h_name, a_name):
+            nk = _norm_team(tn or "")
+            if nk:
+                last_match_by_team.setdefault(nk, []).append(dt_m)
+
+    for prev_fid, prev_pl in existing_map.items():
+        if prev_fid in (QUOTA_STATUS_FIXTURE_ID, DAILY_COMBOS_FIXTURE_ID) or not isinstance(prev_pl, dict):
+            continue
+        _register_recent_match(
+            prev_pl.get("home_team") or "",
+            prev_pl.get("away_team") or "",
+            prev_pl.get("kickoff") or "",
+            prev_pl.get("status_short") or "",
+        )
+    for rm in all_raw:
+        _register_recent_match(rm.get("home_team") or "", rm.get("away_team") or "", rm.get("kickoff") or "", rm.get("status_short") or "")
+
+    for m_item in ordered:
+        if m_item.get("status_short") != "NS":
+            continue
+        try:
+            ko_dt = datetime.fromisoformat(str(m_item.get("kickoff") or "").replace("Z", "+00:00"))
+            if ko_dt.tzinfo is None:
+                ko_dt = ko_dt.replace(tzinfo=timezone.utc)
+        except Exception:
+            continue
+        for side_k, t_key in (("home_rest_days", "home_team"), ("away_rest_days", "away_team")):
+            nk = _norm_team(m_item.get(t_key) or "")
+            prev_dates = [d for d in last_match_by_team.get(nk, []) if 0.5 < (ko_dt - d).total_seconds() / 86400.0 <= 14.0]
+            if prev_dates:
+                most_recent = max(prev_dates)
+                m_item[side_k] = round((ko_dt - most_recent).total_seconds() / 86400.0, 1)
 
     with ThreadPoolExecutor(max_workers=10) as pool:
         ordered = list(pool.map(_attach_details, ordered))
@@ -1240,7 +1356,7 @@ def fetch_all_matches(max_matches: int = 350, existing_predictions: Optional[Dic
             prev_pl = existing_map.get(fid) or {}
             cached_odds = prev_pl.get("odds_cache") if isinstance(prev_pl.get("odds_cache"), dict) else None
             has_fr_alt_source = bool(cached_odds and cached_odds.get("source_region") == "fr_alt")
-            if (not force_odds_now) and cached_odds and has_fr_alt_source and _is_iso_recent(cached_odds.get("cached_at"), 3600) and cached_odds.get("home") and cached_odds.get("away"):
+            if (not force_odds_now) and (not m.get("lineup_just_confirmed")) and cached_odds and has_fr_alt_source and _is_iso_recent(cached_odds.get("cached_at"), 3600) and cached_odds.get("home") and cached_odds.get("away"):
                 m["bookmaker_odds_real"] = {
                     "home": float(cached_odds["home"]),
                     "draw": float(cached_odds.get("draw") or 3.50),
@@ -1433,13 +1549,21 @@ def _dixon_coles_tau(i: int, j: int, lam_h: float, lam_a: float, rho: float = -0
     return 1.0
 
 
-def _compute_absent_penalty(absents: List[str], scorers: List[Dict], lineup: List[str]) -> Tuple[float, List[str]]:
+def _compute_absent_penalty(
+    absents: List[str],
+    scorers: List[Dict],
+    lineup: List[str],
+    goalkeepers: Optional[List[str]] = None,
+    defenders: Optional[List[str]] = None,
+) -> Tuple[float, float, List[str], List[str]]:
     """
-    Calcule l'impact des absences en distinguant les forfaits/blessures/suspensions confirmés
-    des simples incertitudes ou reprises progressives.
+    Calcule l'impact offensif (malus attaque de l'équipe) ET défensif (hausse xG adverse
+    en cas d'absence du gardien n°1 ou de défenseurs clés), en distinguant forfaits confirmés
+    et simples incertitudes.
+    Retourne (off_mult, def_leak_mult, flagged_stars, flagged_defenders).
     """
     if not absents:
-        return 1.0, []
+        return 1.0, 1.0, [], []
 
     star_norms = {_norm_player(s.get("player")) for s in (scorers or []) if s.get("player")}
     star_norms.discard("")
@@ -1447,6 +1571,10 @@ def _compute_absent_penalty(absents: List[str], scorers: List[Dict], lineup: Lis
     top_star_norms.discard("")
     starter_norms = {_norm_player(p) for p in (lineup or []) if p}
     starter_norms.discard("")
+    gk_norms = {_norm_player(p) for p in (goalkeepers or []) if p}
+    gk_norms.discard("")
+    def_norms = {_norm_player(p) for p in (defenders or []) if p}
+    def_norms.discard("")
 
     star_keywords = (
         "haaland", "mbappe", "mbappé", "salah", "bellingham", "vinicius", "vinícius",
@@ -1454,12 +1582,16 @@ def _compute_absent_penalty(absents: List[str], scorers: List[Dict], lineup: Lis
         "dembele", "dembélé", "barcola", "martinez", "lautaro", "osimhen", "gyokeres",
         "gyökeres", "wirtz", "musiala", "isak", "rodri", "valverde", "griezmann",
     )
+    gk_keywords = ("gardien", "goalkeeper", "keeper", "courtois", "alisson", "donnarumma", "maignan", "neuer", "ederson", "oblak", "terstegen", "chevalier")
+    def_keywords = ("défenseur", "defenseur", "defender", "saliba", "vandijk", "rudiger", "rüdiger", "marquinhos", "hakimi", "bastoni", "araujo", "gabriel", "dias")
 
     doubt_keywords = ("incertain", "doubt", "questionable", "reprise", "ménagé", "rotation")
     confirmed_keywords = ("blessé", "forfait", "suspendu", "carton rouge", "out", "injured", "suspended", "absent")
 
-    total_drop = 0.0
+    total_off_drop = 0.0
+    total_def_leak = 0.0
     flagged_stars: List[str] = []
+    flagged_defenders: List[str] = []
 
     for raw_abs in absents[:8]:
         txt = str(raw_abs or "").strip()
@@ -1469,28 +1601,104 @@ def _compute_absent_penalty(absents: List[str], scorers: List[Dict], lineup: Lis
         p_norm = _norm_player(txt)
         is_top_star = bool(p_norm and (p_norm in top_star_norms or any(sk in p_norm for sk in star_keywords)))
         is_key_scorer = bool(p_norm and p_norm in star_norms)
+        is_gk = bool((p_norm and p_norm in gk_norms) or any(gk in low_txt or gk in p_norm for gk in gk_keywords))
+        is_def = bool((p_norm and p_norm in def_norms) or any(dk in low_txt or dk in p_norm for dk in def_keywords))
         is_starter = bool(p_norm and p_norm in starter_norms)
 
         is_doubt_only = any(dk in low_txt for dk in doubt_keywords) and not any(ck in low_txt for ck in confirmed_keywords)
         certainty_weight = 0.45 if is_doubt_only else 1.0
 
         if is_top_star:
-            drop = 0.13 * certainty_weight
+            total_off_drop += 0.13 * certainty_weight
             if not is_doubt_only:
                 flagged_stars.append(f"{txt} [Star/Buteur clé]")
         elif is_key_scorer:
-            drop = 0.08 * certainty_weight
+            total_off_drop += 0.08 * certainty_weight
             if not is_doubt_only:
                 flagged_stars.append(f"{txt} [Attaquant/Buteur]")
+        elif is_gk:
+            total_def_leak += 0.10 * certainty_weight
+            if not is_doubt_only:
+                flagged_defenders.append(f"{txt} [Gardien]")
+        elif is_def:
+            total_def_leak += 0.055 * certainty_weight
+            if not is_doubt_only:
+                flagged_defenders.append(f"{txt} [Défenseur clé]")
         elif is_starter:
-            drop = 0.04 * certainty_weight
+            total_off_drop += 0.035 * certainty_weight
+            total_def_leak += 0.02 * certainty_weight
         else:
-            drop = 0.015 * certainty_weight
+            total_off_drop += 0.015 * certainty_weight
 
-        total_drop += drop
+    capped_off_drop = min(0.30, total_off_drop)
+    capped_def_leak = min(0.20, total_def_leak)
+    return round(1.0 - capped_off_drop, 4), round(1.0 + capped_def_leak, 4), flagged_stars, flagged_defenders
 
-    capped_drop = min(0.30, total_drop)
-    return round(1.0 - capped_drop, 4), flagged_stars
+
+def _compute_motivation_multiplier(standing: Dict, is_cup: bool) -> Tuple[float, str]:
+    """Estime le niveau d'enjeu (course au titre, Europe, maintien ou ventre mou en fin de saison)."""
+    if is_cup:
+        return 1.0, ""
+    rank = int(standing.get("rank") or 0)
+    total = int(standing.get("total_teams") or 0)
+    gp = int(standing.get("games_played") or 0)
+    if rank <= 0 or total < 10 or gp < 20:
+        return 1.0, ""
+    if rank <= 2:
+        return 1.03, "Course au titre"
+    if rank >= total - 3:
+        return 1.035, "Lutte pour le maintien"
+    if rank <= 5:
+        return 1.015, "Course à l'Europe"
+    if gp >= 26 and 7 <= rank <= total - 6:
+        return 0.97, "Ventre mou (enjeu limité)"
+    return 1.0, ""
+
+
+def _compute_brier_calibration(existing_predictions: Dict[int, Dict]) -> Dict:
+    """
+    Calcule le Brier Score multi-classes (1N2) sur l'historique FT de Supabase
+    et ajuste automatiquement le poids Modèle / Marché dans une plage sécurisée [0.30, 0.45].
+    """
+    brier_sum = 0.0
+    sample_count = 0
+    for fid, pl in (existing_predictions or {}).items():
+        if fid in (QUOTA_STATUS_FIXTURE_ID, DAILY_COMBOS_FIXTURE_ID) or not isinstance(pl, dict):
+            continue
+        if pl.get("status_short") != "FT":
+            continue
+        fp = pl.get("final_probabilities")
+        if not isinstance(fp, dict):
+            continue
+        try:
+            p1 = float(str(fp.get("1") or "0").replace("%", "")) / 100.0
+            pn = float(str(fp.get("N") or "0").replace("%", "")) / 100.0
+            p2 = float(str(fp.get("2") or "0").replace("%", "")) / 100.0
+            if (p1 + pn + p2) < 0.5:
+                continue
+            gh = int(pl.get("goals_home") or 0)
+            ga = int(pl.get("goals_away") or 0)
+            y1 = 1.0 if gh > ga else 0.0
+            yn = 1.0 if gh == ga else 0.0
+            y2 = 1.0 if ga > gh else 0.0
+            brier_sum += (p1 - y1) ** 2 + (pn - yn) ** 2 + (p2 - y2) ** 2
+            sample_count += 1
+        except Exception:
+            continue
+
+    if sample_count < 10:
+        return {"brier_score": None, "sample_size": sample_count, "active_model_weight": 0.38}
+
+    brier_avg = round(brier_sum / sample_count, 4)
+    if brier_avg <= 0.55:
+        weight = 0.43
+    elif brier_avg <= 0.60:
+        weight = 0.38
+    elif brier_avg <= 0.65:
+        weight = 0.34
+    else:
+        weight = 0.30
+    return {"brier_score": brier_avg, "sample_size": sample_count, "active_model_weight": weight}
 
 
 def _calibrate_totals_scale_from_market(lam_h: float, lam_a: float, real_totals: Dict[str, Dict[str, float]], max_g: int = 12) -> float:
@@ -1556,7 +1764,7 @@ def _calibrate_totals_scale_from_market(lam_h: float, lam_a: float, real_totals:
     return round(0.5 * (lo + hi), 4)
 
 
-def compute_basic_payload(m: Dict) -> Dict:
+def compute_basic_payload(m: Dict, model_weight: float = 0.38) -> Dict:
     """
     Calcule les espérances de buts (lambda_home, lambda_away), les probabilités FT/HT/Buts/BTTS/Double Chance,
     intègre les vraies cotes bookmakers français ('h2h', 'totals' et 'alternate_totals' + fallback API-Football)
@@ -1573,13 +1781,19 @@ def compute_basic_payload(m: Dict) -> Dict:
     real_odds = m.get("bookmaker_odds_real")
     has_real_odds = bool(real_odds and real_odds.get("home") and real_odds.get("away"))
 
-    gf_h = h_st.get("gf_per_game")
-    ga_h = h_st.get("ga_per_game")
-    gf_a = a_st.get("gf_per_game")
-    ga_a = a_st.get("ga_per_game")
+    league_prof = LEAGUE_PROFILES.get(m.get("espn_slug") or "", DEFAULT_LEAGUE_PROFILE)
+    league_avg_goals = float(league_prof["avg_goals"])
+    league_rho = float(league_prof["rho"])
+    league_home_adv = float(league_prof["home_adv"])
+
+    # Splits Domicile / Extérieur (réels si fournis par ESPN, sinon ajustés domicile/extérieur)
+    gf_h = h_st.get("home_gf_per_game") if h_st.get("home_gf_per_game") is not None else h_st.get("gf_per_game")
+    ga_h = h_st.get("home_ga_per_game") if h_st.get("home_ga_per_game") is not None else h_st.get("ga_per_game")
+    gf_a = a_st.get("away_gf_per_game") if a_st.get("away_gf_per_game") is not None else a_st.get("gf_per_game")
+    ga_a = a_st.get("away_ga_per_game") if a_st.get("away_ga_per_game") is not None else a_st.get("ga_per_game")
 
     avg_goals_pool = [v for v in (gf_h, ga_h, gf_a, ga_a) if v is not None]
-    mean_scoring_rate = (sum(float(x) for x in avg_goals_pool) / len(avg_goals_pool)) if avg_goals_pool else 1.35
+    mean_scoring_rate = (sum(float(x) for x in avg_goals_pool) / len(avg_goals_pool)) if avg_goals_pool else (league_avg_goals / 2.0)
     is_low_scoring_tie = mean_scoring_rate < 1.05
 
     if has_real_odds:
@@ -1590,7 +1804,7 @@ def compute_basic_payload(m: Dict) -> Dict:
         s_inv = inv_h + inv_n + inv_a
         base_p1, base_pn, base_p2 = inv_h / s_inv, inv_n / s_inv, inv_a / s_inv
         scoring_adj = -0.18 if is_low_scoring_tie else (0.14 if mean_scoring_rate > 1.65 else 0.0)
-        total_xg = max(1.85, min(3.85, 2.58 + scoring_adj + (0.22 if (base_p1 > 0.54 or base_p2 > 0.54) else 0.0)))
+        total_xg = max(1.85, min(4.05, league_avg_goals + scoring_adj + (0.20 if (base_p1 > 0.54 or base_p2 > 0.54) else 0.0)))
         lam_h = max(0.35, total_xg * (base_p1 + 0.30 * base_pn))
         lam_a = max(0.30, total_xg * (base_p2 + 0.30 * base_pn))
     else:
@@ -1598,37 +1812,94 @@ def compute_basic_payload(m: Dict) -> Dict:
         gd_h = int(h_st.get("gd") or 0)
         gd_a = int(a_st.get("gd") or 0)
         gd_diff = max(-0.55, min(0.55, (gd_h - gd_a) * 0.017))
-        lam_h = max(0.42, min(3.30, 1.50 + rank_diff + gd_diff))
-        lam_a = max(0.32, min(3.00, 1.12 - rank_diff - gd_diff))
+        base_h = (league_avg_goals * 0.52) * (league_home_adv / 1.12)
+        base_a = league_avg_goals - base_h
+        lam_h = max(0.42, min(3.40, base_h + rank_diff + gd_diff))
+        lam_a = max(0.32, min(3.10, base_a - rank_diff - gd_diff))
 
     if gf_h is not None and ga_a is not None:
-        att_def_h = max(0.42, min(3.40, (float(gf_h) + float(ga_a)) * 0.55))
-        lam_h = 0.62 * lam_h + 0.38 * att_def_h
+        att_def_h = max(0.42, min(3.45, (float(gf_h) + float(ga_a)) * 0.52))
+        lam_h = 0.60 * lam_h + 0.40 * att_def_h
     if gf_a is not None and ga_h is not None:
-        att_def_a = max(0.38, min(3.15, (float(gf_a) + float(ga_h)) * 0.55))
-        lam_a = 0.62 * lam_a + 0.38 * att_def_a
+        att_def_a = max(0.38, min(3.20, (float(gf_a) + float(ga_h)) * 0.52))
+        lam_a = 0.60 * lam_a + 0.40 * att_def_a
 
+    # Pondération par récence (forme sur les 5 derniers matchs)
     h_form = float(h_st.get("form_delta") or 0.0)
     a_form = float(a_st.get("form_delta") or 0.0)
-    form_scale = 0.55 if has_real_odds else 0.85
-    lam_h *= max(0.85, min(1.15, 1.0 + h_form * form_scale))
-    lam_a *= max(0.85, min(1.15, 1.0 + a_form * form_scale))
+    form_scale = 0.65 if has_real_odds else 0.95
+    lam_h *= max(0.84, min(1.16, 1.0 + h_form * form_scale))
+    lam_a *= max(0.84, min(1.16, 1.0 + a_form * form_scale))
 
+    # Impact des absences offensives (stars/buteurs) ET défensives (gardien/défenseurs)
     h_abs = m.get("home_absents") or []
     a_abs = m.get("away_absents") or []
     home_scorers = m.get("home_scorers") or []
     away_scorers = m.get("away_scorers") or []
 
-    h_abs_mult, h_star_flags = _compute_absent_penalty(h_abs, home_scorers, m.get("home_lineup") or [])
-    a_abs_mult, a_star_flags = _compute_absent_penalty(a_abs, away_scorers, m.get("away_lineup") or [])
+    h_abs_mult, h_def_leak, h_star_flags, h_def_flags = _compute_absent_penalty(
+        h_abs, home_scorers, m.get("home_lineup") or [],
+        m.get("home_goalkeepers"), m.get("home_defenders"),
+    )
+    a_abs_mult, a_def_leak, a_star_flags, a_def_flags = _compute_absent_penalty(
+        a_abs, away_scorers, m.get("away_lineup") or [],
+        m.get("away_goalkeepers"), m.get("away_defenders"),
+    )
 
     if a_star_flags:
-        lam_h *= 1.04
+        lam_h *= 1.03
     if h_star_flags:
-        lam_a *= 1.04
+        lam_a *= 1.03
 
-    lam_h *= h_abs_mult
-    lam_a *= a_abs_mult
+    lam_h *= h_abs_mult * a_def_leak
+    lam_a *= a_abs_mult * h_def_leak
+
+    # Fatigue & jours de repos (calendrier)
+    h_rest = m.get("home_rest_days")
+    a_rest = m.get("away_rest_days")
+    fatigue_notes: List[str] = []
+    if h_rest is not None and float(h_rest) <= 3.2:
+        penalty_f = 0.94 if (a_rest is not None and float(a_rest) >= 6.0) else 0.97
+        lam_h *= penalty_f
+        lam_a *= 1.03
+        fatigue_notes.append(f"{home} en enchaînement court ({h_rest}j de repos)")
+    if a_rest is not None and float(a_rest) <= 3.2:
+        penalty_f = 0.94 if (h_rest is not None and float(h_rest) >= 6.0) else 0.97
+        lam_a *= penalty_f
+        lam_h *= 1.03
+        fatigue_notes.append(f"{away} en enchaînement court ({a_rest}j de repos)")
+
+    # Enjeu du match (motivation classement)
+    h_mot_mult, h_mot_label = _compute_motivation_multiplier(h_st, is_cup)
+    a_mot_mult, a_mot_label = _compute_motivation_multiplier(a_st, is_cup)
+    lam_h *= h_mot_mult
+    lam_a *= a_mot_mult
+
+    # Suivi cote d'ouverture (Opening Odds) & détection de chute de cote (Steam >= 8%)
+    opening_odds = m.get("opening_odds") if isinstance(m.get("opening_odds"), dict) else None
+    if not opening_odds and has_real_odds:
+        opening_odds = {
+            "home": round(float(real_odds["home"]), 2),
+            "draw": round(float(real_odds.get("draw") or 3.50), 2),
+            "away": round(float(real_odds["away"]), 2),
+        }
+    steam_side = None
+    steam_drop_pct = 0.0
+    if has_real_odds and opening_odds and opening_odds.get("home") and opening_odds.get("away"):
+        op_h = float(opening_odds["home"])
+        op_a = float(opening_odds["away"])
+        cur_h = float(real_odds["home"])
+        cur_a = float(real_odds["away"])
+        drop_h = ((op_h - cur_h) / op_h) * 100.0 if op_h > 1.01 else 0.0
+        drop_a = ((op_a - cur_a) / op_a) * 100.0 if op_a > 1.01 else 0.0
+        if drop_h >= 8.0 and drop_h >= drop_a:
+            steam_side = "home"
+            steam_drop_pct = round(drop_h, 1)
+            lam_h *= 1.035
+        elif drop_a >= 8.0 and drop_a > drop_h:
+            steam_side = "away"
+            steam_drop_pct = round(drop_a, 1)
+            lam_a *= 1.035
 
     h_morale = int(m.get("home_morale_delta") or 0)
     a_morale = int(m.get("away_morale_delta") or 0)
@@ -1666,7 +1937,7 @@ def compute_basic_payload(m: Dict) -> Dict:
 
     for i in range(max_g + 1):
         for j in range(max_g + 1):
-            prob_ij = pmf_h[i] * pmf_a[j] * _dixon_coles_tau(i, j, lam_h, lam_a, rho=-0.10)
+            prob_ij = pmf_h[i] * pmf_a[j] * _dixon_coles_tau(i, j, lam_h, lam_a, rho=league_rho)
             norm_dc += prob_ij
             if i > j:
                 p1 += prob_ij
@@ -1679,9 +1950,11 @@ def compute_basic_payload(m: Dict) -> Dict:
         p1, pn, p2 = p1 / norm_dc, pn / norm_dc, p2 / norm_dc
 
     if has_real_odds:
-        p1 = 0.38 * p1 + 0.62 * base_p1
-        pn = 0.38 * pn + 0.62 * base_pn
-        p2 = 0.38 * p2 + 0.62 * base_p2
+        w_mod = max(0.30, min(0.45, float(model_weight)))
+        w_mkt = 1.0 - w_mod
+        p1 = w_mod * p1 + w_mkt * base_p1
+        pn = w_mod * pn + w_mkt * base_pn
+        p2 = w_mod * p2 + w_mkt * base_p2
 
     p1, pn, p2 = sharpen_three_way(p1, pn, p2, gamma=1.04)
 
@@ -1953,6 +2226,12 @@ def compute_basic_payload(m: Dict) -> Dict:
 
     if (h_star_flags and side_1n2 == "away") or (a_star_flags and side_1n2 == "home"):
         signal_bonus += 2.5
+    if (h_def_flags and side_1n2 == "away") or (a_def_flags and side_1n2 == "home"):
+        signal_bonus += 2.0
+    if steam_side and steam_side == side_1n2:
+        signal_bonus += 2.0
+    if m.get("lineups_confirmed"):
+        signal_bonus += 1.5
     if (h_morale <= -1 and side_1n2 == "away") or (a_morale <= -1 and side_1n2 == "home"):
         signal_bonus += 2.0
     if is_tight_match:
@@ -2015,8 +2294,14 @@ def compute_basic_payload(m: Dict) -> Dict:
     press_txt = str(m.get("press_tension_summary") or "").strip()
     press_note = f" Actualité / vestiaire : {press_txt}" if press_txt and press_txt.lower() != "ras" else ""
     stars_note = ""
-    if h_star_flags or a_star_flags:
-        stars_note = f" Joueurs clés/stars absents détectés : {', '.join(h_star_flags + a_star_flags)}."
+    all_key_abs = h_star_flags + a_star_flags + h_def_flags + a_def_flags
+    if all_key_abs:
+        stars_note = f" Absences majeures détectées : {', '.join(all_key_abs)}."
+    if fatigue_notes:
+        stars_note += f" Fatigue calendrier : {' ; '.join(fatigue_notes)}."
+    if steam_side:
+        steam_team = home if steam_side == "home" else away
+        stars_note += f" Chute de cote détectée sur {steam_team} (-{steam_drop_pct}%)."
     gemini_note = f" {m['gemini_tactical_note']}" if m.get("gemini_tactical_note") else ""
     lineup_note = f" {m['gemini_lineup_note']}" if m.get("gemini_lineup_note") else ""
 
@@ -2109,6 +2394,11 @@ def compute_basic_payload(m: Dict) -> Dict:
             },
         },
         "bookmaker_odds": {"home": oh, "draw": od, "away": oa},
+        "opening_odds": opening_odds or {"home": oh, "draw": od, "away": oa},
+        "steam_signal": {"side": steam_side, "drop_pct": steam_drop_pct} if steam_side else None,
+        "rest_days": {"home": h_rest, "away": a_rest},
+        "motivation": {"home": h_mot_label or "Standard", "away": a_mot_label or "Standard"},
+        "recalculated_on_lineup": bool(m.get("lineup_just_confirmed")),
         "secondary_markets": secondary_mkts,
         "recommended_pick": pick,
         "bookmaker_odd": odd,
@@ -2424,7 +2714,7 @@ def _compute_market_performance_summary(all_payloads: List[Dict]) -> Dict[str, D
     return stats
 
 
-def save_api_quota_telemetry(existing_predictions: Dict[int, Dict], synced_count: int, all_payloads: Optional[List[Dict]] = None) -> None:
+def save_api_quota_telemetry(existing_predictions: Dict[int, Dict], synced_count: int, all_payloads: Optional[List[Dict]] = None, calibration_metrics: Optional[Dict] = None) -> None:
     now_utc = datetime.now(timezone.utc)
     month_key = now_utc.strftime("%Y-%m")
     day_key = now_utc.strftime("%Y-%m-%d")
@@ -2498,6 +2788,7 @@ def save_api_quota_telemetry(existing_predictions: Dict[int, Dict], synced_count
         "apifootball_last_error": API_FOOTBALL_QUOTA["last_error"],
         "alerts": alerts,
         "market_performance": _compute_market_performance_summary(all_payloads or []),
+        "calibration_metrics": calibration_metrics or {},
         "force_odds_refresh_until": None,
     }
     if prev_quota.get("bilan_reset_at"):
@@ -2559,6 +2850,13 @@ def main():
         print(f"[Nettoyage] {removed} ancien(s) match(s) hors compétitions officielles supprimé(s).", flush=True)
 
     existing_predictions = fetch_existing_predictions_map()
+    calibration_metrics = _compute_brier_calibration(existing_predictions)
+    active_model_weight = float(calibration_metrics.get("active_model_weight") or 0.38)
+    print(
+        f"[Calibration Brier] score={calibration_metrics.get('brier_score')} "
+        f"(n={calibration_metrics.get('sample_size')}) | poids modèle={active_model_weight}",
+        flush=True,
+    )
 
     try:
         matches = fetch_all_matches(max_matches=400, existing_predictions=existing_predictions)
@@ -2568,7 +2866,7 @@ def main():
 
     if not matches:
         print("[Info] Aucun match récupéré sur 48h.", flush=True)
-        save_api_quota_telemetry(existing_predictions, 0, [])
+        save_api_quota_telemetry(existing_predictions, 0, [], calibration_metrics)
         return
 
     synced = 0
@@ -2584,7 +2882,7 @@ def main():
                 payload = build_frozen_live_or_ft_payload(m, prev_payload)
                 locked_live_or_ft += 1
             else:
-                payload = compute_basic_payload(m)
+                payload = compute_basic_payload(m, model_weight=active_model_weight)
 
             payload["fixture_id"] = fid
             if upsert_prediction_to_supabase(fid, label, payload):
@@ -2594,7 +2892,7 @@ def main():
             print(f"[Erreur match {m.get('fixture_id')}] {exc}", flush=True)
 
     sync_daily_combos_to_supabase(existing_predictions, synced_payloads)
-    save_api_quota_telemetry(existing_predictions, synced, synced_payloads)
+    save_api_quota_telemetry(existing_predictions, synced, synced_payloads, calibration_metrics)
 
     print(
         f"[Terminé] {synced}/{len(matches)} match(s) synchronisés en {round(time.time() - t0, 1)}s "
