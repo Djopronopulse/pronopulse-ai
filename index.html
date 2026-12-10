@@ -2015,6 +2015,8 @@
             try {
                 const pick = String((m && m.recommended_pick) || "Sélection IA").trim();
                 const oddNum = Number((m && m.bookmaker_odd) || (m && m.bookmaker_odds && m.bookmaker_odds.home) || 0);
+                const home = String((m && m.home_team) || "l'équipe à domicile").trim();
+                const away = String((m && m.away_team) || "l'équipe extérieure").trim();
                 const fp = (m && m.final_probabilities) || {};
                 const p1 = parseFloat(String(fp["1"] || "0").replace("%", "")) || 0;
                 const pn = parseFloat(String(fp["N"] || "0").replace("%", "")) || 0;
@@ -2022,62 +2024,60 @@
                 const top3 = Array.isArray(m && m.top_3_safe_bets) ? m.top_3_safe_bets : [];
                 const matchedBet = top3.find(b => String((b && b.selection) || "").trim().toLowerCase() === pick.toLowerCase());
 
-                const probVal = matchedBet && parseFloat(String(matchedBet.probability_pct || "0").replace("%", "")) > 0
-                    ? `${parseFloat(String(matchedBet.probability_pct).replace("%", "")).toFixed(1)}%`
-                    : (Math.max(p1, pn, p2) > 0 ? `${Math.max(p1, pn, p2).toFixed(1)}%` : null);
+                const probNum = matchedBet && parseFloat(String(matchedBet.probability_pct || "0").replace("%", "")) > 0
+                    ? parseFloat(String(matchedBet.probability_pct).replace("%", ""))
+                    : Math.max(p1, pn, p2, 0);
 
                 const edgeNum = Number((m && m.value_edge_pct) ?? (matchedBet && matchedBet.edge_pct) ?? 0);
-                const parts = [];
-
-                if (probVal && oddNum > 1) {
-                    const implied = (100 / oddNum).toFixed(1);
-                    parts.push(`Probabilité estimée à ${probVal} contre ${implied}% implicite à @${oddNum.toFixed(2)}`);
-                } else if (probVal) {
-                    parts.push(`Probabilité estimée à ${probVal}`);
-                }
-
-                if (Math.abs(edgeNum) >= 1.0) {
-                    parts.push(`value ${edgeNum > 0 ? "+" : ""}${edgeNum.toFixed(1)}%`);
-                }
-
-                if (m && m.bet_profile) {
-                    parts.push(`profil ${m.bet_profile}`);
-                }
-
-                const xg = (m && m.expected_goals) || {};
-                if (xg.home != null && xg.away != null) {
-                    parts.push(`xG ${Number(xg.home).toFixed(2)} - ${Number(xg.away).toFixed(2)}`);
-                }
-
-                // Extraction d'un signal contextuel fort depuis le raisonnement ou les champs du match
                 const reasonText = String((m && m.ai_reasoning) || (m && m.tactical_context) || "");
-                const signals = [];
+                const hAbs = Array.isArray(m && m.home_absents) ? m.home_absents.filter(Boolean) : [];
+                const aAbs = Array.isArray(m && m.away_absents) ? m.away_absents.filter(Boolean) : [];
+
+                const argumentsList = [];
+                if (p1 > p2 + 12 && /victoire|1x|double chance/i.test(pick)) {
+                    argumentsList.push(`${home} garde l'avantage sur le papier (${p1.toFixed(1)}% contre ${p2.toFixed(1)}% pour ${away})`);
+                } else if (p2 > p1 + 12 && /victoire|x2|double chance/i.test(pick)) {
+                    argumentsList.push(`${away} affiche un net avantage (${p2.toFixed(1)}% contre ${p1.toFixed(1)}% pour ${home})`);
+                } else if (probNum > 0) {
+                    argumentsList.push(`l'option présente une probabilité solide de ${probNum.toFixed(1)}%`);
+                }
+
+                if (hAbs.length > 0 && /extérieur|away|x2|buts|btts/i.test(pick)) {
+                    argumentsList.push(`les absences côté ${home} (${hAbs.slice(0, 2).join(", ")}) pèsent lourd`);
+                } else if (aAbs.length > 0 && /domicile|home|1x|buts|btts/i.test(pick)) {
+                    argumentsList.push(`les absents côté ${away} (${aAbs.slice(0, 2).join(", ")}) affaiblissent l'adversaire`);
+                } else if (hAbs.length > 0 || aAbs.length > 0) {
+                    argumentsList.push(`l'infirmerie (${[...hAbs.slice(0, 1), ...aAbs.slice(0, 1)].join(", ")}) est déjà intégrée`);
+                }
+
                 if (m && m.steam_signal && m.steam_signal.drop_pct) {
-                    signals.push(`chute de cote (-${m.steam_signal.drop_pct}%)`);
+                    argumentsList.push(`le marché confirme avec une baisse de cote de -${m.steam_signal.drop_pct}%`);
+                }
+                if (m && m.lookahead && (m.lookahead.home || m.lookahead.away)) {
+                    const laSide = m.lookahead.home ? `${home} a un match dans ${m.lookahead.home.days}j` : `${away} a un match dans ${m.lookahead.away.days}j`;
+                    argumentsList.push(`${laSide}, ce qui peut créer une rotation`);
                 }
                 if (m && m.referee && m.referee.name && m.referee.style && m.referee.style !== "neutral") {
-                    signals.push(`arbitre ${m.referee.name} (${m.referee.style})`);
+                    argumentsList.push(`le profil de l'arbitre ${m.referee.name} (${m.referee.style}) influence le rythme`);
                 }
                 if (m && m.venue_special) {
-                    signals.push(m.venue_special);
+                    argumentsList.push(`le contexte du stade (${m.venue_special}) joue un rôle clé`);
                 }
-                if (/absent|blessé|suspendu/i.test(reasonText)) {
-                    signals.push("absences prises en compte");
-                }
-                if (/fatigue|repos|look-ahead/i.test(reasonText)) {
-                    signals.push("calendrier/fraîcheur intégré");
+                if (/régression|sur-régime/i.test(reasonText)) {
+                    argumentsList.push(`une régression statistique est attendue sur la dynamique récente`);
                 }
 
-                let sentence = parts.length
-                    ? `Choix retenu pour son rapport fiabilité/cote (${matchStars || 3}/5 ★) : ${parts.join(", ")}.`
-                    : `Choix retenu comme option la plus cohérente par le modèle IA (${matchStars || 3}/5 ★).`;
+                const oddTxt = oddNum > 1 ? ` à @${oddNum.toFixed(2)}` : "";
+                const valueTxt = edgeNum >= 3.0
+                    ? ` On privilégie cette piste plutôt qu'une issue plus risquée ou moins bien payée car la cote offre une vraie value (+${edgeNum.toFixed(1)}%).`
+                    : ` On privilégie cette option plutôt qu'une alternative plus exposée pour sécuriser le meilleur ratio fiabilité/cote (${matchStars || 3}/5 ★).`;
 
-                if (signals.length) {
-                    sentence += ` Facteurs clés : ${signals.slice(0, 3).join(", ")}.`;
+                if (!argumentsList.length) {
+                    return `On privilégie « ${pick} »${oddTxt}.${valueTxt}`;
                 }
-                return sentence;
+                return `On privilégie « ${pick} »${oddTxt} parce que ${argumentsList.slice(0, 3).join(", ")}.${valueTxt}`;
             } catch (e) {
-                return "Sélection retenue comme la plus équilibrée selon les probabilités et la cote du marché.";
+                return "On privilégie cette sélection plutôt qu'une alternative plus risquée car elle offre le meilleur équilibre entre probabilité réelle et cote proposée.";
             }
         }
 
