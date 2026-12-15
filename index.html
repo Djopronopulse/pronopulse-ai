@@ -512,8 +512,8 @@
                                     <option value="0">Permanent</option>
                                 </select>
                             </div>
-                            <div class="flex items-center justify-between gap-2">
-                                <span class="text-[11px] text-slate-400">S'applique au salon actif ou à tous les tchats (Ban global).</span>
+                            <div class="flex flex-wrap items-center justify-between gap-2">
+                                <span class="text-[11px] text-slate-400">Salon ciblé : <strong id="admin-mod-active-room-label" class="text-amber-300">Chat Général Soirée Européenne</strong> <span class="text-slate-500">(cliquez sur un autre salon ci-dessous pour changer, ou choisissez Ban global)</span></span>
                                 <button type="button" onclick="adminApplyTipsterSanction()" class="px-3.5 py-1.5 rounded-lg bg-rose-500 hover:bg-rose-400 text-slate-950 font-black cursor-pointer shrink-0">Appliquer</button>
                             </div>
                         </div>
@@ -4437,6 +4437,8 @@
                 const entries = Array.isArray(localChats[String(r.id)]) ? localChats[String(r.id)] : [];
                 if (kickerEl) kickerEl.textContent = r.badge;
                 if (titleEl) titleEl.textContent = r.title;
+                const modRoomElS = document.getElementById("admin-mod-active-room-label");
+                if (modRoomElS) modRoomElS.textContent = r.title;
                 if (metaEl) metaEl.textContent = r.subtitle;
                 updateTipsterComposerState(r.id, false);
 
@@ -4478,6 +4480,8 @@
             const isClosed = isMatchChatClosed(m);
             if (kickerEl) kickerEl.textContent = isClosed ? "🏁 Mini Tchat Fermé (Match Terminé)" : "⚽ Mini Tchat du Match";
             if (titleEl) titleEl.textContent = `${m.home_team} vs ${m.away_team}`;
+            const modRoomElM = document.getElementById("admin-mod-active-room-label");
+            if (modRoomElM) modRoomElM.textContent = `${m.home_team} vs ${m.away_team}`;
             if (metaEl) metaEl.textContent = `${m.league || ""} • ${isClosed ? "Terminé (FT)" : formatMatchScheduleText(m)}`;
             updateTipsterComposerState(fid, isClosed);
 
