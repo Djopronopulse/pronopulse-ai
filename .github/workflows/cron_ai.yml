@@ -1,18 +1,21 @@
-name: ScoreMind AI Cron
+name: PariClair AI Cron
 
 on:
   schedule:
     # Briefing matinal avec Google Search (07:00 UTC = 08h00 hiver / 09h00 été)
     - cron: "0 7 * * *"
-    # Publication et figeage officiel des 4 combinés + Top 10 Sélections Officielles
-    # (07:05 UTC pour 09h05 été CEST + 08:05 UTC pour 09h05 hiver CET ; le moteur vérifie l'heure Europe/Paris)
+    # Publication et figeage officiel des 4 combinés + Top 10 Sélections Officielles (09h05 Paris été/hiver)
     - cron: "5 7,8 * * *"
-    # Passage toutes les 2h en journée (10h, 12h, 14h, 16h UTC)
-    - cron: "0 10,12,14,16 * * *"
-    # Suivi rapproché en soirée (compos officielles & scores FT)
-    - cron: "30 17,19,21,22 * * *"
-    # Clôture nocturne (MLS / Liga MX / Brésil)
-    - cron: "30 0 * * *"
+    # Week-end uniquement (Sam/Dim) : affinage compos avant matchs de 12h30, 13h30, 14h et 15h
+    - cron: "45 10,11,12,13 * * 6,0"
+    # Semaine (Lun-Ven) : passage léger en journée
+    - cron: "0 11,14 * * 1-5"
+    # Affinage final avant les matchs de 17h, 18h, 18h45, 20h et 21h (tous les jours, été/hiver)
+    - cron: "10 15,16,17,18,19 * * *"
+    # Suivi scores FT fin de soirée Europe (22h30 / 23h30 hiver)
+    - cron: "30 21,22 * * *"
+    # Nuit : affinage & clôture MLS / Liga MX / Brasileirão (00h30, 02h30 et 05h30 hiver)
+    - cron: "30 23,1,4 * * *"
   workflow_dispatch:
 
 jobs:
@@ -24,7 +27,7 @@ jobs:
       - name: Installer les dépendances
         run: pip install -r requirements.txt
 
-      - name: Exécuter le moteur ScoreMind AI
+      - name: Exécuter le moteur PariClair IA
         run: python3 ai_prediction_engine.py
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
