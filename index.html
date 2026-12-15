@@ -391,6 +391,27 @@
                         </button>
                     </div>
                 </div>
+                <!-- Bandeau Bilan Vérifié en Direct (30 derniers jours, tiré de Supabase) -->
+                <div id="home-live-bilan-strip" class="pt-4 border-t border-slate-800/80 grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+                    <div class="bg-slate-950/80 border border-slate-800 rounded-2xl p-3">
+                        <span class="text-[10px] font-bold text-slate-400 block">📈 Bilan Officiel (30j)</span>
+                        <strong id="home-bilan-units" class="text-lg font-black text-emerald-300">-- U</strong>
+                    </div>
+                    <div class="bg-slate-950/80 border border-slate-800 rounded-2xl p-3">
+                        <span class="text-[10px] font-bold text-slate-400 block">🎯 Taux de Réussite</span>
+                        <strong id="home-bilan-winrate" class="text-lg font-black text-white">--%</strong>
+                    </div>
+                    <div class="bg-slate-950/80 border border-slate-800 rounded-2xl p-3">
+                        <span class="text-[10px] font-bold text-slate-400 block">💹 ROI Net (Kelly 1/4)</span>
+                        <strong id="home-bilan-roi" class="text-lg font-black text-sky-300">--%</strong>
+                    </div>
+                    <div class="bg-slate-950/80 border border-slate-800 rounded-2xl p-3 flex flex-col justify-between">
+                        <span class="text-[10px] font-bold text-slate-400 block">🔒 Vérifié avant match</span>
+                        <button type="button" onclick="switchTab('history')" class="text-left text-xs font-black text-emerald-300 hover:underline cursor-pointer">
+                            <span id="home-bilan-count">--</span> paris • Voir le Bilan →
+                        </button>
+                    </div>
+                </div>
             </div>
 
             <!-- Encart Marketing : 1 Pronostic Gratuit par Jour sur le Match au Choix -->
@@ -687,6 +708,9 @@
                         <button type="button" id="bilan-tab-singles" onclick="setBilanSection('singles')" class="px-4 py-2 rounded-lg font-extrabold text-slate-300 hover:text-white cursor-pointer">
                             ⚽ Bilan Simples IA
                         </button>
+                        <button type="button" id="bilan-tab-mybankroll" onclick="setBilanSection('mybankroll')" class="px-4 py-2 rounded-lg font-extrabold text-slate-300 hover:text-white cursor-pointer">
+                            💰 Mon Suivi Bankroll
+                        </button>
                     </div>
                     <span id="bilan-active-count-badge" class="text-xs font-bold text-slate-400">--</span>
                 </div>
@@ -696,6 +720,9 @@
 
                 <!-- Panneau 2 : Cartes Pronostics Simples IA (Terminés FT sur ligues officielles) -->
                 <div id="bilan-panel-singles" class="hidden grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3 text-xs"></div>
+
+                <!-- Panneau 3 : Suivi de Bankroll Personnel VIP -->
+                <div id="bilan-panel-mybankroll" class="hidden space-y-4 text-xs"></div>
             </div>
         </section>
 <!-- ==================== [FIN BLOC 6 : BILAN & PERFORMANCES (#tab-history)] ==================== -->
@@ -1685,12 +1712,37 @@
             }
         }
 
+        // Liens Stripe Payment Links (remplacez chaque URL par votre vrai lien Stripe Checkout)
+        const STRIPE_PAYMENT_LINKS = {
+            "Pass 7 Jours": "",
+            "Pass 1 Mois": "",
+            "Pass Trimestriel": "",
+            "Pass Annuel": ""
+        };
+
         let SELECTED_VIP_PLAN = null;
 
         function selectVipPlan(planName, priceText, descText) {
             SELECTED_VIP_PLAN = { planName, priceText, descText };
             safeSetStorage("pp_selected_vip_plan", JSON.stringify(SELECTED_VIP_PLAN));
+            const stripeUrl = (STRIPE_PAYMENT_LINKS[planName] || "").trim();
+            if (CURRENT_USER && stripeUrl) {
+                const sep = stripeUrl.includes("?") ? "&" : "?";
+                const params = new URLSearchParams({
+                    prefilled_email: CURRENT_USER.email || "",
+                    client_reference_id: CURRENT_USER.id || CURRENT_USER.email || ""
+                });
+                window.open(`${stripeUrl}${sep}${params.toString()}`, "_blank", "noopener");
+                showToast(`Redirection vers le paiement sécurisé Stripe (${planName})...`);
+                return;
+            }
+            if (!CURRENT_USER) {
+                openAuthModal(SELECTED_VIP_PLAN);
+                showToast("Connectez-vous ou créez votre compte avant d'activer votre Pass VIP.");
+                return;
+            }
             openAuthModal(SELECTED_VIP_PLAN);
+            showToast("Configurez vos liens Stripe Payment Links dans STRIPE_PAYMENT_LINKS pour activer le paiement en 1 clic.");
         }
 
         function updateVipBannerInAuthModal(planObj) {
@@ -2509,6 +2561,7 @@
                                 <span>Mise Kelly 1/4 (${kellyU.toFixed(2)} U) : <strong class="text-emerald-400">${stake} €</strong></span>
                                 ${sharpSteamBadge}
                             </div>
+                            ${(m.best_bookmaker_name && m.best_bookmaker_odd) ? `<div class="text-[11px] font-bold text-sky-300">🏆 Meilleure cote : <strong class="text-white">@${Number(m.best_bookmaker_odd).toFixed(2)}</strong> sur <strong class="text-emerald-300">${escapeHtml(m.best_bookmaker_name)}</strong></div>` : ""}
                             <div class="pt-0.5">${getMatchRefinementStatus(m).badgeHtml}</div>
                         </div>
                         <div class="bg-slate-950/70 border border-slate-800/90 rounded-xl p-2.5 space-y-1 text-[11px]">
@@ -2521,8 +2574,9 @@
                     </div>
                     <div class="flex items-center gap-2">
                         <button type="button" onclick="openMatchDetailModal(${m.fixture_id})" class="flex-1 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-bold text-xs cursor-pointer">
-                            ${(!isUserVip() && CURRENT_USER && !getUnlockedDailyDetailFixtureId()) ? "🎁 Utiliser ma fiche gratuite du jour" : "📋 Analyse, absents &amp; marchés"}
+                            ${(!isUserVip() && CURRENT_USER && !getUnlockedDailyDetailFixtureId()) ? "🎁 Utiliser ma fiche gratuite du jour" : "📋 Analyse &amp; marchés"}
                         </button>
+                        ${!isLocked ? `<button type="button" onclick="trackPersonalBetFromMatch(${m.fixture_id}, event)" title="Ajouter ce pari à mon suivi de bankroll personnel" class="px-3 py-2 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/30 border border-emerald-500/35 text-emerald-300 font-extrabold text-xs shrink-0 cursor-pointer">+ Joué</button>` : ""}
                     </div>
                 </article>`;
             };
@@ -2670,6 +2724,14 @@
                         </div>
                         <span class="px-3 py-1 rounded-xl bg-emerald-500 text-slate-950 font-black text-sm">@${Number(m.bookmaker_odd || odds1n2.home || 1.65).toFixed(2)}</span>
                     </div>
+                    ${(m.best_bookmaker_name && m.best_bookmaker_odd) ? `
+                    <div class="bg-sky-500/10 border border-sky-500/30 rounded-xl px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                        <span class="font-extrabold text-sky-300">🏆 Meilleure cote FR détectée : <strong class="text-white">@${Number(m.best_bookmaker_odd).toFixed(2)}</strong> sur <strong class="text-emerald-300">${escapeHtml(m.best_bookmaker_name)}</strong></span>
+                        <button type="button" onclick="trackPersonalBetFromMatch(${m.fixture_id}, event)" class="px-3 py-1 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black cursor-pointer">+ J'ai joué ce pari</button>
+                    </div>` : `
+                    <div class="flex justify-end">
+                        <button type="button" onclick="trackPersonalBetFromMatch(${m.fixture_id}, event)" class="px-3.5 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-[11px] cursor-pointer">+ J'ai joué ce pari (Suivi Bankroll)</button>
+                    </div>`}
                     ${getMatchRefinementStatus(m).bannerHtml}
                     ${(m.no_bet_warning && m.no_bet_warning.is_trap) || String(m.confidence_grade || "").toUpperCase() === "C" ? `
                     <div class="bg-rose-500/15 border border-rose-500/40 rounded-xl px-3.5 py-2.5 text-rose-200 text-[11px] space-y-1">
@@ -2919,6 +2981,9 @@
                     <div class="text-[11px] text-slate-300">
                         Mise (${Math.round(stakePct * 100)}%) : <strong class="text-white">${stake.toFixed(2)} €</strong> • Gain est. : <strong class="text-emerald-300">${potentialWin.toFixed(2)} €</strong>
                     </div>
+                    <button type="button" onclick="trackPersonalComboBet('${containerId}', ${totalOdd.toFixed(2)}, ${stake.toFixed(2)})" class="px-2.5 py-1 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/30 border border-emerald-500/35 text-emerald-300 font-extrabold text-[10px] cursor-pointer">
+                        + J'ai joué ce combiné
+                    </button>
                 </div>
             `;
         }
@@ -3327,24 +3392,34 @@
         let ACTIVE_BILAN_SECTION = "combos";
 
         function setBilanSection(sec) {
-            ACTIVE_BILAN_SECTION = sec === "singles" ? "singles" : "combos";
+            ACTIVE_BILAN_SECTION = ["combos", "singles", "mybankroll"].includes(sec) ? sec : "combos";
             const isCombos = ACTIVE_BILAN_SECTION === "combos";
+            const isSingles = ACTIVE_BILAN_SECTION === "singles";
+            const isBankroll = ACTIVE_BILAN_SECTION === "mybankroll";
             document.getElementById("bilan-panel-combos")?.classList.toggle("hidden", !isCombos);
-            document.getElementById("bilan-panel-singles")?.classList.toggle("hidden", isCombos);
+            document.getElementById("bilan-panel-singles")?.classList.toggle("hidden", !isSingles);
+            document.getElementById("bilan-panel-mybankroll")?.classList.toggle("hidden", !isBankroll);
 
             const btnC = document.getElementById("bilan-tab-combos");
             const btnS = document.getElementById("bilan-tab-singles");
+            const btnB = document.getElementById("bilan-tab-mybankroll");
             if (btnC) {
                 btnC.className = isCombos
                     ? "px-4 py-2 rounded-lg font-extrabold bg-amber-500 text-slate-950 cursor-pointer"
                     : "px-4 py-2 rounded-lg font-extrabold text-slate-300 hover:text-white cursor-pointer";
             }
             if (btnS) {
-                btnS.className = !isCombos
+                btnS.className = isSingles
                     ? "px-4 py-2 rounded-lg font-extrabold bg-emerald-500 text-slate-950 cursor-pointer"
                     : "px-4 py-2 rounded-lg font-extrabold text-slate-300 hover:text-white cursor-pointer";
             }
+            if (btnB) {
+                btnB.className = isBankroll
+                    ? "px-4 py-2 rounded-lg font-extrabold bg-sky-500 text-slate-950 cursor-pointer"
+                    : "px-4 py-2 rounded-lg font-extrabold text-slate-300 hover:text-white cursor-pointer";
+            }
             renderHistoryTab();
+            if (isBankroll) renderPersonalBankrollPanel();
         }
 
         function buildSingleDayBarChartHtml({ title, subtitle, days, accentRing = "border-slate-800", shouldBlurPending = false }) {
@@ -3543,6 +3618,23 @@
             const avgOdd = settledSingles.length
                 ? (settledSingles.reduce((acc, m) => acc + Number(m.bookmaker_odd || 1.65), 0) / settledSingles.length).toFixed(2)
                 : "--";
+
+            // Met à jour le bandeau Bilan Vérifié en direct sur la page d'accueil
+            const homeU = document.getElementById("home-bilan-units");
+            const homeW = document.getElementById("home-bilan-winrate");
+            const homeR = document.getElementById("home-bilan-roi");
+            const homeC = document.getElementById("home-bilan-count");
+            if (homeU) {
+                homeU.textContent = `${profitSingles >= 0 ? "+" : ""}${profitSingles.toFixed(2)} U`;
+                homeU.className = `text-lg font-black ${profitSingles >= 0 ? "text-emerald-300" : "text-rose-400"}`;
+            }
+            if (homeW) homeW.textContent = settledSingles.length > 0 ? `${singlesWinRate}%` : "--%";
+            if (homeR) homeR.textContent = `${Number(singlesRoiPct) >= 0 ? "+" : ""}${singlesRoiPct}%`;
+            if (homeC) homeC.textContent = String(settledSingles.length);
+
+            if (ACTIVE_BILAN_SECTION === "mybankroll") {
+                renderPersonalBankrollPanel();
+            }
 
             if (kpiGrid) {
                 const scopeTag = scopeFilter === "OFFICIAL" ? "Top 10 Officiel / jour" : "Catalogue complet";
@@ -3744,6 +3836,215 @@
                     }).join("");
                 }
             }
+        }
+
+        // ==================== SUIVI DE BANKROLL PERSONNEL VIP ====================
+        function getPersonalBetsKey() {
+            const uk = CURRENT_USER ? String(CURRENT_USER.email || CURRENT_USER.id || "vip").toLowerCase() : "guest";
+            return `pp_personal_bets_${uk}`;
+        }
+
+        function getPersonalBets() {
+            try {
+                const raw = JSON.parse(safeGetStorage(getPersonalBetsKey()) || "[]");
+                return Array.isArray(raw) ? raw : [];
+            } catch (e) {
+                return [];
+            }
+        }
+
+        function savePersonalBets(list) {
+            safeSetStorage(getPersonalBetsKey(), JSON.stringify(Array.isArray(list) ? list : []));
+        }
+
+        async function trackPersonalBetFromMatch(fixtureId, ev) {
+            if (ev) ev.stopPropagation();
+            if (!CURRENT_USER || !isUserVip()) {
+                showToast("Le suivi de bankroll personnel est réservé aux membres VIP.");
+                return;
+            }
+            const m = ALL_MATCHES.find(x => Number(x.fixture_id) === Number(fixtureId));
+            if (!m) return;
+            const kellyU = Number(m.recommended_stake_units || 1.0);
+            const suggestedStake = Math.max(1, Math.round(USER_BANKROLL * 0.01 * kellyU * 100) / 100);
+            const oddToUse = Number(m.best_bookmaker_odd || m.bookmaker_odd || 1.65);
+            const bmName = m.best_bookmaker_name || "Bookmaker FR";
+            const inputVal = window.prompt(
+                `Enregistrer ce pari dans votre Suivi Bankroll :\n${m.home_team} vs ${m.away_team}\n🎯 ${m.recommended_pick} (@${oddToUse.toFixed(2)} sur ${bmName})\n\nVotre mise en € (conseil Kelly 1/4 : ${suggestedStake.toFixed(2)} €) :`,
+                suggestedStake.toFixed(2)
+            );
+            if (inputVal === null) return;
+            const stakeEur = Math.max(0.5, parseFloat(String(inputVal).replace(",", ".")) || suggestedStake);
+
+            const entry = {
+                id: "pb-" + Date.now(),
+                fixture_id: Number(m.fixture_id),
+                match: `${m.home_team} vs ${m.away_team}`,
+                pick: m.recommended_pick || "Sélection IA",
+                odd: oddToUse,
+                bookmaker: bmName,
+                stake_eur: stakeEur,
+                status: "PENDING",
+                created_at: new Date().toISOString()
+            };
+
+            const list = getPersonalBets();
+            list.unshift(entry);
+            savePersonalBets(list);
+
+            if (sbClient && !isSandboxedPreview() && CURRENT_USER.id) {
+                try {
+                    await sbClient.from("user_bankroll_bets").insert({
+                        user_id: CURRENT_USER.id,
+                        fixture_id: entry.fixture_id,
+                        match_label: entry.match,
+                        pick: entry.pick,
+                        odd: entry.odd,
+                        bookmaker: entry.bookmaker,
+                        stake_eur: entry.stake_eur,
+                        status: "PENDING"
+                    });
+                } catch (e) {}
+            }
+
+            showToast(`Pari enregistré (${stakeEur.toFixed(2)} € @${oddToUse.toFixed(2)}) dans Mon Suivi Bankroll !`);
+            renderPersonalBankrollPanel();
+        }
+
+        async function trackPersonalComboBet(containerId, totalOdd, suggestedStake) {
+            if (!CURRENT_USER || !isUserVip()) {
+                showToast("Le suivi de bankroll personnel est réservé aux membres VIP.");
+                return;
+            }
+            const labels = {
+                "conf-combo-container": "🛡️ Combiné Confiance (11h00)",
+                "safe-combo-container": "🔒 Combiné Double Chance Safe (11h00)",
+                "goals-combo-container": "⚽ Combiné Buts & Spectacle (11h00)",
+                "mix-combo-container": "🔥 Combiné Mixte / Value (11h00)"
+            };
+            const title = labels[containerId] || "🎟️ Combiné PariClair";
+            const inputVal = window.prompt(
+                `Enregistrer ce combiné dans votre Suivi Bankroll :\n${title} (@${Number(totalOdd).toFixed(2)})\n\nVotre mise en € :`,
+                Number(suggestedStake || 5).toFixed(2)
+            );
+            if (inputVal === null) return;
+            const stakeEur = Math.max(0.5, parseFloat(String(inputVal).replace(",", ".")) || Number(suggestedStake || 5));
+
+            const entry = {
+                id: "pb-" + Date.now(),
+                fixture_id: 0,
+                match: title,
+                pick: `Combiné @${Number(totalOdd).toFixed(2)}`,
+                odd: Number(totalOdd),
+                bookmaker: "Bookmaker FR",
+                stake_eur: stakeEur,
+                status: "PENDING",
+                created_at: new Date().toISOString()
+            };
+            const list = getPersonalBets();
+            list.unshift(entry);
+            savePersonalBets(list);
+            showToast(`Combiné enregistré (${stakeEur.toFixed(2)} €) dans Mon Suivi Bankroll !`);
+            renderPersonalBankrollPanel();
+        }
+
+        function setPersonalBetManualStatus(betId, newStatus) {
+            const list = getPersonalBets().map(b => b.id === betId ? { ...b, status: newStatus } : b);
+            savePersonalBets(list);
+            renderPersonalBankrollPanel();
+        }
+
+        function deletePersonalBet(betId) {
+            const list = getPersonalBets().filter(b => b.id !== betId);
+            savePersonalBets(list);
+            renderPersonalBankrollPanel();
+            showToast("Pari retiré de votre suivi.");
+        }
+
+        function renderPersonalBankrollPanel() {
+            const panel = document.getElementById("bilan-panel-mybankroll");
+            if (!panel) return;
+            if (!CURRENT_USER || !isUserVip()) {
+                panel.innerHTML = `<div class="bg-slate-950/90 border border-amber-500/40 rounded-2xl p-6 text-center space-y-2">
+                    <p class="font-black text-amber-300 text-sm">🔒 Suivi de Bankroll Personnel réservé aux membres VIP</p>
+                    <p class="text-slate-300">Activez un Pass VIP pour enregistrer vos mises en euros et suivre votre ROI personnel.</p>
+                </div>`;
+                return;
+            }
+
+            const rawList = getPersonalBets();
+            // Auto-évaluation des paris simples dont le match est passé en FT
+            let updated = false;
+            const bets = rawList.map(b => {
+                if (b.status === "PENDING" && b.fixture_id > 0) {
+                    const m = ALL_MATCHES.find(x => Number(x.fixture_id) === Number(b.fixture_id));
+                    if (m && m.status_short === "FT") {
+                        const evRes = evaluatePickAgainstScore(b.pick, m.home_team, m.away_team, m.goals_home, m.goals_away, m.ht_goals_home, m.ht_goals_away);
+                        if (evRes === "WON" || evRes === "LOST") {
+                            updated = true;
+                            return { ...b, status: evRes };
+                        }
+                    }
+                }
+                return b;
+            });
+            if (updated) savePersonalBets(bets);
+
+            const settled = bets.filter(b => b.status === "WON" || b.status === "LOST");
+            const totalStaked = settled.reduce((acc, b) => acc + Number(b.stake_eur || 0), 0);
+            const netProfit = settled.reduce((acc, b) => {
+                const st = Number(b.stake_eur || 0);
+                return acc + (b.status === "WON" ? st * (Number(b.odd || 1) - 1) : -st);
+            }, 0);
+            const roiPct = totalStaked > 0 ? ((netProfit / totalStaked) * 100).toFixed(1) : "0.0";
+            const currentBankroll = USER_BANKROLL + netProfit;
+
+            panel.innerHTML = `
+                <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+                    <div class="bg-slate-950/90 border border-slate-800 rounded-2xl p-4">
+                        <p class="text-slate-400">Bankroll Actuelle</p>
+                        <p class="text-2xl font-black text-white mt-1">${currentBankroll.toFixed(2)} €</p>
+                        <p class="text-[11px] text-slate-400">Départ : ${USER_BANKROLL.toFixed(2)} €</p>
+                    </div>
+                    <div class="bg-slate-950/90 border border-emerald-500/35 rounded-2xl p-4">
+                        <p class="text-slate-400">Gain / Perte Net</p>
+                        <p class="text-2xl font-black ${netProfit >= 0 ? "text-emerald-300" : "text-rose-400"} mt-1">${netProfit >= 0 ? "+" : ""}${netProfit.toFixed(2)} €</p>
+                        <p class="text-[11px] text-slate-400">Sur ${settled.length} pari(s) clôturé(s)</p>
+                    </div>
+                    <div class="bg-slate-950/90 border border-sky-500/35 rounded-2xl p-4">
+                        <p class="text-slate-400">Mon ROI Personnel</p>
+                        <p class="text-2xl font-black ${Number(roiPct) >= 0 ? "text-emerald-300" : "text-rose-400"} mt-1">${Number(roiPct) >= 0 ? "+" : ""}${roiPct}%</p>
+                        <p class="text-[11px] text-slate-400">Total misé : ${totalStaked.toFixed(2)} €</p>
+                    </div>
+                    <div class="bg-slate-950/90 border border-amber-500/35 rounded-2xl p-4">
+                        <p class="text-slate-400">Paris Suivis</p>
+                        <p class="text-2xl font-black text-amber-300 mt-1">${bets.length}</p>
+                        <p class="text-[11px] text-slate-400">Cliquez sur « + Joué » sur un match</p>
+                    </div>
+                </div>
+                <div class="space-y-2">
+                    ${!bets.length ? `<div class="bg-slate-950/80 border border-slate-800 rounded-2xl p-6 text-center text-slate-400">Aucun pari enregistré pour l'instant. Cliquez sur <strong>+ Joué</strong> sur un match ou un combiné pour démarrer votre suivi.</div>` : bets.map(b => {
+                        const pnl = b.status === "WON"
+                            ? `+${(Number(b.stake_eur) * (Number(b.odd) - 1)).toFixed(2)} €`
+                            : (b.status === "LOST" ? `-${Number(b.stake_eur).toFixed(2)} €` : "⏳ En cours");
+                        const pnlCls = b.status === "WON" ? "text-emerald-300" : (b.status === "LOST" ? "text-rose-400" : "text-amber-300");
+                        return `
+                        <div class="bg-slate-950/90 border border-slate-800 rounded-xl p-3.5 flex flex-wrap items-center justify-between gap-3">
+                            <div class="min-w-0">
+                                <p class="font-extrabold text-white truncate">${escapeHtml(b.match)}</p>
+                                <p class="text-[11px] text-emerald-300 font-semibold">🎯 ${escapeHtml(b.pick)} • @${Number(b.odd).toFixed(2)} (${escapeHtml(b.bookmaker || "FR")}) • Mise : <strong>${Number(b.stake_eur).toFixed(2)} €</strong></p>
+                            </div>
+                            <div class="flex items-center gap-2 shrink-0">
+                                <span class="font-black ${pnlCls}">${pnl}</span>
+                                ${b.status === "PENDING" ? `
+                                    <button type="button" onclick="setPersonalBetManualStatus('${escapeHtml(b.id)}', 'WON')" class="px-2 py-1 rounded bg-emerald-500/20 text-emerald-300 font-bold text-[10px] cursor-pointer">✅</button>
+                                    <button type="button" onclick="setPersonalBetManualStatus('${escapeHtml(b.id)}', 'LOST')" class="px-2 py-1 rounded bg-rose-500/20 text-rose-300 font-bold text-[10px] cursor-pointer">❌</button>
+                                ` : ""}
+                                <button type="button" onclick="deletePersonalBet('${escapeHtml(b.id)}')" class="px-2 py-1 rounded bg-slate-800 hover:bg-rose-500/25 text-slate-300 font-bold text-[10px] cursor-pointer">🗑️</button>
+                            </div>
+                        </div>`;
+                    }).join("")}
+                </div>`;
         }
 
         function renderVipTab() {
