@@ -2152,7 +2152,11 @@
 
             grid.innerHTML = list.map(m => {
                 const isLive = m.status_short === "LIVE";
-                const stake = (USER_BANKROLL * 0.015).toFixed(2);
+                const kellyU = Number(m.recommended_stake_units || 1.0);
+                const stake = (USER_BANKROLL * 0.01 * kellyU).toFixed(2);
+                const sharpSteamBadge = (m.steam_signal && m.steam_signal.source === "Pinnacle/Sharp")
+                    ? `<span class="px-1.5 py-0.5 rounded text-[10px] font-black bg-amber-500/20 text-amber-300 border border-amber-500/40 shrink-0">⚡ Pinnacle -${m.steam_signal.drop_pct}%</span>`
+                    : "";
                 const isLocked = Boolean(m.locked);
                 const pickLabel = isLocked ? "Analyse verrouillée (VIP ou 1 gratuit/jour)" : (m.recommended_pick || "Analyse disponible");
                 const oddVal = Number(m.bookmaker_odd || (m.bookmaker_odds && m.bookmaker_odds.home) || 1.65).toFixed(2);
@@ -2199,7 +2203,10 @@
                                 ${m.bet_profile ? `<span class="px-1.5 py-0.5 rounded text-[10px] font-extrabold shrink-0 ${String(m.bet_profile).toLowerCase() === 'value' ? 'bg-sky-500/20 text-sky-300 border border-sky-500/35' : 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30'}">${escapeHtml(m.bet_profile)}</span>` : ""}
                                 <span class="px-2.5 py-0.5 rounded-lg bg-emerald-500 text-slate-950 font-black text-xs">@${oddVal}</span>
                             </div>
-                            <p class="text-[11px] text-slate-400">Mise conseillée : <strong class="text-emerald-400">${stake} €</strong></p>
+                            <div class="flex flex-wrap items-center justify-between gap-1 text-[11px] text-slate-400">
+                                <span>Mise Kelly 1/4 (${kellyU.toFixed(2)} U) : <strong class="text-emerald-400">${stake} €</strong></span>
+                                ${sharpSteamBadge}
+                            </div>
                         </div>
                         <div class="bg-slate-950/70 border border-slate-800/90 rounded-xl p-2.5 space-y-1 text-[11px]">
                             <div class="flex items-center justify-between text-rose-300 font-bold">
@@ -3172,8 +3179,12 @@
             const lostCombos = displayCombos.filter(c => c.status === "LOST").length;
 
             const singlesWinRate = settledSingles.length > 0 ? Math.round((wonSingles / settledSingles.length) * 100) : 0;
-            const profitSingles = settledSingles.reduce((acc, m) => acc + (m._eval === "WON" ? (Number(m.bookmaker_odd || 1.65) - 1) : -1), 0);
-            const singlesRoiPct = settledSingles.length > 0 ? ((profitSingles / settledSingles.length) * 100).toFixed(1) : "0.0";
+            const totalStakedSingles = settledSingles.reduce((acc, m) => acc + Number(m.recommended_stake_units || 1.0), 0);
+            const profitSingles = settledSingles.reduce((acc, m) => {
+                const stU = Number(m.recommended_stake_units || 1.0);
+                return acc + (m._eval === "WON" ? stU * (Number(m.bookmaker_odd || 1.65) - 1) : -stU);
+            }, 0);
+            const singlesRoiPct = totalStakedSingles > 0 ? ((profitSingles / totalStakedSingles) * 100).toFixed(1) : "0.0";
 
             const settledCombosCount = wonCombos + lostCombos;
             const profitCombos = displayCombos.reduce((acc, c) => {
@@ -3199,7 +3210,7 @@
                         <p class="text-[11px] text-emerald-400/80 mt-0.5">${wonSingles} validés / ${lostSingles} perdus</p>
                     </div>
                     <div class="bg-slate-950/90 border border-sky-500/35 rounded-2xl p-4">
-                        <p class="text-slate-400">Bilan Net Simples (1U/pari)</p>
+                        <p class="text-slate-400">Bilan Net Simples (Kelly 1/4)</p>
                         <p class="text-2xl font-black ${profitSingles >= 0 ? 'text-emerald-300' : 'text-rose-400'} mt-1">${profitSingles >= 0 ? '+' : ''}${profitSingles.toFixed(2)} U</p>
                         <p class="text-[11px] text-slate-400 mt-0.5">ROI : <strong class="${Number(singlesRoiPct) >= 0 ? 'text-emerald-300' : 'text-rose-300'}">${Number(singlesRoiPct) >= 0 ? '+' : ''}${singlesRoiPct}%</strong></p>
                     </div>
@@ -3224,11 +3235,12 @@
                     let sWon = 0;
                     let sLost = 0;
                     daySingles.forEach(m => {
+                        const stU = Number(m.recommended_stake_units || 1.0);
                         if (m._eval === "WON") {
-                            sNet += Number(m.bookmaker_odd || 1.65) - 1.0;
+                            sNet += stU * (Number(m.bookmaker_odd || 1.65) - 1.0);
                             sWon++;
                         } else {
-                            sNet -= 1.0;
+                            sNet -= stU;
                             sLost++;
                         }
                     });
@@ -3260,7 +3272,7 @@
                 barChartEl.innerHTML =
                     buildSingleDayBarChartHtml({
                         title: "⚽ Graphique Simples IA — Unités Réelles (7j)",
-                        subtitle: "Gain/perte net réel en unités (mise fixe 1.0 U par sélection)",
+                        subtitle: "Gain/perte net réel en unités (mise Kelly 1/4 : 0.5 U à 2.0 U)",
                         days: singlesDays,
                         accentRing: "border-emerald-500/25",
                         shouldBlurPending
