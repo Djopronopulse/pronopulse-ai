@@ -459,8 +459,8 @@
                 </div>
                 <div class="glass-panel rounded-2xl p-5 space-y-2 border-purple-500/20">
                     <div class="w-10 h-10 rounded-xl bg-purple-500/15 text-purple-300 flex items-center justify-center text-xl">🏆</div>
-                    <h3 class="font-extrabold text-sm text-white">Combinés à 09h00</h3>
-                    <p class="text-xs text-slate-300 leading-relaxed">Chaque matin à 09h00, nos 4 tickets combinés du jour sont publiés avec accès direct à l'analyse de chaque affiche.</p>
+                    <h3 class="font-extrabold text-sm text-white">Combinés à 11h00</h3>
+                    <p class="text-xs text-slate-300 leading-relaxed">Chaque matin à 11h00, nos 4 tickets combinés du jour sont publiés avec accès direct à l'analyse de chaque affiche.</p>
                 </div>
             </div>
 
@@ -510,10 +510,10 @@
                         <div class="flex flex-wrap items-center gap-2">
                             <h2 class="text-xl font-black text-white">🎯 Sélections IA &amp; Tickets Combinés</h2>
                             <span id="combo-daily-schedule-badge" class="px-2.5 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/35 text-emerald-300 text-[11px] font-bold">
-                                🕘 Édition quotidienne publiée à 09h00
+                                🕘 Édition quotidienne publiée à 11h00
                             </span>
                         </div>
-                        <p class="text-xs text-slate-400">Publiés 1 fois par jour à 09h00 • Cliquez sur n'importe quel match d'un ticket pour ouvrir son analyse détaillée complète.</p>
+                        <p class="text-xs text-slate-400">Publiés 1 fois par jour à 11h00 • Cliquez sur n'importe quel match d'un ticket pour ouvrir son analyse détaillée complète.</p>
                     </div>
                     <div class="flex flex-wrap items-center gap-3 text-xs">
                         <div class="flex items-center gap-1.5">
@@ -652,7 +652,7 @@
                         <span class="px-3 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-[11px] font-extrabold">📈 BILAN OFFICIEL &amp; TRANSPARENCE</span>
                         <h2 class="text-2xl font-black text-white mt-2">Performances Vérifiées &amp; Évolution</h2>
                         <p id="history-blur-notice" class="hidden text-xs text-amber-300 font-semibold mt-1">🔒 Les paris et combinés en cours sont floutés pour les visiteurs non VIP. <button type="button" onclick="openAuthModal()" class="underline font-extrabold cursor-pointer">Se connecter / S'inscrire</button> ou <button type="button" onclick="switchTab('vip')" class="underline font-extrabold cursor-pointer">voir le VIP</button>.</p>
-                        <p class="text-xs text-slate-400">Suivi strictement limité aux compétitions officielles PariClair.fr, avec séparation des Combinés (09h00) et des Simples IA.</p>
+                        <p class="text-xs text-slate-400">Suivi strictement limité aux compétitions officielles PariClair.fr, avec séparation des Combinés (11h00) et des Simples IA.</p>
                     </div>
                     <div class="flex flex-wrap items-center gap-2 text-xs">
                         <select id="history-filter-scope" onchange="renderHistoryTab()" class="bg-slate-950 border border-emerald-500/40 rounded-xl px-3 py-2 text-emerald-300 font-bold">
@@ -682,7 +682,7 @@
                 <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 pb-3">
                     <div class="flex items-center gap-2 bg-slate-950/90 p-1 rounded-xl border border-slate-800 text-xs">
                         <button type="button" id="bilan-tab-combos" onclick="setBilanSection('combos')" class="px-4 py-2 rounded-lg font-extrabold bg-amber-500 text-slate-950 cursor-pointer">
-                            🎟️ Bilan Combinés (09h00)
+                            🎟️ Bilan Combinés (11h00)
                         </button>
                         <button type="button" id="bilan-tab-singles" onclick="setBilanSection('singles')" class="px-4 py-2 rounded-lg font-extrabold text-slate-300 hover:text-white cursor-pointer">
                             ⚽ Bilan Simples IA
@@ -691,7 +691,7 @@
                     <span id="bilan-active-count-badge" class="text-xs font-bold text-slate-400">--</span>
                 </div>
 
-                <!-- Panneau 1 : Cartes Combinés Quotidiens (09h00) -->
+                <!-- Panneau 1 : Cartes Combinés Quotidiens (11h00) -->
                 <div id="bilan-panel-combos" class="grid grid-cols-1 lg:grid-cols-2 gap-4 text-xs"></div>
 
                 <!-- Panneau 2 : Cartes Pronostics Simples IA (Terminés FT sur ligues officielles) -->
@@ -874,7 +874,7 @@
                             </div>
                             <ul class="space-y-1.5 text-slate-300 pt-1">
                                 <li>✓ Accès complet au site &amp; fiches IA</li>
-                                <li>✓ 4 Combinés quotidiens de 09h00</li>
+                                <li>✓ 4 Combinés quotidiens de 11h00</li>
                                 <li>✓ Marchés secondaires &amp; lignes + / - FR</li>
                                 <li>✓ Sans engagement</li>
                             </ul>
@@ -898,7 +898,7 @@
                             </div>
                             <ul class="space-y-1.5 text-slate-300 pt-1">
                                 <li>✓ Accès intégral 24h/24 &amp; illimité</li>
-                                <li>✓ 4 Combinés quotidiens de 09h00</li>
+                                <li>✓ 4 Combinés quotidiens de 11h00</li>
                                 <li>✓ Suivi bankroll &amp; mises calculées</li>
                                 <li>✓ Alertes favoris &amp; bilan complet</li>
                             </ul>
@@ -925,7 +925,7 @@
                             </div>
                             <ul class="space-y-1.5 text-slate-200 pt-1">
                                 <li>✓ Tout l'accès VIP illimité pendant 90 jours</li>
-                                <li>✓ 4 Combinés quotidiens de 09h00</li>
+                                <li>✓ 4 Combinés quotidiens de 11h00</li>
                                 <li>✓ Analyses complètes, absents &amp; météo</li>
                                 <li>✓ Meilleur compromis durée / tarif</li>
                             </ul>
@@ -2853,19 +2853,19 @@
         // ==================== [FIN SOUS-BLOC 10B : MATCHS DU JOUR, ABSENTS & ANALYSE DETAILLEE] ====================
 
 
-        // ==================== [DEBUT SOUS-BLOC 10C : PUBLICATION QUOTIDIENNE A 09H00 & CALCUL DES 4 COMBINES] ====================
-        function getDaily9amCycleKey() {
+        // ==================== [DEBUT SOUS-BLOC 10C : PUBLICATION QUOTIDIENNE A 11H00 & CALCUL DES 4 COMBINES] ====================
+        function getDaily11amCycleKey() {
             const now = new Date();
             const cycleDate = new Date(now);
-            if (now.getHours() < 9) {
+            if (now.getHours() < 11) {
                 cycleDate.setDate(cycleDate.getDate() - 1);
             }
             const y = cycleDate.getFullYear();
             const m = String(cycleDate.getMonth() + 1).padStart(2, "0");
             const d = String(cycleDate.getDate()).padStart(2, "0");
             return {
-                key: `${y}-${m}-${d}_09h00`,
-                displayDate: `${d}/${m}/${y} à 09h00`
+                key: `${y}-${m}-${d}_11h00`,
+                displayDate: `${d}/${m}/${y} à 11h00`
             };
         }
 
@@ -2926,20 +2926,20 @@
         function renderSelectionsTab(forceRecalc = false) {
             const legsCount = parseInt(document.getElementById("combo-legs-count")?.value || "3", 10);
             const activePool = ALL_MATCHES.filter(m => !m.locked && m.status_short !== "FT");
-            const cycle = getDaily9amCycleKey();
+            const cycle = getDaily11amCycleKey();
 
             const now = new Date();
-            const next9am = new Date(now);
-            next9am.setHours(9, 0, 0, 0);
-            if (now.getHours() >= 9) {
-                next9am.setDate(next9am.getDate() + 1);
+            const next11am = new Date(now);
+            next11am.setHours(11, 0, 0, 0);
+            if (now.getHours() >= 11) {
+                next11am.setDate(next11am.getDate() + 1);
             }
-            const next9amDateStr = next9am.toLocaleDateString("fr-FR", {
+            const next11amDateStr = next11am.toLocaleDateString("fr-FR", {
                 day: "2-digit",
                 month: "2-digit",
                 year: "numeric"
             });
-            const next9amPrefix = next9am.toDateString() === now.toDateString()
+            const next11amPrefix = next11am.toDateString() === now.toDateString()
                 ? "aujourd'hui"
                 : "demain";
 
@@ -2949,7 +2949,7 @@
                 const baseText = srvCycle
                     ? `🕘 Édition officielle figée (${escapeHtml(srvCycle)})`
                     : `🕘 Édition du ${escapeHtml(cycle.displayDate)}`;
-                schedBadge.textContent = `${baseText} • Prochaine publication ${next9amPrefix} (${next9amDateStr}) à 09h00`;
+                schedBadge.textContent = `${baseText} • Prochaine publication ${next11amPrefix} (${next11amDateStr}) à 11h00`;
             }
 
             let combosToDisplay = null;
@@ -3145,7 +3145,7 @@
                 }
             }
         }
-        // ==================== [FIN SOUS-BLOC 10C : PUBLICATION QUOTIDIENNE A 09H00 & CALCUL DES 4 COMBINES] ====================
+        // ==================== [FIN SOUS-BLOC 10C : PUBLICATION QUOTIDIENNE A 11H00 & CALCUL DES 4 COMBINES] ====================
 
 
         // ==================== [DEBUT SOUS-BLOC 10D : BILAN & VIP] ====================
@@ -3413,10 +3413,10 @@
             const maxAgeMs = periodFilter === "7D" ? 7 * 86400000 : (periodFilter === "30D" ? 30 * 86400000 : Infinity);
 
             const COMBO_META_LIST = [
-                { key: "conf", title: "🛡️ Combiné Confiance IA (09h00)", stake: 1.0 },
-                { key: "safe", title: "🔒 Combiné Double Chance Safe (09h00)", stake: 1.0 },
-                { key: "goals", title: "⚽ Combiné Buts & Spectacle (09h00)", stake: 0.5 },
-                { key: "mix", title: "🔥 Combiné Mixte / Value (09h00)", stake: 0.5 }
+                { key: "conf", title: "🛡️ Combiné Confiance IA (11h00)", stake: 1.0 },
+                { key: "safe", title: "🔒 Combiné Double Chance Safe (11h00)", stake: 1.0 },
+                { key: "goals", title: "⚽ Combiné Buts & Spectacle (11h00)", stake: 0.5 },
+                { key: "mix", title: "🔥 Combiné Mixte / Value (11h00)", stake: 0.5 }
             ];
 
             const archivedCombos = [];
@@ -3468,7 +3468,7 @@
             } catch (e) {}
 
             const filteredArchivedCombos = archivedCombos.filter(c => {
-                const cMs = Date.parse(c.date + "T09:00:00Z");
+                const cMs = Date.parse(c.date + "T11:00:00Z");
                 if (maxAgeMs !== Infinity && !isNaN(cMs) && (nowMs - cMs) > maxAgeMs) return false;
                 if (resetMs > 0 && !isNaN(cMs) && cMs < resetMs) return false;
                 return true;
@@ -3479,7 +3479,7 @@
                 ? [
                     {
                         date: new Date().toISOString().slice(0, 10),
-                        title: "🛡️ Combiné Confiance IA (09h00)",
+                        title: "🛡️ Combiné Confiance IA (11h00)",
                         legs: fallbackConfEval.evaluatedLegs,
                         totalOdd: (GENERATED_COMBOS.conf || []).reduce((acc, l) => acc * Number(l.odd || 1), 1) || 2.35,
                         stakeUnits: 1.0,
@@ -3510,7 +3510,7 @@
                 if (lockedOfficial.length > 0) {
                     finishedSingles = lockedOfficial;
                 } else {
-                    // Transition douce avant le premier cycle 09h00 : filtre strict A+/A hors No-Bet dans la zone rentable
+                    // Transition douce avant le premier cycle 11h00 : filtre strict A+/A hors No-Bet dans la zone rentable
                     finishedSingles = allFinishedSingles.filter(m =>
                         ["A+", "A"].includes(m.confidence_grade)
                         && !(m.no_bet_warning && m.no_bet_warning.is_trap)
