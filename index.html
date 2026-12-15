@@ -1,6 +1,6 @@
 <!-- ==================== [DEBUT BLOC 1 : EN-TETE, STYLES & NAVIGATION] ==================== -->
 <!DOCTYPE html>
-<html lang="fr" class="dark">
+<html lang="fr">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -11,27 +11,228 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
     <style>
+        /* ==================== THEME CLAIR & SOBRE 100% FRANCE (60/30/10) ==================== */
         body {
             font-family: 'Inter', sans-serif;
-            background-color: #020617;
-            color: #f8fafc;
+            background: #f8fafc !important;
+            color: #0f172a !important;
+        }
+        .tricolore-bar {
+            background: linear-gradient(90deg, #000091 0%, #000091 33.33%, #ffffff 33.33%, #ffffff 66.66%, #e11d48 66.66%, #e11d48 100%);
         }
         .glass-panel {
-            background: rgba(15, 23, 42, 0.78);
-            backdrop-filter: blur(14px);
-            border: 1px solid rgba(51, 65, 85, 0.55);
+            background: #ffffff !important;
+            backdrop-filter: blur(12px);
+            border: 1px solid #e2e8f0 !important;
+            box-shadow: 0 4px 20px rgba(15, 23, 42, 0.04);
         }
+        header.glass-panel {
+            background: rgba(255, 255, 255, 0.96) !important;
+            border-bottom: 1px solid #e2e8f0 !important;
+            box-shadow: 0 1px 6px rgba(15, 23, 42, 0.04);
+        }
+
+        /* Surfaces sombres -> Surfaces claires lumineuses (Blanc & Gris très doux) */
+        .bg-slate-950,
+        .bg-slate-950\/95,
+        .bg-slate-950\/90,
+        .bg-slate-950\/85,
+        .bg-slate-950\/80,
+        .bg-slate-950\/70 {
+            background-color: #f8fafc !important;
+        }
+        .bg-slate-900,
+        .bg-slate-900\/95,
+        .bg-slate-900\/90,
+        .bg-slate-900\/85,
+        .bg-slate-900\/80,
+        .bg-slate-900\/70,
+        .bg-slate-900\/60 {
+            background-color: #ffffff !important;
+        }
+        .bg-slate-800 {
+            background-color: #f1f5f9 !important;
+            color: #0f172a !important;
+        }
+        .hover\:bg-slate-700:hover,
+        .hover\:bg-slate-800:hover {
+            background-color: #e2e8f0 !important;
+        }
+        .bg-gradient-to-br,
+        .bg-gradient-to-r,
+        .bg-gradient-to-b {
+            --tw-gradient-from: #ffffff !important;
+            --tw-gradient-via: #f8fafc !important;
+            --tw-gradient-to: #f1f5f9 !important;
+        }
+        /* Conserve le contraste des boutons principaux bleu France (#000091) */
+        button.bg-emerald-500,
+        a.bg-emerald-500,
+        .bg-emerald-500.text-slate-950 {
+            background-color: #000091 !important;
+            color: #ffffff !important;
+        }
+        button.bg-emerald-500:hover,
+        a.bg-emerald-500:hover {
+            background-color: #1e3a8a !important;
+            color: #ffffff !important;
+        }
+        /* Boutons / badges ambre & teal -> sobres et lisibles */
+        button.bg-amber-500,
+        .bg-amber-500.text-slate-950 {
+            background-color: #000091 !important;
+            color: #ffffff !important;
+        }
+        button.bg-amber-500:hover {
+            background-color: #1e3a8a !important;
+        }
+        button.bg-teal-400,
+        .bg-teal-400.text-slate-950 {
+            background-color: #000091 !important;
+            color: #ffffff !important;
+        }
+        button.bg-sky-500 {
+            background-color: #1d4ed8 !important;
+            color: #ffffff !important;
+        }
+        button.bg-rose-500 {
+            background-color: #e11d48 !important;
+            color: #ffffff !important;
+        }
+        /* Badges cotes (span.bg-emerald-500) -> Bleu France profond avec texte blanc */
+        span.bg-emerald-500,
+        span.bg-sky-500,
+        span.bg-amber-500,
+        span.bg-purple-400 {
+            background-color: #000091 !important;
+            color: #ffffff !important;
+        }
+
+        /* Fonds de modales : voile translucide sobre */
+        #auth-modal,
+        #match-detail-modal,
+        #legal-modal {
+            background-color: rgba(15, 23, 42, 0.52) !important;
+        }
+        /* Voile de floutage Bilan non-VIP */
+        .bg-slate-950\/55 {
+            background-color: rgba(255, 255, 255, 0.78) !important;
+        }
+
+        /* Bordures douces */
+        .border-slate-800,
+        .border-slate-800\/80,
+        .border-slate-800\/90,
+        .border-slate-700,
+        .border-slate-700\/80 {
+            border-color: #e2e8f0 !important;
+        }
+        .border-emerald-500\/40,
+        .border-emerald-500\/35,
+        .border-emerald-500\/30,
+        .border-emerald-500\/25,
+        .border-emerald-500\/20 {
+            border-color: #cbd5e1 !important;
+        }
+
+        /* Textes lisibles sur fond clair */
+        .text-white {
+            color: #0f172a !important;
+        }
+        .text-slate-200,
+        .text-slate-300 {
+            color: #334155 !important;
+        }
+        .text-slate-400 {
+            color: #64748b !important;
+        }
+        .text-emerald-300,
+        .text-emerald-400 {
+            color: #047857 !important;
+        }
+        .text-sky-300,
+        .text-sky-400,
+        .text-teal-300,
+        .text-indigo-300,
+        .text-purple-300 {
+            color: #000091 !important;
+        }
+        .text-amber-300,
+        .text-amber-200 {
+            color: #b45309 !important;
+        }
+        .text-rose-300,
+        .text-rose-400,
+        .text-rose-200 {
+            color: #be123c !important;
+        }
+        .hover\:text-white:hover {
+            color: #000091 !important;
+        }
+
+        /* Inputs & Selects propres en mode clair */
+        input, select {
+            background-color: #ffffff !important;
+            color: #0f172a !important;
+            border-color: #cbd5e1 !important;
+        }
+        input::placeholder {
+            color: #94a3b8 !important;
+        }
+
+        /* Toast & Bannière LIVE Favoris */
+        #toast-box {
+            background-color: #0b1942 !important;
+            color: #ffffff !important;
+            border-color: #1e3a8a !important;
+        }
+        #live-fav-alert-banner {
+            background-color: #ffffff !important;
+            color: #0f172a !important;
+            border-color: #fecdd3 !important;
+        }
+
+        /* Exceptions explicites pour éléments qui DOIVENT garder texte blanc sur fond foncé */
+        .fr-logo-box,
+        .fr-logo-box *,
+        .btn-fr-white-text,
+        button.bg-purple-500 {
+            color: #ffffff !important;
+        }
+
+        /* Footer Bleu Nuit Français (ancre sobre) */
+        footer.fr-footer {
+            background-color: #0b1942 !important;
+            border-top: 1px solid #1e3a8a !important;
+            color: #cbd5e1 !important;
+        }
+        footer.fr-footer .text-slate-200,
+        footer.fr-footer .text-slate-400,
+        footer.fr-footer .text-slate-500 {
+            color: #cbd5e1 !important;
+        }
+        footer.fr-footer button {
+            background-color: rgba(255, 255, 255, 0.08) !important;
+            border-color: rgba(255, 255, 255, 0.16) !important;
+            color: #ffffff !important;
+        }
+        footer.fr-footer button:hover {
+            background-color: rgba(255, 255, 255, 0.16) !important;
+        }
+
         .live-pulse {
             animation: pulse-ring 1.6s cubic-bezier(0.24, 0, 0.38, 1) infinite;
         }
         @keyframes pulse-ring {
-            0% { box-shadow: 0 0 0 0 rgba(244, 63, 94, 0.65); }
-            70% { box-shadow: 0 0 0 8px rgba(244, 63, 94, 0); }
-            100% { box-shadow: 0 0 0 0 rgba(244, 63, 94, 0); }
+            0% { box-shadow: 0 0 0 0 rgba(225, 29, 72, 0.55); }
+            70% { box-shadow: 0 0 0 8px rgba(225, 29, 72, 0); }
+            100% { box-shadow: 0 0 0 0 rgba(225, 29, 72, 0); }
         }
     </style>
 </head>
-<body class="min-h-screen flex flex-col bg-gradient-to-b from-slate-950 via-slate-900 to-slate-950 selection:bg-emerald-500/30 selection:text-emerald-200">
+<body class="min-h-screen flex flex-col bg-slate-50 text-slate-900 selection:bg-blue-900 selection:text-white">
+    <!-- Liseré tricolore fin -->
+    <div class="tricolore-bar h-1 w-full shrink-0"></div>
 
     <!-- Bannière d'information en mode aperçu -->
     <div id="demo-banner" class="hidden bg-amber-500/15 border-b border-amber-500/30 text-amber-200 text-xs py-2 px-4 text-center">
@@ -42,12 +243,13 @@
     <header class="sticky top-0 z-40 glass-panel border-b border-slate-800/80">
         <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-3">
             <div class="flex items-center gap-3 cursor-pointer" onclick="switchTab('home')">
-                <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-emerald-500 to-teal-600 flex items-center justify-center shadow-lg shadow-emerald-500/20 font-black text-slate-950 text-lg">
+                <div class="fr-logo-box relative w-10 h-10 rounded-xl bg-[#000091] flex items-center justify-center shadow-sm font-black text-white text-lg">
                     PC
+                    <span class="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-rose-600 border-2 border-white"></span>
                 </div>
                 <div>
                     <div class="flex items-center gap-2">
-                        <span class="font-extrabold text-base sm:text-lg tracking-tight text-white">Pari<span class="text-emerald-400">Clair</span><span class="text-sky-400 text-xs font-bold">.fr</span></span>
+                        <span class="font-black text-base sm:text-lg tracking-tight text-slate-900">Pari<span class="text-[#000091]">Clair</span><span class="text-rose-600 text-xs font-black">.fr</span></span>
                         <span class="hidden sm:inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
                             <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-ping"></span> IA ACTIVE
                         </span>
@@ -126,7 +328,7 @@
                         🇫🇷 Plateforme conçue &amp; basée en France • Dédiée au marché français
                     </div>
                     <h1 class="text-3xl sm:text-5xl font-black tracking-tight text-white leading-tight">
-                        L'intelligence artificielle dédiée à vos <span class="text-transparent bg-clip-text bg-gradient-to-r from-emerald-400 via-teal-300 to-sky-400">analyses football</span>.
+                        L'intelligence artificielle dédiée à vos <span class="text-[#000091] underline decoration-rose-600 decoration-4 underline-offset-4">analyses football</span>.
                     </h1>
                     <p class="text-sm sm:text-base text-slate-300 leading-relaxed">
                         Contrairement aux plateformes opaques domiciliées à l'étranger, <strong>PariClair.fr</strong> est un outil d'analyse sportive conçu et développé en France, taillé pour les utilisateurs français. Notre approche croise forme récente, absences, météo du stade, cotes et probabilités avec une exigence constante de clarté et de transparence.
@@ -849,7 +1051,7 @@
     <div id="toast-box" class="hidden fixed bottom-5 right-5 z-50 bg-slate-900 border border-emerald-500/50 text-white text-xs font-semibold px-4 py-3 rounded-xl shadow-2xl"></div>
 
     <!-- Pied de page légal complet -->
-    <footer class="border-t border-slate-800/80 bg-slate-950/90 mt-10">
+    <footer class="fr-footer mt-10">
         <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-4 text-xs text-slate-400">
             <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div class="space-y-1">
