@@ -373,6 +373,9 @@
                     <p class="text-sm sm:text-base text-slate-300 leading-relaxed">
                         Contrairement aux plateformes opaques domiciliées à l'étranger, <strong>PariClair.fr</strong> est un outil d'analyse sportive conçu et développé en France, taillé pour les utilisateurs français. Notre approche croise forme récente, absences, météo du stade, cotes et probabilités avec une exigence constante de clarté et de transparence.
                     </p>
+                    <p class="text-xs text-slate-300 bg-slate-950/80 border border-emerald-500/30 rounded-2xl px-4 py-3 leading-relaxed">
+                        ⏱️ <strong>Affinage de dernière minute :</strong> Parce qu'une composition surprise, un forfait à l'échauffement ou une chute de cote peuvent tout changer, chaque pronostic publié à l'avance est indiqué comme <strong>provisoire</strong> puis <strong>automatiquement affiné ~45 minutes avant le coup d'envoi</strong> pour tenir compte d'un maximum de variables réelles (XI titulaires, derniers absents, météo du stade et cotes FR actualisées).
+                    </p>
                     <p class="text-xs text-slate-400 bg-slate-950/70 border border-slate-800/90 rounded-2xl px-4 py-3 leading-relaxed">
                         ⚖️ <strong>Transparence &amp; Jeu Responsable :</strong> Même avec des données recoupées en temps réel, le football comporte toujours une part d'aléa et d'incertitude. Les analyses statistiques sont fournies à titre informatif et ne garantissent aucun résultat sportif ou financier : pariez de façon responsable.
                     </p>
@@ -601,12 +604,20 @@
                         <button type="button" id="chip-SHARP" onclick="setQuickChip('SHARP')" class="px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-900 text-slate-300 border border-slate-800 hover:border-rose-500/40 cursor-pointer">📉 Chutes de Cote</button>
                         <button type="button" id="chip-GRADE_A" onclick="setQuickChip('GRADE_A')" class="px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-900 text-slate-300 border border-slate-800 hover:border-emerald-500/40 cursor-pointer">🛡️ Confiance A / A+</button>
                         <button type="button" id="chip-VALUE" onclick="setQuickChip('VALUE')" class="px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-900 text-slate-300 border border-slate-800 hover:border-sky-500/40 cursor-pointer">💎 Value</button>
+                        <button type="button" id="chip-REFINED" onclick="setQuickChip('REFINED')" class="px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-900 text-slate-300 border border-slate-800 hover:border-emerald-500/40 cursor-pointer">✅ Affinés</button>
                     </div>
-                    <select id="sort-matches" onchange="renderMatches()" class="bg-slate-900 border border-slate-700 rounded-xl px-3 py-1.5 text-xs font-semibold text-sky-300">
-                        <option value="KICKOFF_ASC">🕒 Début : Plus proche → Plus éloigné</option>
-                        <option value="KICKOFF_DESC">⏳ Début : Plus éloigné → Plus proche</option>
-                        <option value="CONFIDENCE">🛡️ Confiance IA : Meilleure note</option>
-                    </select>
+                    <div class="flex flex-wrap items-center gap-2">
+                        <select id="group-matches" onchange="renderMatches()" class="bg-slate-900 border border-slate-700 rounded-xl px-3 py-1.5 text-xs font-semibold text-emerald-300">
+                            <option value="SLOT" selected>🕒 Grouper par : Créneau horaire</option>
+                            <option value="LEAGUE">🏆 Grouper par : Compétition</option>
+                            <option value="NONE">📋 Sans groupement</option>
+                        </select>
+                        <select id="sort-matches" onchange="renderMatches()" class="bg-slate-900 border border-slate-700 rounded-xl px-3 py-1.5 text-xs font-semibold text-sky-300">
+                            <option value="KICKOFF_ASC">🕒 Début : Plus proche → Plus éloigné</option>
+                            <option value="KICKOFF_DESC">⏳ Début : Plus éloigné → Plus proche</option>
+                            <option value="CONFIDENCE">🛡️ Confiance IA : Meilleure note</option>
+                        </select>
+                    </div>
                 </div>
 
                 <div class="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
@@ -1405,7 +1416,7 @@
 
         function setQuickChip(chip) {
             ACTIVE_QUICK_CHIP = chip;
-            ["ALL", "FAV", "SHARP", "GRADE_A", "VALUE"].forEach(id => {
+            ["ALL", "FAV", "SHARP", "GRADE_A", "VALUE", "REFINED"].forEach(id => {
                 const el = document.getElementById("chip-" + id);
                 if (!el) return;
                 el.className = id === chip
@@ -2416,6 +2427,7 @@
                 if (ACTIVE_QUICK_CHIP === "FAV" && !favs.includes(m.fixture_id)) return false;
                 if (ACTIVE_QUICK_CHIP === "GRADE_A" && !["A+", "A"].includes(m.confidence_grade)) return false;
                 if (ACTIVE_QUICK_CHIP === "VALUE" && String(m.bet_profile || "").toLowerCase() !== "value" && Number(m.value_edge_pct || 0) < 3.0) return false;
+                if (ACTIVE_QUICK_CHIP === "REFINED" && getMatchRefinementStatus(m).isProvisional) return false;
                 if (ACTIVE_QUICK_CHIP === "SHARP") {
                     const op = m.opening_odds || {};
                     const cur = m.bookmaker_odds || {};
@@ -2440,7 +2452,7 @@
                 return;
             }
 
-            grid.innerHTML = list.map(m => {
+            const renderMatchCardHtml = (m) => {
                 const isLive = m.status_short === "LIVE";
                 const kellyU = Number(m.recommended_stake_units || 1.0);
                 const stake = (USER_BANKROLL * 0.01 * kellyU).toFixed(2);
@@ -2513,7 +2525,50 @@
                         </button>
                     </div>
                 </article>`;
-            }).join("");
+            };
+
+            const groupMode = document.getElementById("group-matches")?.value || "SLOT";
+            if (groupMode === "NONE") {
+                grid.innerHTML = list.map(renderMatchCardHtml).join("");
+                return;
+            }
+
+            const getTimeSlotGroup = (m) => {
+                if (m.status_short === "LIVE") return { key: "0_LIVE", label: "🔴 En direct maintenant" };
+                if (!m.kickoff) return { key: "9_OTHER", label: "📅 Horaire à confirmer" };
+                const d = new Date(m.kickoff);
+                if (isNaN(d.getTime())) return { key: "9_OTHER", label: "📅 Horaire à confirmer" };
+                const now = new Date();
+                const isToday = d.toDateString() === now.toDateString();
+                const h = d.getHours();
+                if (!isToday) {
+                    const dayLbl = d.toLocaleDateString("fr-FR", { weekday: "long", day: "2-digit", month: "2-digit" });
+                    return { key: "4_NEXT_" + d.toISOString().slice(0, 10), label: `📅 ${dayLbl.charAt(0).toUpperCase() + dayLbl.slice(1)}` };
+                }
+                if (h >= 6 && h < 17) return { key: "1_DAY", label: "☀️ Midi & Après-midi (avant 17h)" };
+                if (h >= 17 && h < 22) return { key: "2_EVENING", label: "🌆 Soirée (17h00 – 22h00)" };
+                return { key: "3_NIGHT", label: "🌙 Fin de soirée & Nuit (MLS / Amériques)" };
+            };
+
+            const groupsMap = new Map();
+            list.forEach(m => {
+                const gInfo = groupMode === "LEAGUE"
+                    ? { key: String(m.league || "Autres"), label: `🏆 ${m.league || "Autres compétitions"}` }
+                    : getTimeSlotGroup(m);
+                if (!groupsMap.has(gInfo.key)) {
+                    groupsMap.set(gInfo.key, { label: gInfo.label, items: [] });
+                }
+                groupsMap.get(gInfo.key).items.push(m);
+            });
+
+            const sortedGroups = [...groupsMap.entries()].sort((a, b) => a[0].localeCompare(b[0]));
+            grid.innerHTML = sortedGroups.map(([, grp]) => `
+                <div class="col-span-full flex items-center justify-between gap-2 pt-2 pb-1 border-b border-slate-800">
+                    <h3 class="text-xs sm:text-sm font-black text-white tracking-tight">${escapeHtml(grp.label)}</h3>
+                    <span class="px-2.5 py-0.5 rounded-full bg-slate-900 border border-slate-700 text-[10px] font-bold text-slate-400">${grp.items.length} match${grp.items.length > 1 ? "s" : ""}</span>
+                </div>
+                ${grp.items.map(renderMatchCardHtml).join("")}
+            `).join("");
         }
 
         function openMatchDetailModal(fixtureId) {
