@@ -15,31 +15,39 @@
             color: #0f172a;
         }
         .tricolore-bar {
-            background: linear-gradient(90deg, #1d4ed8 0%, #1d4ed8 33.33%, #ffffff 33.33%, #ffffff 66.66%, #e11d48 66.66%, #e11d48 100%);
+            background: linear-gradient(90deg, #000091 0%, #000091 33.33%, #ffffff 33.33%, #ffffff 66.66%, #e11d48 66.66%, #e11d48 100%);
         }
         .hero-glow {
-            background: radial-gradient(circle at 15% 15%, rgba(37, 99, 235, 0.08), transparent 45%),
-                        radial-gradient(circle at 85% 20%, rgba(16, 185, 129, 0.10), transparent 45%),
-                        radial-gradient(circle at 50% 90%, rgba(225, 29, 72, 0.05), transparent 50%);
+            background: radial-gradient(circle at 12% 15%, rgba(0, 0, 145, 0.06), transparent 45%),
+                        radial-gradient(circle at 88% 20%, rgba(225, 29, 72, 0.04), transparent 45%),
+                        radial-gradient(circle at 50% 95%, rgba(4, 120, 87, 0.04), transparent 50%);
+        }
+        .btn-fr-primary {
+            background-color: #000091;
+            color: #ffffff;
+        }
+        .btn-fr-primary:hover {
+            background-color: #1e3a8a;
         }
     </style>
 </head>
-<body class="antialiased selection:bg-blue-600 selection:text-white">
+<body class="antialiased selection:bg-blue-900 selection:text-white">
 
-    <!-- Liseré tricolore discret tout en haut -->
-    <div class="tricolore-bar h-1.5 w-full"></div>
+    <!-- Liseré tricolore fin (3px) -->
+    <div class="tricolore-bar h-1 w-full"></div>
 
-    <!-- Barre de navigation claire & lumineuse -->
-    <header class="sticky top-0 z-40 bg-white/90 backdrop-blur-md border-b border-slate-200/80">
+    <!-- Barre de navigation claire & sobre -->
+    <header class="sticky top-0 z-40 bg-white/95 backdrop-blur-md border-b border-slate-200">
         <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
             <div class="flex items-center gap-3">
-                <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-blue-700 to-emerald-500 flex items-center justify-center text-white font-black text-lg shadow-md shadow-blue-600/20">
+                <div class="relative w-10 h-10 rounded-xl bg-[#000091] flex items-center justify-center text-white font-black text-lg shadow-sm">
                     PC
+                    <span class="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-rose-600 border-2 border-white"></span>
                 </div>
                 <div>
                     <div class="flex items-center gap-2">
-                        <span class="font-black text-lg tracking-tight text-slate-900">Pari<span class="text-blue-700">Clair</span><span class="text-emerald-600">.fr</span></span>
-                        <span class="hidden sm:inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-blue-50 text-blue-700 border border-blue-200">
+                        <span class="font-black text-lg tracking-tight text-slate-900">Pari<span class="text-[#000091]">Clair</span><span class="text-rose-600">.fr</span></span>
+                        <span class="hidden sm:inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-blue-50 text-[#000091] border border-blue-200">
                             🇫🇷 100% FRANCE
                         </span>
                     </div>
@@ -48,34 +56,35 @@
             </div>
 
             <nav class="hidden md:flex items-center gap-6 text-sm font-semibold text-slate-600">
-                <a href="#pourquoi-fr" class="hover:text-blue-700 transition">Pourquoi 100% FR ?</a>
-                <a href="#methode" class="hover:text-blue-700 transition">La Méthode IA</a>
-                <a href="#tarifs" class="hover:text-blue-700 transition">Tarifs</a>
-                <a href="#faq" class="hover:text-blue-700 transition">Transparence</a>
+                <a href="#pourquoi-fr" class="hover:text-[#000091] transition">Pourquoi 100% FR ?</a>
+                <a href="#methode" class="hover:text-[#000091] transition">La Méthode IA</a>
+                <a href="#tarifs" class="hover:text-[#000091] transition">Tarifs</a>
+                <a href="#faq" class="hover:text-[#000091] transition">Transparence</a>
             </nav>
 
             <div class="flex items-center gap-2.5">
                 <a href="index.html" class="hidden sm:inline-block px-4 py-2 rounded-xl text-xs font-bold text-slate-700 hover:bg-slate-100 transition">
                     Connexion
                 </a>
-                <a href="index.html" class="px-4 py-2.5 rounded-xl bg-blue-700 hover:bg-blue-800 text-white font-extrabold text-xs shadow-lg shadow-blue-700/20 transition">
+                <a href="index.html" class="btn-fr-primary px-4 py-2.5 rounded-xl font-extrabold text-xs shadow-sm transition">
                     🎁 1 Fiche Gratuite / Jour
                 </a>
             </div>
         </div>
     </header>
 
-    <!-- HERO SECTION LUMINEUSE -->
-    <section class="hero-glow relative overflow-hidden pt-14 pb-20 sm:pt-20 sm:pb-28 border-b border-slate-200/80">
+    <!-- HERO SECTION LUMINEUSE & SOBRE -->
+    <section class="hero-glow relative overflow-hidden pt-14 pb-20 sm:pt-20 sm:pb-28 border-b border-slate-200">
         <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
             <div class="grid grid-cols-1 lg:grid-cols-12 gap-12 items-center">
                 <div class="lg:col-span-7 space-y-6">
-                    <div class="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white border border-blue-200 shadow-sm text-blue-800 text-xs font-extrabold">
-                        <span>🇫🇷</span> Conçu en France • Pensé pour le marché français • Compatible ANJ
+                    <div class="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white border border-slate-200 shadow-sm text-[#000091] text-xs font-extrabold">
+                        <span class="w-2 h-2 rounded-full bg-rose-600"></span>
+                        Conçu en France • Pensé pour le marché français • Compatible ANJ
                     </div>
 
                     <h1 class="text-4xl sm:text-5xl lg:text-6xl font-black tracking-tight text-slate-900 leading-[1.08]">
-                        L'IA football <span class="text-blue-700">100% française</span> taillée pour battre les <span class="text-emerald-600">bookmakers FR</span>.
+                        L'IA football <span class="text-[#000091]">100% française</span> taillée pour les <span class="underline decoration-rose-600 decoration-4 underline-offset-4">bookmakers FR</span>.
                     </h1>
 
                     <p class="text-base sm:text-lg text-slate-600 leading-relaxed max-w-2xl">
@@ -83,7 +92,7 @@
                     </p>
 
                     <div class="flex flex-wrap items-center gap-3.5 pt-2">
-                        <a href="index.html" class="px-7 py-4 rounded-2xl bg-gradient-to-r from-blue-700 to-blue-600 hover:from-blue-800 hover:to-blue-700 text-white font-black text-sm shadow-xl shadow-blue-700/25 transition">
+                        <a href="index.html" class="btn-fr-primary px-7 py-4 rounded-2xl font-black text-sm shadow-lg shadow-blue-900/15 transition">
                             🎁 Tester gratuitement (1 fiche offerte / jour)
                         </a>
                         <a href="#methode" class="px-6 py-4 rounded-2xl bg-white hover:bg-slate-50 border border-slate-300 text-slate-800 font-bold text-sm shadow-sm transition">
@@ -92,17 +101,17 @@
                     </div>
 
                     <div class="flex flex-wrap items-center gap-x-6 gap-y-2 pt-2 text-xs font-semibold text-slate-500">
-                        <span class="flex items-center gap-1.5"><span class="text-emerald-600 font-black">✓</span> 0 € pour essayer</span>
-                        <span class="flex items-center gap-1.5"><span class="text-emerald-600 font-black">✓</span> Cotes réelles bookmakers FR</span>
-                        <span class="flex items-center gap-1.5"><span class="text-emerald-600 font-black">✓</span> Bilan 100% vérifié &amp; figé avant coup d'envoi</span>
+                        <span class="flex items-center gap-1.5"><span class="text-emerald-700 font-black">✓</span> 0 € pour essayer</span>
+                        <span class="flex items-center gap-1.5"><span class="text-emerald-700 font-black">✓</span> Cotes réelles bookmakers FR</span>
+                        <span class="flex items-center gap-1.5"><span class="text-emerald-700 font-black">✓</span> Bilan 100% vérifié &amp; figé avant coup d'envoi</span>
                     </div>
                 </div>
 
-                <!-- Carte Aperçu Visuel (Mockup lumineux d'une fiche IA) -->
+                <!-- Carte Aperçu Visuel (Mockup lumineux & sobre) -->
                 <div class="lg:col-span-5">
-                    <div class="bg-white rounded-3xl p-6 shadow-2xl shadow-slate-900/10 border border-slate-200 space-y-4">
+                    <div class="bg-white rounded-3xl p-6 shadow-xl shadow-slate-900/5 border border-slate-200 space-y-4">
                         <div class="flex items-center justify-between border-b border-slate-100 pb-3">
-                            <span class="px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-[11px] font-black">⭐ SÉLECTION OFFICIELLE #1</span>
+                            <span class="px-2.5 py-1 rounded-full bg-blue-50 text-[#000091] border border-blue-200 text-[11px] font-black">⭐ SÉLECTION OFFICIELLE #1</span>
                             <span class="text-xs font-bold text-slate-500">Ligue 1 • France 🇫🇷</span>
                         </div>
 
@@ -111,36 +120,36 @@
                                 <p class="text-lg font-black text-slate-900">Paris SG vs Marseille</p>
                                 <p class="text-xs text-slate-500">Parc des Princes • Aujourd'hui 20h45</p>
                             </div>
-                            <span class="px-3 py-1 rounded-xl bg-blue-50 text-blue-700 border border-blue-200 font-black text-xs">Note A+</span>
+                            <span class="px-3 py-1 rounded-xl bg-slate-100 text-[#000091] border border-slate-200 font-black text-xs">Note A+</span>
                         </div>
 
-                        <div class="bg-emerald-50/80 border border-emerald-200 rounded-2xl p-4 flex items-center justify-between gap-3">
+                        <div class="bg-slate-50 border border-slate-200 rounded-2xl p-4 flex items-center justify-between gap-3">
                             <div>
-                                <p class="text-[11px] font-bold uppercase tracking-wide text-emerald-700">Pronostic Principal IA</p>
+                                <p class="text-[11px] font-bold uppercase tracking-wide text-slate-500">Pronostic Principal IA</p>
                                 <p class="text-base font-black text-slate-900 mt-0.5">🎯 Victoire Paris SG</p>
-                                <div class="flex items-center gap-2 mt-1 text-[11px] font-bold">
-                                    <span class="px-2 py-0.5 rounded bg-white text-blue-700 border border-blue-200">Value EV +6.4%</span>
-                                    <span class="px-2 py-0.5 rounded bg-amber-100 text-amber-800">⚡ Pinnacle -5.8%</span>
+                                <div class="flex items-center gap-2 mt-1.5 text-[11px] font-bold">
+                                    <span class="px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200">Value EV +6.4%</span>
+                                    <span class="px-2 py-0.5 rounded bg-rose-50 text-rose-700 border border-rose-200">⚡ Pinnacle -5.8%</span>
                                 </div>
                             </div>
                             <div class="text-right shrink-0">
-                                <span class="block px-3.5 py-2 rounded-xl bg-emerald-600 text-white font-black text-base shadow-md shadow-emerald-600/20">@1.68</span>
+                                <span class="block px-3.5 py-2 rounded-xl bg-[#000091] text-white font-black text-base shadow-sm">@1.68</span>
                                 <span class="block text-[10px] font-bold text-slate-500 mt-1">Cote moyenne FR</span>
                             </div>
                         </div>
 
                         <div class="grid grid-cols-3 gap-2 text-center text-xs">
                             <div class="bg-slate-50 border border-slate-200/80 rounded-xl p-2.5">
-                                <span class="block text-[10px] font-bold text-slate-400">Mise Kelly 1/4</span>
+                                <span class="block text-[10px] font-bold text-slate-500">Mise Kelly 1/4</span>
                                 <strong class="text-slate-900 font-black">1.25 U</strong>
                             </div>
                             <div class="bg-slate-50 border border-slate-200/80 rounded-xl p-2.5">
-                                <span class="block text-[10px] font-bold text-slate-400">xG Modèle</span>
+                                <span class="block text-[10px] font-bold text-slate-500">xG Modèle</span>
                                 <strong class="text-slate-900 font-black">2.15 - 0.88</strong>
                             </div>
                             <div class="bg-slate-50 border border-slate-200/80 rounded-xl p-2.5">
-                                <span class="block text-[10px] font-bold text-slate-400">Fiabilité</span>
-                                <strong class="text-amber-500 font-black">★★★★★</strong>
+                                <span class="block text-[10px] font-bold text-slate-500">Fiabilité</span>
+                                <strong class="text-amber-600 font-black">★★★★★</strong>
                             </div>
                         </div>
 
@@ -159,14 +168,14 @@
             <p class="text-xs font-extrabold uppercase tracking-widest text-slate-400">
                 100% compatible avec les cotes et marchés ouverts en France (agréés ANJ)
             </p>
-            <div class="flex flex-wrap items-center justify-center gap-3 sm:gap-5">
-                <span class="px-4 py-2 rounded-xl bg-slate-50 border border-slate-200 font-black text-slate-800 text-sm">Winamax</span>
-                <span class="px-4 py-2 rounded-xl bg-slate-50 border border-slate-200 font-black text-slate-800 text-sm">Betclic</span>
-                <span class="px-4 py-2 rounded-xl bg-slate-50 border border-slate-200 font-black text-slate-800 text-sm">Unibet</span>
-                <span class="px-4 py-2 rounded-xl bg-slate-50 border border-slate-200 font-black text-slate-800 text-sm">Parions Sport</span>
-                <span class="px-4 py-2 rounded-xl bg-slate-50 border border-slate-200 font-black text-slate-800 text-sm">PMU Sport</span>
-                <span class="px-4 py-2 rounded-xl bg-slate-50 border border-slate-200 font-black text-slate-800 text-sm">ZEbet</span>
-                <span class="px-4 py-2 rounded-xl bg-slate-50 border border-slate-200 font-black text-slate-800 text-sm">NetBet</span>
+            <div class="flex flex-wrap items-center justify-center gap-3 sm:gap-4">
+                <span class="px-4 py-2 rounded-xl bg-slate-50 border border-slate-200 font-extrabold text-slate-800 text-sm">Winamax</span>
+                <span class="px-4 py-2 rounded-xl bg-slate-50 border border-slate-200 font-extrabold text-slate-800 text-sm">Betclic</span>
+                <span class="px-4 py-2 rounded-xl bg-slate-50 border border-slate-200 font-extrabold text-slate-800 text-sm">Unibet</span>
+                <span class="px-4 py-2 rounded-xl bg-slate-50 border border-slate-200 font-extrabold text-slate-800 text-sm">Parions Sport</span>
+                <span class="px-4 py-2 rounded-xl bg-slate-50 border border-slate-200 font-extrabold text-slate-800 text-sm">PMU Sport</span>
+                <span class="px-4 py-2 rounded-xl bg-slate-50 border border-slate-200 font-extrabold text-slate-800 text-sm">ZEbet</span>
+                <span class="px-4 py-2 rounded-xl bg-slate-50 border border-slate-200 font-extrabold text-slate-800 text-sm">NetBet</span>
             </div>
         </div>
     </section>
@@ -175,7 +184,7 @@
     <section id="pourquoi-fr" class="py-20">
         <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-12">
             <div class="text-center max-w-3xl mx-auto space-y-3">
-                <span class="px-3 py-1 rounded-full bg-blue-50 border border-blue-200 text-blue-700 text-xs font-extrabold">🇫🇷 CONÇU EN FRANCE, POUR LES PARIEURS FRANÇAIS</span>
+                <span class="px-3 py-1 rounded-full bg-blue-50 border border-blue-200 text-[#000091] text-xs font-extrabold">🇫🇷 CONÇU EN FRANCE, POUR LES PARIEURS FRANÇAIS</span>
                 <h2 class="text-3xl sm:text-4xl font-black text-slate-900">Fini les outils étrangers inadaptés au marché français</h2>
                 <p class="text-sm sm:text-base text-slate-600">
                     La majorité des outils de pronostics sont domiciliés à l'étranger et proposent des handicaps asiatiques ou des cotes hors-marché impossibles à jouer en France. Nous avons construit exactement l'inverse.
@@ -184,7 +193,7 @@
 
             <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
                 <div class="bg-white rounded-3xl p-7 border border-slate-200 shadow-sm space-y-3">
-                    <div class="w-12 h-12 rounded-2xl bg-blue-50 text-blue-700 flex items-center justify-center text-2xl font-bold">🇫🇷</div>
+                    <div class="w-12 h-12 rounded-2xl bg-blue-50 text-[#000091] flex items-center justify-center text-2xl font-bold">🇫🇷</div>
                     <h3 class="text-lg font-black text-slate-900">Uniquement des marchés jouables en France</h3>
                     <p class="text-sm text-slate-600 leading-relaxed">
                         1N2, Double Chance, Plus/Moins de buts (0.5 à 5.5), Les 2 équipes marquent (BTTS) et Mi-Temps : chaque sélection existe réellement sur Winamax, Betclic, Unibet ou Parions Sport.
@@ -192,7 +201,7 @@
                 </div>
 
                 <div class="bg-white rounded-3xl p-7 border border-slate-200 shadow-sm space-y-3">
-                    <div class="w-12 h-12 rounded-2xl bg-emerald-50 text-emerald-700 flex items-center justify-center text-2xl font-bold">⚡</div>
+                    <div class="w-12 h-12 rounded-2xl bg-rose-50 text-rose-600 flex items-center justify-center text-2xl font-bold">⚡</div>
                     <h3 class="text-lg font-black text-slate-900">Détection des écarts Pinnacle vs Bookmakers FR</h3>
                     <p class="text-sm text-slate-600 leading-relaxed">
                         Notre moteur surveille les chutes de cotes professionnelles (Pinnacle/Betfair) et repère automatiquement quand les bookmakers français ont du retard à l'ajustement : c'est là que se trouvent les vrais <strong>Value Bets</strong>.
@@ -200,7 +209,7 @@
                 </div>
 
                 <div class="bg-white rounded-3xl p-7 border border-slate-200 shadow-sm space-y-3">
-                    <div class="w-12 h-12 rounded-2xl bg-rose-50 text-rose-700 flex items-center justify-center text-2xl font-bold">🛡️</div>
+                    <div class="w-12 h-12 rounded-2xl bg-emerald-50 text-emerald-700 flex items-center justify-center text-2xl font-bold">🛡️</div>
                     <h3 class="text-lg font-black text-slate-900">Transparence totale &amp; Bilan figé</h3>
                     <p class="text-sm text-slate-600 leading-relaxed">
                         Aucun pronostic modifié après le match : tout est verrouillé avant le coup d'envoi. Chaque matin à 09h00 (heure de Paris), le Top 10 Officiel et les 4 combinés sont figés dans le Bilan.
@@ -215,14 +224,14 @@
         <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-12">
             <div class="grid grid-cols-1 lg:grid-cols-12 gap-10 items-center">
                 <div class="lg:col-span-5 space-y-4">
-                    <span class="px-3 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs font-extrabold">🧠 MOTEUR STATISTIQUE PRO</span>
+                    <span class="px-3 py-1 rounded-full bg-slate-100 border border-slate-200 text-[#000091] text-xs font-extrabold">🧠 MOTEUR STATISTIQUE PRO</span>
                     <h2 class="text-3xl sm:text-4xl font-black text-slate-900 leading-tight">
                         Ce qui se passe sous le capot avant chaque match
                     </h2>
                     <p class="text-sm sm:text-base text-slate-600 leading-relaxed">
                         Plutôt que de parier à l'instinct, notre moteur croise plus de 15 variables objectives sur 21 ligues et coupes majeures (Ligue 1, Coupe de France, Ligue des Champions, Premier League, LaLiga, Serie A, Bundesliga...).
                     </p>
-                    <a href="index.html" class="inline-block px-6 py-3.5 rounded-2xl bg-slate-900 hover:bg-slate-800 text-white font-extrabold text-xs shadow-lg transition">
+                    <a href="index.html" class="btn-fr-primary inline-block px-6 py-3.5 rounded-2xl font-extrabold text-xs shadow-sm transition">
                         Voir les analyses du jour →
                     </a>
                 </div>
@@ -253,7 +262,7 @@
     <section id="tarifs" class="py-20">
         <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-12">
             <div class="text-center max-w-2xl mx-auto space-y-3">
-                <span class="px-3 py-1 rounded-full bg-amber-50 border border-amber-200 text-amber-800 text-xs font-extrabold">👑 FORMULES SANS ENGAGEMENT</span>
+                <span class="px-3 py-1 rounded-full bg-blue-50 border border-blue-200 text-[#000091] text-xs font-extrabold">👑 FORMULES SANS ENGAGEMENT</span>
                 <h2 class="text-3xl sm:text-4xl font-black text-slate-900">Commencez gratuitement, passez VIP quand vous voulez</h2>
                 <p class="text-sm text-slate-600">Testez l'outil avec <strong>1 fiche détaillée offerte chaque jour</strong>, sans carte bancaire.</p>
             </div>
@@ -275,7 +284,7 @@
 
                 <div class="bg-white border border-slate-200 rounded-3xl p-6 flex flex-col justify-between space-y-5 shadow-sm">
                     <div class="space-y-3">
-                        <span class="text-xs font-extrabold text-blue-700 uppercase">Test Week-end</span>
+                        <span class="text-xs font-extrabold text-[#000091] uppercase">Test Week-end</span>
                         <h3 class="text-xl font-black text-slate-900">Pass 7 Jours</h3>
                         <p class="text-3xl font-black text-slate-900">6,90 € <span class="text-xs font-semibold text-slate-400">/ 7j</span></p>
                         <ul class="space-y-2 text-xs text-slate-600 pt-2">
@@ -284,15 +293,15 @@
                             <li>✓ Salons Tipster VIP inclus</li>
                         </ul>
                     </div>
-                    <a href="index.html" class="w-full py-3 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-800 border border-blue-200 font-extrabold text-xs text-center transition">Choisir 7 Jours</a>
+                    <a href="index.html" class="w-full py-3 rounded-xl bg-blue-50 hover:bg-blue-100 text-[#000091] border border-blue-200 font-extrabold text-xs text-center transition">Choisir 7 Jours</a>
                 </div>
 
-                <div class="relative bg-white border-2 border-blue-600 rounded-3xl p-6 flex flex-col justify-between space-y-5 shadow-xl shadow-blue-600/10">
-                    <div class="absolute -top-3 left-1/2 -translate-x-1/2 px-3 py-0.5 rounded-full bg-blue-700 text-white text-[10px] font-black uppercase tracking-wide">
+                <div class="relative bg-white border-2 border-[#000091] rounded-3xl p-6 flex flex-col justify-between space-y-5 shadow-xl shadow-blue-900/10">
+                    <div class="absolute -top-3 left-1/2 -translate-x-1/2 px-3 py-0.5 rounded-full bg-[#000091] text-white text-[10px] font-black uppercase tracking-wide">
                         ⭐ Le plus choisi
                     </div>
                     <div class="space-y-3 pt-1">
-                        <span class="text-xs font-extrabold text-emerald-700 uppercase">Liberté</span>
+                        <span class="text-xs font-extrabold text-[#000091] uppercase">Liberté</span>
                         <h3 class="text-xl font-black text-slate-900">Pass 1 Mois</h3>
                         <p class="text-3xl font-black text-slate-900">19,90 € <span class="text-xs font-semibold text-slate-400">/ mois</span></p>
                         <ul class="space-y-2 text-xs text-slate-700 pt-2">
@@ -301,12 +310,15 @@
                             <li>✓ Mises Kelly 1/4 &amp; Communauté VIP</li>
                         </ul>
                     </div>
-                    <a href="index.html" class="w-full py-3 rounded-xl bg-blue-700 hover:bg-blue-800 text-white font-black text-xs text-center shadow-lg shadow-blue-700/25 transition">Devenir Membre VIP</a>
+                    <a href="index.html" class="btn-fr-primary w-full py-3 rounded-xl font-black text-xs text-center shadow-sm transition">Devenir Membre VIP</a>
                 </div>
 
-                <div class="bg-white border border-slate-200 rounded-3xl p-6 flex flex-col justify-between space-y-5 shadow-sm">
+                <div class="relative bg-white border border-slate-200 rounded-3xl p-6 flex flex-col justify-between space-y-5 shadow-sm">
+                    <div class="absolute -top-3 right-5 px-2.5 py-0.5 rounded-full bg-rose-600 text-white text-[10px] font-black uppercase">
+                        -38%
+                    </div>
                     <div class="space-y-3">
-                        <span class="text-xs font-extrabold text-emerald-700 uppercase">Économie -16% à -38%</span>
+                        <span class="text-xs font-extrabold text-slate-500 uppercase">Saison complète</span>
                         <h3 class="text-xl font-black text-slate-900">3 Mois / Annuel</h3>
                         <p class="text-3xl font-black text-slate-900">49,90 € <span class="text-xs font-semibold text-slate-400">/ 3 mois</span></p>
                         <ul class="space-y-2 text-xs text-slate-600 pt-2">
@@ -315,25 +327,25 @@
                             <li>✓ Priorité sur les évolutions IA</li>
                         </ul>
                     </div>
-                    <a href="index.html" class="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-xs text-center transition">Voir toutes les offres</a>
+                    <a href="index.html" class="w-full py-3 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-extrabold text-xs text-center transition">Voir toutes les offres</a>
                 </div>
             </div>
         </div>
     </section>
 
-    <!-- BANNIERE FINALE + JEU RESPONSABLE -->
-    <section id="faq" class="py-16 bg-slate-900 text-white">
+    <!-- BANNIERE FINALE + JEU RESPONSABLE (Bleu Nuit Français) -->
+    <section id="faq" class="py-16 bg-[#0b1942] text-white">
         <div class="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 text-center space-y-6">
             <h2 class="text-3xl sm:text-4xl font-black">Prêt à passer à une analyse football 100% française ?</h2>
             <p class="text-sm sm:text-base text-slate-300 max-w-2xl mx-auto">
                 Créez votre compte gratuit en 20 secondes et débloquez votre première fiche détaillée du jour dès maintenant.
             </p>
             <div class="pt-1">
-                <a href="index.html" class="inline-block px-8 py-4 rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-sm shadow-xl shadow-emerald-500/20 transition">
+                <a href="index.html" class="inline-block px-8 py-4 rounded-2xl bg-white hover:bg-slate-100 text-[#000091] font-black text-sm shadow-lg transition">
                     🚀 Accéder à la plateforme
                 </a>
             </div>
-            <p class="text-[11px] text-slate-400 max-w-3xl mx-auto pt-4 border-t border-slate-800 leading-relaxed">
+            <p class="text-[11px] text-slate-300/80 max-w-3xl mx-auto pt-4 border-t border-white/15 leading-relaxed">
                 ⚖️ <strong>Jeu Responsable &amp; Protection des Mineurs (-18 ans) :</strong> PariClair.fr est un outil indépendant d'analyse statistique sportive et ne prend aucun pari. Les probabilités ne garantissent aucun gain. Jouer comporte des risques : endettement, isolement, dépendance. Pour être aidé, appelez le <strong>09 74 75 13 13</strong> (appel non surtaxé) ou consultez <strong>joueurs-info-service.fr</strong>.
             </p>
         </div>
