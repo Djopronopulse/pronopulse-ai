@@ -1,6 +1,6 @@
 <!-- ==================== [DEBUT BLOC 1 : EN-TETE, STYLES & NAVIGATION] ==================== -->
 <!DOCTYPE html>
-<html lang="fr">
+<html lang="fr" class="theme-light">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -11,199 +11,232 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
     <style>
-        /* ==================== THEME CLAIR & SOBRE 100% FRANCE (60/30/10) ==================== */
         body {
             font-family: 'Inter', sans-serif;
-            background: #f8fafc !important;
-            color: #0f172a !important;
+            transition: background-color 0.2s ease, color 0.2s ease;
         }
         .tricolore-bar {
             background: linear-gradient(90deg, #000091 0%, #000091 33.33%, #ffffff 33.33%, #ffffff 66.66%, #e11d48 66.66%, #e11d48 100%);
         }
-        .glass-panel {
+
+        /* ==================== 1. MODE CLAIR & SOBRE 100% FRANCE ==================== */
+        html.theme-light body {
+            background: #f8fafc !important;
+            color: #0f172a !important;
+        }
+        html.theme-light .glass-panel {
             background: #ffffff !important;
             backdrop-filter: blur(12px);
             border: 1px solid #e2e8f0 !important;
             box-shadow: 0 4px 20px rgba(15, 23, 42, 0.04);
         }
-        header.glass-panel {
+        html.theme-light header.glass-panel {
             background: rgba(255, 255, 255, 0.96) !important;
             border-bottom: 1px solid #e2e8f0 !important;
             box-shadow: 0 1px 6px rgba(15, 23, 42, 0.04);
         }
-
-        /* Surfaces sombres -> Surfaces claires lumineuses (Blanc & Gris très doux) */
-        .bg-slate-950,
-        .bg-slate-950\/95,
-        .bg-slate-950\/90,
-        .bg-slate-950\/85,
-        .bg-slate-950\/80,
-        .bg-slate-950\/70 {
+        html.theme-light .bg-slate-950,
+        html.theme-light .bg-slate-950\/95,
+        html.theme-light .bg-slate-950\/90,
+        html.theme-light .bg-slate-950\/85,
+        html.theme-light .bg-slate-950\/80,
+        html.theme-light .bg-slate-950\/70 {
             background-color: #f8fafc !important;
         }
-        .bg-slate-900,
-        .bg-slate-900\/95,
-        .bg-slate-900\/90,
-        .bg-slate-900\/85,
-        .bg-slate-900\/80,
-        .bg-slate-900\/70,
-        .bg-slate-900\/60 {
+        html.theme-light .bg-slate-900,
+        html.theme-light .bg-slate-900\/95,
+        html.theme-light .bg-slate-900\/90,
+        html.theme-light .bg-slate-900\/85,
+        html.theme-light .bg-slate-900\/80,
+        html.theme-light .bg-slate-900\/70,
+        html.theme-light .bg-slate-900\/60 {
             background-color: #ffffff !important;
         }
-        .bg-slate-800 {
+        html.theme-light .bg-slate-800 {
             background-color: #f1f5f9 !important;
             color: #0f172a !important;
         }
-        .hover\:bg-slate-700:hover,
-        .hover\:bg-slate-800:hover {
+        html.theme-light .hover\:bg-slate-700:hover,
+        html.theme-light .hover\:bg-slate-800:hover {
             background-color: #e2e8f0 !important;
         }
-        .bg-gradient-to-br,
-        .bg-gradient-to-r,
-        .bg-gradient-to-b {
+        html.theme-light .bg-gradient-to-br,
+        html.theme-light .bg-gradient-to-r,
+        html.theme-light .bg-gradient-to-b {
             --tw-gradient-from: #ffffff !important;
             --tw-gradient-via: #f8fafc !important;
             --tw-gradient-to: #f1f5f9 !important;
         }
-        /* Conserve le contraste des boutons principaux bleu France (#000091) */
-        button.bg-emerald-500,
-        a.bg-emerald-500,
-        .bg-emerald-500.text-slate-950 {
+        html.theme-light button.bg-emerald-500,
+        html.theme-light a.bg-emerald-500,
+        html.theme-light .bg-emerald-500.text-slate-950,
+        html.theme-light button.bg-amber-500,
+        html.theme-light .bg-amber-500.text-slate-950,
+        html.theme-light button.bg-teal-400,
+        html.theme-light .bg-teal-400.text-slate-950 {
             background-color: #000091 !important;
             color: #ffffff !important;
         }
-        button.bg-emerald-500:hover,
-        a.bg-emerald-500:hover {
+        html.theme-light button.bg-emerald-500:hover,
+        html.theme-light a.bg-emerald-500:hover,
+        html.theme-light button.bg-amber-500:hover {
             background-color: #1e3a8a !important;
             color: #ffffff !important;
         }
-        /* Boutons / badges ambre & teal -> sobres et lisibles */
-        button.bg-amber-500,
-        .bg-amber-500.text-slate-950 {
-            background-color: #000091 !important;
-            color: #ffffff !important;
-        }
-        button.bg-amber-500:hover {
-            background-color: #1e3a8a !important;
-        }
-        button.bg-teal-400,
-        .bg-teal-400.text-slate-950 {
-            background-color: #000091 !important;
-            color: #ffffff !important;
-        }
-        button.bg-sky-500 {
+        html.theme-light button.bg-sky-500 {
             background-color: #1d4ed8 !important;
             color: #ffffff !important;
         }
-        button.bg-rose-500 {
+        html.theme-light button.bg-rose-500 {
             background-color: #e11d48 !important;
             color: #ffffff !important;
         }
-        /* Badges cotes (span.bg-emerald-500) -> Bleu France profond avec texte blanc */
-        span.bg-emerald-500,
-        span.bg-sky-500,
-        span.bg-amber-500,
-        span.bg-purple-400 {
+        html.theme-light span.bg-emerald-500,
+        html.theme-light span.bg-sky-500,
+        html.theme-light span.bg-amber-500,
+        html.theme-light span.bg-purple-400 {
             background-color: #000091 !important;
             color: #ffffff !important;
         }
-
-        /* Fonds de modales : voile translucide sobre */
-        #auth-modal,
-        #match-detail-modal,
-        #legal-modal {
+        html.theme-light #auth-modal,
+        html.theme-light #match-detail-modal,
+        html.theme-light #legal-modal {
             background-color: rgba(15, 23, 42, 0.52) !important;
         }
-        /* Voile de floutage Bilan non-VIP */
-        .bg-slate-950\/55 {
+        html.theme-light .bg-slate-950\/55 {
             background-color: rgba(255, 255, 255, 0.78) !important;
         }
-
-        /* Bordures douces */
-        .border-slate-800,
-        .border-slate-800\/80,
-        .border-slate-800\/90,
-        .border-slate-700,
-        .border-slate-700\/80 {
+        html.theme-light .border-slate-800,
+        html.theme-light .border-slate-800\/80,
+        html.theme-light .border-slate-800\/90,
+        html.theme-light .border-slate-700,
+        html.theme-light .border-slate-700\/80 {
             border-color: #e2e8f0 !important;
         }
-        .border-emerald-500\/40,
-        .border-emerald-500\/35,
-        .border-emerald-500\/30,
-        .border-emerald-500\/25,
-        .border-emerald-500\/20 {
+        html.theme-light .border-emerald-500\/40,
+        html.theme-light .border-emerald-500\/35,
+        html.theme-light .border-emerald-500\/30,
+        html.theme-light .border-emerald-500\/25,
+        html.theme-light .border-emerald-500\/20 {
             border-color: #cbd5e1 !important;
         }
-
-        /* Textes lisibles sur fond clair */
-        .text-white {
-            color: #0f172a !important;
-        }
-        .text-slate-200,
-        .text-slate-300 {
-            color: #334155 !important;
-        }
-        .text-slate-400 {
-            color: #64748b !important;
-        }
-        .text-emerald-300,
-        .text-emerald-400 {
-            color: #047857 !important;
-        }
-        .text-sky-300,
-        .text-sky-400,
-        .text-teal-300,
-        .text-indigo-300,
-        .text-purple-300 {
-            color: #000091 !important;
-        }
-        .text-amber-300,
-        .text-amber-200 {
-            color: #b45309 !important;
-        }
-        .text-rose-300,
-        .text-rose-400,
-        .text-rose-200 {
-            color: #be123c !important;
-        }
-        .hover\:text-white:hover {
-            color: #000091 !important;
-        }
-
-        /* Inputs & Selects propres en mode clair */
-        input, select {
+        html.theme-light .text-white { color: #0f172a !important; }
+        html.theme-light .text-slate-200,
+        html.theme-light .text-slate-300 { color: #334155 !important; }
+        html.theme-light .text-slate-400 { color: #64748b !important; }
+        html.theme-light .text-emerald-300,
+        html.theme-light .text-emerald-400 { color: #047857 !important; }
+        html.theme-light .text-sky-300,
+        html.theme-light .text-sky-400,
+        html.theme-light .text-teal-300,
+        html.theme-light .text-indigo-300,
+        html.theme-light .text-purple-300 { color: #000091 !important; }
+        html.theme-light .text-amber-300,
+        html.theme-light .text-amber-200 { color: #b45309 !important; }
+        html.theme-light .text-rose-300,
+        html.theme-light .text-rose-400,
+        html.theme-light .text-rose-200 { color: #be123c !important; }
+        html.theme-light .hover\:text-white:hover { color: #000091 !important; }
+        html.theme-light input,
+        html.theme-light select {
             background-color: #ffffff !important;
             color: #0f172a !important;
             border-color: #cbd5e1 !important;
         }
-        input::placeholder {
-            color: #94a3b8 !important;
-        }
-
-        /* Toast & Bannière LIVE Favoris */
-        #toast-box {
-            background-color: #0b1942 !important;
-            color: #ffffff !important;
-            border-color: #1e3a8a !important;
-        }
-        #live-fav-alert-banner {
+        html.theme-light input::placeholder { color: #94a3b8 !important; }
+        html.theme-light #live-fav-alert-banner {
             background-color: #ffffff !important;
             color: #0f172a !important;
             border-color: #fecdd3 !important;
         }
 
-        /* Exceptions explicites pour éléments qui DOIVENT garder texte blanc sur fond foncé */
+        /* ==================== 2. MODE SOMBRE BLEU NUIT FRANÇAIS (SOBRE & LISIBLE) ==================== */
+        html.theme-dark body {
+            background: linear-gradient(180deg, #060d24 0%, #0b1636 50%, #060d24 100%) !important;
+            color: #f8fafc !important;
+        }
+        html.theme-dark .glass-panel {
+            background: rgba(13, 25, 58, 0.86) !important;
+            backdrop-filter: blur(14px);
+            border: 1px solid rgba(96, 165, 250, 0.18) !important;
+            box-shadow: 0 8px 30px rgba(2, 6, 23, 0.35);
+        }
+        html.theme-dark header.glass-panel {
+            background: rgba(7, 15, 40, 0.94) !important;
+            border-bottom: 1px solid rgba(96, 165, 250, 0.2) !important;
+        }
+        html.theme-dark .bg-slate-950,
+        html.theme-dark .bg-slate-950\/95,
+        html.theme-dark .bg-slate-950\/90,
+        html.theme-dark .bg-slate-950\/85,
+        html.theme-dark .bg-slate-950\/80,
+        html.theme-dark .bg-slate-950\/70 {
+            background-color: rgba(8, 17, 43, 0.92) !important;
+        }
+        html.theme-dark .bg-slate-900,
+        html.theme-dark .bg-slate-900\/95,
+        html.theme-dark .bg-slate-900\/90,
+        html.theme-dark .bg-slate-900\/85,
+        html.theme-dark .bg-slate-900\/80,
+        html.theme-dark .bg-slate-900\/70,
+        html.theme-dark .bg-slate-900\/60 {
+            background-color: rgba(16, 31, 71, 0.88) !important;
+        }
+        html.theme-dark .bg-slate-800 {
+            background-color: #162a5c !important;
+            color: #f8fafc !important;
+        }
+        html.theme-dark .hover\:bg-slate-700:hover,
+        html.theme-dark .hover\:bg-slate-800:hover {
+            background-color: #1e3a8a !important;
+        }
+        html.theme-dark .border-slate-800,
+        html.theme-dark .border-slate-800\/80,
+        html.theme-dark .border-slate-800\/90,
+        html.theme-dark .border-slate-700,
+        html.theme-dark .border-slate-700\/80 {
+            border-color: rgba(96, 165, 250, 0.2) !important;
+        }
+        /* Boutons & badges principaux en Bleu France lumineux */
+        html.theme-dark button.bg-emerald-500,
+        html.theme-dark a.bg-emerald-500,
+        html.theme-dark .bg-emerald-500.text-slate-950,
+        html.theme-dark button.bg-teal-400,
+        html.theme-dark .bg-teal-400.text-slate-950 {
+            background-color: #2563eb !important;
+            color: #ffffff !important;
+        }
+        html.theme-dark button.bg-emerald-500:hover,
+        html.theme-dark a.bg-emerald-500:hover {
+            background-color: #3b82f6 !important;
+        }
+        html.theme-dark span.bg-emerald-500 {
+            background-color: #2563eb !important;
+            color: #ffffff !important;
+        }
+        html.theme-dark .text-slate-900 { color: #f8fafc !important; }
+        html.theme-dark .text-\[\#000091\] { color: #93c5fd !important; }
+        html.theme-dark input,
+        html.theme-dark select {
+            background-color: #091332 !important;
+            color: #f8fafc !important;
+            border-color: rgba(96, 165, 250, 0.28) !important;
+        }
+
+        /* ==================== COMMUN AUX DEUX MODES ==================== */
+        #toast-box {
+            background-color: #0b1942 !important;
+            color: #ffffff !important;
+            border-color: #2563eb !important;
+        }
         .fr-logo-box,
         .fr-logo-box *,
-        .btn-fr-white-text,
         button.bg-purple-500 {
             color: #ffffff !important;
         }
-
-        /* Footer Bleu Nuit Français (ancre sobre) */
         footer.fr-footer {
-            background-color: #0b1942 !important;
-            border-top: 1px solid #1e3a8a !important;
+            background-color: #071230 !important;
+            border-top: 1px solid rgba(96, 165, 250, 0.2) !important;
             color: #cbd5e1 !important;
         }
         footer.fr-footer .text-slate-200,
@@ -219,7 +252,6 @@
         footer.fr-footer button:hover {
             background-color: rgba(255, 255, 255, 0.16) !important;
         }
-
         .live-pulse {
             animation: pulse-ring 1.6s cubic-bezier(0.24, 0, 0.38, 1) infinite;
         }
@@ -288,6 +320,10 @@
                 <span id="daily-quota-pill" class="hidden lg:inline-flex items-center px-2.5 py-1 rounded-full text-[10px] font-extrabold bg-slate-900 border border-slate-700 text-amber-300">
                     🎁 1 fiche / jour
                 </span>
+                <button type="button" id="btn-theme-toggle" onclick="toggleSiteTheme()" title="Basculer Mode Clair / Mode Sombre FR" class="px-2.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-bold text-slate-200 transition flex items-center gap-1 cursor-pointer">
+                    <span id="theme-toggle-icon">🌙</span>
+                    <span id="theme-toggle-label" class="hidden xl:inline">Sombre</span>
+                </button>
                 <button type="button" id="btn-live-alerts" onclick="toggleLiveAlerts()" title="Alertes buts uniquement sur vos matchs favoris" class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold text-slate-200 transition flex items-center gap-1.5 cursor-pointer">
                     <span id="live-alert-icon">🔕</span>
                     <span class="hidden sm:inline">Alertes Favoris</span>
@@ -4134,7 +4170,27 @@
             evaluateFavoriteLiveAlerts(false);
         }
 
+        function applySiteTheme(mode) {
+            const isDark = mode === "dark";
+            const root = document.documentElement;
+            root.classList.toggle("theme-dark", isDark);
+            root.classList.toggle("theme-light", !isDark);
+            const iconEl = document.getElementById("theme-toggle-icon");
+            const lblEl = document.getElementById("theme-toggle-label");
+            if (iconEl) iconEl.textContent = isDark ? "☀️" : "🌙";
+            if (lblEl) lblEl.textContent = isDark ? "Clair" : "Sombre";
+        }
+
+        function toggleSiteTheme() {
+            const currentlyDark = document.documentElement.classList.contains("theme-dark");
+            const nextMode = currentlyDark ? "light" : "dark";
+            safeSetStorage("pp_site_theme", nextMode);
+            applySiteTheme(nextMode);
+            showToast(nextMode === "dark" ? "Mode Sombre Bleu Nuit FR activé." : "Mode Clair FR activé.");
+        }
+
         window.addEventListener("DOMContentLoaded", () => {
+            applySiteTheme(safeGetStorage("pp_site_theme") || "light");
             const yearEl = document.getElementById("legal-year");
             if (yearEl) yearEl.textContent = String(new Date().getFullYear());
             const favBadge = document.getElementById("fav-count-badge");
