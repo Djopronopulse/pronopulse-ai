@@ -333,7 +333,10 @@
                 </div>
 
                 <div class="space-y-2">
-                    <h3 class="text-sm font-extrabold text-white">📌 Sélections Individuelles du Jour (Date du jour uniquement)</h3>
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <h3 class="text-sm font-extrabold text-white">⭐ Top 10 Sélections Officielles du Jour (Mix Sécurité &amp; Value • Cotes @1.45–2.35)</h3>
+                        <span class="text-[11px] text-emerald-300 font-semibold">Seules ces sélections alimentent le Bilan Officiel</span>
+                    </div>
                     <div id="selections-list" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
                 </div>
             </div>
@@ -399,6 +402,10 @@
                         <p class="text-xs text-slate-400">Suivi strictement limité aux compétitions officielles ScoreMind AI, avec séparation des Combinés (09h00) et des Simples IA.</p>
                     </div>
                     <div class="flex flex-wrap items-center gap-2 text-xs">
+                        <select id="history-filter-scope" onchange="renderHistoryTab()" class="bg-slate-950 border border-emerald-500/40 rounded-xl px-3 py-2 text-emerald-300 font-bold">
+                            <option value="OFFICIAL" selected>🎯 Sélections Officielles (Top 10/jour)</option>
+                            <option value="ALL">🌐 Tous les matchs analysés</option>
+                        </select>
                         <select id="history-filter-period" onchange="renderHistoryTab()" class="bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white font-semibold">
                             <option value="ALL">📅 Tout l'historique</option>
                             <option value="7D">🗓️ 7 derniers jours</option>
@@ -1583,6 +1590,11 @@
                     }
                 } catch (e) {}
             }
+            // Sécurité : en production (Supabase actif), ne jamais faire confiance au localStorage pour les droits VIP/Admin
+            if (sbClient && !isSandboxedPreview()) {
+                safeSetStorage("pp_session_user", "");
+                return;
+            }
             try {
                 const raw = safeGetStorage("pp_session_user");
                 if (raw) {
@@ -1668,6 +1680,10 @@
                 } catch (e) {}
             }
 
+            if (sbClient && !isSandboxedPreview()) {
+                showToast("Authentification impossible pour le moment. Vérifiez votre connexion ou vos identifiants.");
+                return;
+            }
             const isAdmin = (email.toLowerCase() === "admin@scoremind.ai" || email.toLowerCase() === "admin@pronopulse.ai");
             applyUserSession({
                 email,
@@ -2715,10 +2731,10 @@
 
             GENERATED_COMBOS = combosToDisplay;
 
-            renderComboCard("conf-combo-container", "conf-combo-badge", combosToDisplay.conf, 0.05);
-            renderComboCard("safe-combo-container", "safe-combo-badge", combosToDisplay.safe, 0.05);
-            renderComboCard("goals-combo-container", "goals-combo-badge", combosToDisplay.goals, 0.03);
-            renderComboCard("mix-combo-container", "mix-combo-badge", combosToDisplay.mix, 0.025);
+            renderComboCard("conf-combo-container", "conf-combo-badge", combosToDisplay.conf, 0.02);
+            renderComboCard("safe-combo-container", "safe-combo-badge", combosToDisplay.safe, 0.02);
+            renderComboCard("goals-combo-container", "goals-combo-badge", combosToDisplay.goals, 0.01);
+            renderComboCard("mix-combo-container", "mix-combo-badge", combosToDisplay.mix, 0.01);
 
             const todayKey = getTodayDayKey();
             const toLocalDayStr = (iso) => {
@@ -2727,29 +2743,46 @@
                 if (isNaN(d.getTime())) return "";
                 return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
             };
-            const todaySelectionsPool = activePool.filter(m => {
-                if (m.status_short === "LIVE") return true;
-                return toLocalDayStr(m.kickoff) === todayKey;
-            });
+
+            const officialLocked = activePool
+                .filter(m => m.is_official_selection)
+                .sort((a, b) => Number(a.official_selection_rank || 99) - Number(b.official_selection_rank || 99));
+
+            const eligiblePool = activePool
+                .filter(m => m.official_selection_eligible || (["A+", "A"].includes(m.confidence_grade) && !(m.no_bet_warning && m.no_bet_warning.is_trap) && Number(m.bookmaker_odd || 0) >= 1.45 && Number(m.bookmaker_odd || 0) <= 2.35))
+                .sort((a, b) => (Number(b.expected_value_pct || 0) * 2 + Number(b.confidence_score || 0)) - (Number(a.expected_value_pct || 0) * 2 + Number(a.confidence_score || 0)));
+
+            const todayFallback = activePool.filter(m => m.status_short === "LIVE" || toLocalDayStr(m.kickoff) === todayKey);
+            const top10Pool = (officialLocked.length > 0 ? officialLocked : (eligiblePool.length > 0 ? eligiblePool : todayFallback)).slice(0, 10);
 
             const selList = document.getElementById("selections-list");
             if (selList) {
-                if (!todaySelectionsPool.length) {
-                    selList.innerHTML = `<div class="col-span-full glass-panel rounded-2xl p-6 text-center text-xs text-slate-400">Aucun match programmé sur la date du jour (${escapeHtml(todayKey)}) dans les sélections actives.</div>`;
+                if (!top10Pool.length) {
+                    selList.innerHTML = `<div class="col-span-full glass-panel rounded-2xl p-6 text-center text-xs text-slate-400">Aucune sélection officielle disponible pour le cycle en cours (${escapeHtml(todayKey)}).</div>`;
                 } else {
-                    selList.innerHTML = todaySelectionsPool.slice(0, 8).map(m => `
-                        <div class="glass-panel rounded-2xl p-4 flex items-center justify-between gap-3 border-slate-800">
-                            <div>
-                                <div class="text-[11px] text-slate-400">${escapeHtml(m.league)} • <span class="text-emerald-300 font-semibold">${escapeHtml(formatMatchScheduleText(m))}</span> • Confiance <strong class="text-emerald-300">${escapeHtml(m.confidence_grade || "B")}</strong></div>
-                                <div class="font-extrabold text-sm text-white">${escapeHtml(m.home_team)} vs ${escapeHtml(m.away_team)}</div>
-                                <div class="text-xs text-emerald-300 font-bold mt-0.5">${escapeHtml(m.recommended_pick || "Analyse IA")}</div>
+                    selList.innerHTML = top10Pool.map((m, idx) => {
+                        const rankNum = m.official_selection_rank || (idx + 1);
+                        const evVal = Number(m.expected_value_pct ?? m.value_edge_pct ?? 0);
+                        const evTag = evVal > 0 ? `<span class="px-1.5 py-0.5 rounded bg-sky-500/20 text-sky-300 font-extrabold text-[10px]">EV +${evVal.toFixed(1)}%</span>` : "";
+                        const profTag = m.bet_profile ? `<span class="px-1.5 py-0.5 rounded text-[10px] font-extrabold ${String(m.bet_profile).toLowerCase() === 'value' ? 'bg-amber-500/20 text-amber-300' : 'bg-emerald-500/15 text-emerald-300'}">${escapeHtml(m.bet_profile)}</span>` : "";
+                        return `
+                        <div class="glass-panel rounded-2xl p-4 flex items-center justify-between gap-3 border-emerald-500/25">
+                            <div class="min-w-0">
+                                <div class="flex flex-wrap items-center gap-1.5 text-[11px] text-slate-400">
+                                    <span class="px-2 py-0.5 rounded-full bg-amber-500/20 border border-amber-500/40 text-amber-300 font-black text-[10px]">⭐ #${rankNum}</span>
+                                    ${profTag}
+                                    ${evTag}
+                                    <span class="truncate">${escapeHtml(m.league)} • <span class="text-emerald-300 font-semibold">${escapeHtml(formatMatchScheduleText(m))}</span></span>
+                                </div>
+                                <div class="font-extrabold text-sm text-white mt-1 truncate">${escapeHtml(m.home_team)} vs ${escapeHtml(m.away_team)}</div>
+                                <div class="text-xs text-emerald-300 font-bold mt-0.5 truncate">🎯 ${escapeHtml(m.recommended_pick || "Analyse IA")}</div>
                             </div>
                             <div class="text-right shrink-0 space-y-1.5">
                                 <div class="px-3 py-1 rounded-xl bg-emerald-500/15 border border-emerald-500/30 font-black text-emerald-300 text-xs">@ ${Number(m.bookmaker_odd || 1.65).toFixed(2)}</div>
                                 <button type="button" onclick="openMatchDetailModal(${m.fixture_id})" class="block w-full px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-[10px] font-bold text-white cursor-pointer">📋 Analyse</button>
                             </div>
-                        </div>
-                    `).join("");
+                        </div>`;
+                    }).join("");
                 }
             }
         }
@@ -2787,7 +2820,7 @@
             showToast("Bilan remis à 0 à compter de maintenant.");
         }
 
-        function evaluatePickAgainstScore(pickStr, homeTeam, awayTeam, goalsHome, goalsAway) {
+        function evaluatePickAgainstScore(pickStr, homeTeam, awayTeam, goalsHome, goalsAway, htGoalsHome = null, htGoalsAway = null) {
             const gh = Number(goalsHome ?? 0);
             const ga = Number(goalsAway ?? 0);
             const totalGoals = gh + ga;
@@ -2796,6 +2829,18 @@
             const awayName = String(awayTeam || "").toLowerCase().trim();
 
             if (!pick) return "PENDING";
+
+            if (pick.startsWith("mt") || pick.includes("mi-temps")) {
+                if (htGoalsHome === null || htGoalsHome === undefined || htGoalsAway === null || htGoalsAway === undefined) {
+                    return "PENDING";
+                }
+                const hht = Number(htGoalsHome);
+                const aht = Number(htGoalsAway);
+                if (pick.includes("nul")) return hht === aht ? "WON" : "LOST";
+                if (homeName && pick.includes(homeName)) return hht > aht ? "WON" : "LOST";
+                if (awayName && pick.includes(awayName)) return aht > hht ? "WON" : "LOST";
+                return "PENDING";
+            }
 
             const overMatch = pick.match(/(?:plus de|over)\s*(\d+(?:[.,]\d+)?)/i);
             if (overMatch) {
@@ -2837,7 +2882,7 @@
 
         function evaluateSinglePickResult(m) {
             if (m.pick_result === "WON" || m.pick_result === "LOST") return m.pick_result;
-            return evaluatePickAgainstScore(m.recommended_pick, m.home_team, m.away_team, m.goals_home, m.goals_away);
+            return evaluatePickAgainstScore(m.recommended_pick, m.home_team, m.away_team, m.goals_home, m.goals_away, m.ht_goals_home, m.ht_goals_away);
         }
 
         function evaluateComboTicket(legs) {
@@ -2969,10 +3014,11 @@
                                 : (d.units < 0
                                     ? "bg-gradient-to-t from-rose-600 to-rose-400 border border-rose-300/40"
                                     : (d.hasPending ? "bg-amber-400/60 border border-amber-300/40" : "bg-slate-800"));
-                            const netSigned = d.units > 0 ? `+${d.units}` : `${d.units}`;
+                            const unitsFmt = Number(d.units || 0).toFixed(2);
+                            const netSigned = d.units > 0 ? `+${unitsFmt}U` : `${unitsFmt}U`;
                             const valText = (d.won > 0 || d.lost > 0)
                                 ? `${netSigned} (${d.won}V/${d.lost}D)`
-                                : (d.hasPending ? "⏳" : "0");
+                                : (d.hasPending ? "⏳" : "0U");
                             const valColor = d.units > 0 ? "text-emerald-300" : (d.units < 0 ? "text-rose-300" : "text-slate-400");
                             return `
                             <div class="flex flex-col items-center justify-end h-full gap-1.5">
@@ -2994,6 +3040,7 @@
             const singlesPanel = document.getElementById("bilan-panel-singles");
             const countBadge = document.getElementById("bilan-active-count-badge");
             const blurNotice = document.getElementById("history-blur-notice");
+            const scopeFilter = document.getElementById("history-filter-scope")?.value || "OFFICIAL";
             const resultFilter = document.getElementById("history-filter-result")?.value || "ALL";
             const periodFilter = document.getElementById("history-filter-period")?.value || "ALL";
 
@@ -3006,30 +3053,48 @@
             const resetMs = getBilanResetMs();
             const maxAgeMs = periodFilter === "7D" ? 7 * 86400000 : (periodFilter === "30D" ? 30 * 86400000 : Infinity);
 
+            const COMBO_META_LIST = [
+                { key: "conf", title: "🛡️ Combiné Confiance IA (09h00)", stake: 1.0 },
+                { key: "safe", title: "🔒 Combiné Double Chance Safe (09h00)", stake: 1.0 },
+                { key: "goals", title: "⚽ Combiné Buts & Spectacle (09h00)", stake: 0.5 },
+                { key: "mix", title: "🔥 Combiné Mixte / Value (09h00)", stake: 0.5 }
+            ];
+
             const archivedCombos = [];
-            if (SERVER_DAILY_COMBOS && SERVER_DAILY_COMBOS.by_legs && SERVER_DAILY_COMBOS.by_legs["3"]) {
-                const srv3 = SERVER_DAILY_COMBOS.by_legs["3"];
-                const srvDate = SERVER_DAILY_COMBOS.cycle_date || new Date().toISOString().slice(0, 10);
-                [
-                    { key: "conf", title: "🛡️ Combiné Confiance IA (09h00)", stake: 5 },
-                    { key: "safe", title: "🔒 Combiné Double Chance Safe (09h00)", stake: 5 },
-                    { key: "goals", title: "⚽ Combiné Buts & Spectacle (09h00)", stake: 3 },
-                    { key: "mix", title: "🔥 Combiné Mixte / Value (09h00)", stake: 2.5 }
-                ].forEach(meta => {
-                    const legs = srv3[meta.key];
+            const pushComboSet = (dateStr, legsObj) => {
+                if (!dateStr || !legsObj) return;
+                COMBO_META_LIST.forEach(meta => {
+                    const legs = legsObj[meta.key];
                     if (Array.isArray(legs) && legs.length > 0) {
-                        const totalOdd = legs.reduce((acc, l) => acc * Number(l.odd || 1), 1);
-                        const evalRes = evaluateComboTicket(legs);
-                        archivedCombos.push({
-                            date: srvDate,
-                            title: meta.title,
-                            legs: evalRes.evaluatedLegs,
-                            totalOdd,
-                            stakeUnits: meta.stake,
-                            status: evalRes.status
-                        });
+                        const alreadyIn = archivedCombos.some(x => x.date === dateStr && x.title === meta.title);
+                        if (!alreadyIn) {
+                            const totalOdd = legs.reduce((acc, l) => acc * Number(l.odd || 1), 1);
+                            const evalRes = evaluateComboTicket(legs);
+                            archivedCombos.push({
+                                date: dateStr,
+                                title: meta.title,
+                                legs: evalRes.evaluatedLegs,
+                                totalOdd,
+                                stakeUnits: meta.stake,
+                                status: evalRes.status
+                            });
+                        }
                     }
                 });
+            };
+
+            if (SERVER_DAILY_COMBOS) {
+                if (SERVER_DAILY_COMBOS.by_legs && SERVER_DAILY_COMBOS.by_legs["3"]) {
+                    const srvDate = SERVER_DAILY_COMBOS.cycle_date || new Date().toISOString().slice(0, 10);
+                    pushComboSet(srvDate, SERVER_DAILY_COMBOS.by_legs["3"]);
+                }
+                if (Array.isArray(SERVER_DAILY_COMBOS.history)) {
+                    SERVER_DAILY_COMBOS.history.forEach(h => {
+                        if (h && h.cycle_date && h.by_legs_3) {
+                            pushComboSet(h.cycle_date, h.by_legs_3);
+                        }
+                    });
+                }
             }
 
             try {
@@ -3038,29 +3103,7 @@
                     if (k.startsWith("pp_daily_combos_")) {
                         const raw = JSON.parse(window.localStorage.getItem(k) || "{}");
                         const dateLabel = k.replace("pp_daily_combos_", "").split("_")[0];
-                        [
-                            { key: "conf", title: "🛡️ Combiné Confiance IA", stake: 5 },
-                            { key: "safe", title: "🔒 Combiné Double Chance Safe", stake: 5 },
-                            { key: "goals", title: "⚽ Combiné Buts & Spectacle", stake: 3 },
-                            { key: "mix", title: "🔥 Combiné Mixte / Value", stake: 2.5 }
-                        ].forEach(meta => {
-                            const legs = raw[meta.key];
-                            if (Array.isArray(legs) && legs.length > 0) {
-                                const alreadyIn = archivedCombos.some(x => x.date === dateLabel && x.title.includes(meta.title));
-                                if (!alreadyIn) {
-                                    const totalOdd = legs.reduce((acc, l) => acc * Number(l.odd || 1), 1);
-                                    const evalRes = evaluateComboTicket(legs);
-                                    archivedCombos.push({
-                                        date: dateLabel,
-                                        title: meta.title,
-                                        legs: evalRes.evaluatedLegs,
-                                        totalOdd,
-                                        stakeUnits: meta.stake,
-                                        status: evalRes.status
-                                    });
-                                }
-                            }
-                        });
+                        pushComboSet(dateLabel, raw);
                     }
                 }
             } catch (e) {}
@@ -3080,15 +3123,14 @@
                     title: "🛡️ Combiné Confiance IA (09h00)",
                     legs: fallbackConfEval.evaluatedLegs,
                     totalOdd: (GENERATED_COMBOS.conf || []).reduce((acc, l) => acc * Number(l.odd || 1), 1) || 2.35,
-                    stakeUnits: 5.0,
+                    stakeUnits: 1.0,
                     status: fallbackConfEval.status
-                },
-
+                }
             ];
 
             const displayCombos = filteredArchivedCombos.length > 0 ? filteredArchivedCombos : fallbackCombos;
 
-            const finishedSingles = ALL_MATCHES.filter(m => {
+            const allFinishedSingles = ALL_MATCHES.filter(m => {
                 if (m.status_short !== "FT") return false;
                 if (!isOfficialSupportedLeague(m.league)) return false;
                 if (resetMs > 0 && m.kickoff) {
@@ -3102,49 +3144,64 @@
                 return true;
             }).map(m => ({ ...m, _eval: evaluateSinglePickResult(m) }));
 
+            let finishedSingles = allFinishedSingles;
+            if (scopeFilter === "OFFICIAL") {
+                const lockedOfficial = allFinishedSingles.filter(m => m.is_official_selection);
+                if (lockedOfficial.length > 0) {
+                    finishedSingles = lockedOfficial;
+                } else {
+                    // Transition douce avant le premier cycle 09h00 : filtre strict A+/A hors No-Bet dans la zone rentable
+                    finishedSingles = allFinishedSingles.filter(m =>
+                        ["A+", "A"].includes(m.confidence_grade)
+                        && !(m.no_bet_warning && m.no_bet_warning.is_trap)
+                        && Number(m.bookmaker_odd || 0) >= 1.45
+                        && Number(m.bookmaker_odd || 0) <= 2.35
+                    );
+                }
+            }
+
             const settledSingles = finishedSingles.filter(m => m._eval === "WON" || m._eval === "LOST");
             const wonSingles = settledSingles.filter(m => m._eval === "WON").length;
             const lostSingles = settledSingles.filter(m => m._eval === "LOST").length;
             const wonCombos = displayCombos.filter(c => c.status === "WON").length;
             const lostCombos = displayCombos.filter(c => c.status === "LOST").length;
 
-            const totalSettled = wonSingles + lostSingles + wonCombos + lostCombos;
-            const totalWon = wonSingles + wonCombos;
-            const totalLost = lostSingles + lostCombos;
-            const winRate = totalSettled > 0 ? Math.round((totalWon / totalSettled) * 100) : 0;
-
+            const singlesWinRate = settledSingles.length > 0 ? Math.round((wonSingles / settledSingles.length) * 100) : 0;
             const profitSingles = settledSingles.reduce((acc, m) => acc + (m._eval === "WON" ? (Number(m.bookmaker_odd || 1.65) - 1) : -1), 0);
+            const singlesRoiPct = settledSingles.length > 0 ? ((profitSingles / settledSingles.length) * 100).toFixed(1) : "0.0";
+
+            const settledCombosCount = wonCombos + lostCombos;
             const profitCombos = displayCombos.reduce((acc, c) => {
                 if (c.status === "WON") return acc + c.stakeUnits * (c.totalOdd - 1);
                 if (c.status === "LOST") return acc - c.stakeUnits;
                 return acc;
             }, 0);
-            const netProfitUnits = profitSingles + profitCombos;
             const avgOdd = settledSingles.length
                 ? (settledSingles.reduce((acc, m) => acc + Number(m.bookmaker_odd || 1.65), 0) / settledSingles.length).toFixed(2)
                 : "--";
 
             if (kpiGrid) {
+                const scopeTag = scopeFilter === "OFFICIAL" ? "Top 10 Officiel / jour" : "Catalogue complet";
                 kpiGrid.innerHTML = `
                     <div class="bg-slate-950/90 border border-slate-800 rounded-2xl p-4">
-                        <p class="text-slate-400">Pronostics clôturés</p>
-                        <p class="text-2xl font-black text-white mt-1">${totalSettled}</p>
-                        <p class="text-[11px] text-slate-400 mt-0.5">${wonCombos + lostCombos} combinés • ${settledSingles.length} simples</p>
+                        <p class="text-slate-400">Simples Clôturés</p>
+                        <p class="text-2xl font-black text-white mt-1">${settledSingles.length}</p>
+                        <p class="text-[11px] text-emerald-300/90 mt-0.5">${escapeHtml(scopeTag)} • Moy. @${avgOdd}</p>
                     </div>
                     <div class="bg-slate-950/90 border border-emerald-500/35 rounded-2xl p-4">
-                        <p class="text-slate-400">Taux de réussite</p>
-                        <p class="text-2xl font-black text-emerald-300 mt-1">${totalSettled > 0 ? winRate + '%' : '--'}</p>
-                        <p class="text-[11px] text-emerald-400/80 mt-0.5">${totalWon} validés / ${totalLost} perdus</p>
-                    </div>
-                    <div class="bg-slate-950/90 border border-amber-500/35 rounded-2xl p-4">
-                        <p class="text-slate-400">Bilan Net (Unités)</p>
-                        <p class="text-2xl font-black ${netProfitUnits >= 0 ? 'text-emerald-300' : 'text-rose-400'} mt-1">${netProfitUnits >= 0 ? '+' : ''}${netProfitUnits.toFixed(2)} U</p>
-                        <p class="text-[11px] text-slate-400 mt-0.5">Combinés : ${profitCombos >= 0 ? '+' : ''}${profitCombos.toFixed(2)} U</p>
+                        <p class="text-slate-400">Réussite Simples IA</p>
+                        <p class="text-2xl font-black text-emerald-300 mt-1">${settledSingles.length > 0 ? singlesWinRate + '%' : '--'}</p>
+                        <p class="text-[11px] text-emerald-400/80 mt-0.5">${wonSingles} validés / ${lostSingles} perdus</p>
                     </div>
                     <div class="bg-slate-950/90 border border-sky-500/35 rounded-2xl p-4">
-                        <p class="text-slate-400">Cote Moyenne IA</p>
-                        <p class="text-2xl font-black text-sky-300 mt-1">@${avgOdd}</p>
-                        <p class="text-[11px] text-slate-400 mt-0.5">Compétitions officielles</p>
+                        <p class="text-slate-400">Bilan Net Simples (1U/pari)</p>
+                        <p class="text-2xl font-black ${profitSingles >= 0 ? 'text-emerald-300' : 'text-rose-400'} mt-1">${profitSingles >= 0 ? '+' : ''}${profitSingles.toFixed(2)} U</p>
+                        <p class="text-[11px] text-slate-400 mt-0.5">ROI : <strong class="${Number(singlesRoiPct) >= 0 ? 'text-emerald-300' : 'text-rose-300'}">${Number(singlesRoiPct) >= 0 ? '+' : ''}${singlesRoiPct}%</strong></p>
+                    </div>
+                    <div class="bg-slate-950/90 border border-amber-500/35 rounded-2xl p-4">
+                        <p class="text-slate-400">Bilan Net Combinés (0.5–1U)</p>
+                        <p class="text-2xl font-black ${profitCombos >= 0 ? 'text-emerald-300' : 'text-rose-400'} mt-1">${profitCombos >= 0 ? '+' : ''}${profitCombos.toFixed(2)} U</p>
+                        <p class="text-[11px] text-slate-400 mt-0.5">${wonCombos} validés / ${lostCombos} perdus (${settledCombosCount} clôturés)</p>
                     </div>`;
             }
 
@@ -3163,14 +3220,14 @@
                     let sLost = 0;
                     daySingles.forEach(m => {
                         if (m._eval === "WON") {
-                            sNet += 1;
+                            sNet += Number(m.bookmaker_odd || 1.65) - 1.0;
                             sWon++;
                         } else {
-                            sNet -= 1;
+                            sNet -= 1.0;
                             sLost++;
                         }
                     });
-                    singlesDays.push({ iso, label: shortLabel, units: sNet, won: sWon, lost: sLost, hasPending: false });
+                    singlesDays.push({ iso, label: shortLabel, units: Math.round(sNet * 100) / 100, won: sWon, lost: sLost, hasPending: false });
 
                     const dayCombos = displayCombos.filter(c => c.date === iso);
                     let cNet = 0;
@@ -3178,17 +3235,17 @@
                     let cLost = 0;
                     dayCombos.forEach(c => {
                         if (c.status === "WON") {
-                            cNet += 1;
+                            cNet += c.stakeUnits * (c.totalOdd - 1.0);
                             cWon++;
                         } else if (c.status === "LOST") {
-                            cNet -= 1;
+                            cNet -= c.stakeUnits;
                             cLost++;
                         }
                     });
                     combosDays.push({
                         iso,
                         label: shortLabel,
-                        units: cNet,
+                        units: Math.round(cNet * 100) / 100,
                         won: cWon,
                         lost: cLost,
                         hasPending: dayCombos.some(c => c.status === "PENDING")
@@ -3197,15 +3254,15 @@
 
                 barChartEl.innerHTML =
                     buildSingleDayBarChartHtml({
-                        title: "⚽ Graphique Simples IA (7 derniers jours)",
-                        subtitle: "Solde net de paris journaliers (+1 validé / -1 perdu)",
+                        title: "⚽ Graphique Simples IA — Unités Réelles (7j)",
+                        subtitle: "Gain/perte net réel en unités (mise fixe 1.0 U par sélection)",
                         days: singlesDays,
                         accentRing: "border-emerald-500/25",
                         shouldBlurPending
                     }) +
                     buildSingleDayBarChartHtml({
-                        title: "🎟️ Graphique Combinés (7 derniers jours)",
-                        subtitle: "Solde net de tickets journaliers (+1 validé / -1 perdu)",
+                        title: "🎟️ Graphique Combinés — Unités Réelles (7j)",
+                        subtitle: "Gain/perte net réel en unités (1.0 U Confiance/Safe • 0.5 U Buts/Mixte)",
                         days: combosDays,
                         accentRing: "border-amber-500/25",
                         shouldBlurPending
@@ -3586,14 +3643,34 @@
                     </ul>
                    </div>`
                 : `<div class="bg-emerald-500/10 border border-emerald-500/30 rounded-xl px-3 py-2 text-emerald-300 font-semibold flex flex-wrap items-center justify-between gap-2">
-                    <span class="flex items-center gap-2">✅ Quotas API nominaux (Caches actifs : Odds 60 min • Gemini 6h) ${forceActiveBadge}</span>
+                    <span class="flex items-center gap-2">✅ Quotas API nominaux (Caches actifs : Odds 2h • Gemini 18h) ${forceActiveBadge}</span>
                     <span class="text-[11px] text-slate-400">Dernier cron : ${escapeHtml(lastRunStr)}</span>
                    </div>`;
 
+            const cal = q.calibration_metrics || {};
+            const clv = q.clv_summary || {};
+            const mktPerf = q.market_performance || {};
+            const mktEntries = Object.entries(mktPerf);
+            const proMetricsHtml = `
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-1">
+                    <div class="bg-slate-900/80 border border-slate-800 rounded-xl px-3 py-2 text-[11px]">
+                        <span class="text-slate-400 block">📐 Calibration Brier Score</span>
+                        <strong class="text-emerald-300">${cal.brier_score !== null && cal.brier_score !== undefined ? cal.brier_score : "--"}</strong> <span class="text-slate-400">(n=${cal.sample_size || 0} • poids modèle ${cal.active_model_weight || 0.38})</span>
+                    </div>
+                    <div class="bg-slate-900/80 border border-slate-800 rounded-xl px-3 py-2 text-[11px]">
+                        <span class="text-slate-400 block">💹 CLV Moyenne (Closing Line Value)</span>
+                        <strong class="${Number(clv.avg_clv_pct || 0) >= 0 ? 'text-emerald-300' : 'text-rose-300'}">${Number(clv.avg_clv_pct || 0) >= 0 ? '+' : ''}${Number(clv.avg_clv_pct || 0).toFixed(2)}%</strong> <span class="text-slate-400">(${clv.tracked_matches || 0} matchs)</span>
+                    </div>
+                    <div class="bg-slate-900/80 border border-slate-800 rounded-xl px-3 py-2 text-[11px]">
+                        <span class="text-slate-400 block">🏆 Suivi Elo &amp; Marchés</span>
+                        <strong class="text-sky-300">${cal.elo_teams_tracked || 0} équipes Elo</strong> • <span class="text-slate-300">${mktEntries.length} marché(s) suivis</span>
+                    </div>
+                </div>`;
+
             panel.innerHTML = `
                 <div class="flex flex-wrap items-center justify-between gap-2">
-                    <h3 class="font-extrabold text-sm text-white">📡 Suivi &amp; Alertes Quotas API</h3>
-                    <span class="text-[11px] text-slate-400">Cadence GitHub Actions : toutes les 30 min</span>
+                    <h3 class="font-extrabold text-sm text-white">📡 Suivi Quotas API &amp; Santé Modèle IA</h3>
+                    <span class="text-[11px] text-slate-400">Cadence GitHub Actions : 2h en journée / 1h30 en soirée</span>
                 </div>
                 ${alertBannerHtml}
                 <div class="grid grid-cols-1 lg:grid-cols-3 gap-3">
@@ -3644,6 +3721,7 @@
                         </p>
                     </div>
                 </div>
+                ${proMetricsHtml}
             `;
         }
 
@@ -3924,7 +4002,51 @@
             return em ? em.split("@")[0] : "Membre VIP";
         }
 
+        let REMOTE_TIPSTER_SANCTIONS = null;
+        let REMOTE_TIPSTER_ROOMS = null;
+
+        async function loadTipsterModerationFromSupabase() {
+            if (!sbClient || isSandboxedPreview()) return;
+            try {
+                const { data: sData, error: sErr } = await sbClient
+                    .from("tipster_sanctions")
+                    .select("id, target, type, room_id, expires_at, created_at")
+                    .order("created_at", { ascending: false })
+                    .limit(200);
+                if (!sErr && Array.isArray(sData)) {
+                    REMOTE_TIPSTER_SANCTIONS = sData.map(r => ({
+                        id: r.id,
+                        target: r.target,
+                        type: r.type,
+                        roomId: Number(r.room_id || 0),
+                        expiresAt: r.expires_at || null,
+                        createdAt: r.created_at
+                    }));
+                }
+            } catch (e) {}
+            try {
+                const { data: rData, error: rErr } = await sbClient
+                    .from("tipster_rooms")
+                    .select("room_id, category, badge, title, subtitle, is_deleted")
+                    .limit(100);
+                if (!rErr && Array.isArray(rData)) {
+                    REMOTE_TIPSTER_ROOMS = {
+                        customRooms: rData.filter(r => !r.is_deleted).map(r => ({
+                            id: Number(r.room_id),
+                            category: r.category || "LEAGUES",
+                            badge: r.badge || "💬 SALON VIP",
+                            title: r.title,
+                            subtitle: r.subtitle || "",
+                            leagueFilter: []
+                        })),
+                        deletedRoomIds: rData.filter(r => r.is_deleted).map(r => Number(r.room_id))
+                    };
+                }
+            } catch (e) {}
+        }
+
         function getTipsterRoomConfig() {
+            if (REMOTE_TIPSTER_ROOMS) return REMOTE_TIPSTER_ROOMS;
             try {
                 const raw = JSON.parse(safeGetStorage("pp_tipster_room_config") || "{}");
                 return {
@@ -3937,37 +4059,51 @@
         }
 
         function saveTipsterRoomConfig(cfg) {
-            safeSetStorage("pp_tipster_room_config", JSON.stringify({
+            const cleanCfg = {
                 customRooms: Array.isArray(cfg.customRooms) ? cfg.customRooms : [],
                 deletedRoomIds: Array.isArray(cfg.deletedRoomIds) ? cfg.deletedRoomIds.map(Number) : []
-            }));
+            };
+            if (REMOTE_TIPSTER_ROOMS) REMOTE_TIPSTER_ROOMS = cleanCfg;
+            safeSetStorage("pp_tipster_room_config", JSON.stringify(cleanCfg));
         }
 
         function getActiveStaticRooms() {
             const cfg = getTipsterRoomConfig();
             const deletedSet = new Set(cfg.deletedRoomIds);
             const merged = [...TIPSTER_DEFAULT_ROOMS, ...cfg.customRooms];
-            return merged.filter(r => !deletedSet.has(Number(r.id)));
+            const seenIds = new Set();
+            return merged.filter(r => {
+                const rid = Number(r.id);
+                if (deletedSet.has(rid) || seenIds.has(rid)) return false;
+                seenIds.add(rid);
+                return true;
+            });
         }
 
         function getTipsterSanctions() {
-            try {
-                const raw = JSON.parse(safeGetStorage("pp_tipster_sanctions") || "[]");
-                const nowMs = Date.now();
-                const valid = (Array.isArray(raw) ? raw : []).filter(s => {
-                    if (!s || !s.target) return false;
-                    if (!s.expiresAt) return true;
-                    const exp = Date.parse(s.expiresAt);
-                    return isNaN(exp) || exp > nowMs;
-                });
-                return valid;
-            } catch (e) {
-                return [];
-            }
+            const source = Array.isArray(REMOTE_TIPSTER_SANCTIONS)
+                ? REMOTE_TIPSTER_SANCTIONS
+                : (() => {
+                    try {
+                        const raw = JSON.parse(safeGetStorage("pp_tipster_sanctions") || "[]");
+                        return Array.isArray(raw) ? raw : [];
+                    } catch (e) {
+                        return [];
+                    }
+                })();
+            const nowMs = Date.now();
+            return source.filter(s => {
+                if (!s || !s.target) return false;
+                if (!s.expiresAt) return true;
+                const exp = Date.parse(s.expiresAt);
+                return isNaN(exp) || exp > nowMs;
+            });
         }
 
         function saveTipsterSanctions(list) {
-            safeSetStorage("pp_tipster_sanctions", JSON.stringify(Array.isArray(list) ? list : []));
+            const cleanList = Array.isArray(list) ? list : [];
+            if (REMOTE_TIPSTER_SANCTIONS !== null) REMOTE_TIPSTER_SANCTIONS = cleanList;
+            safeSetStorage("pp_tipster_sanctions", JSON.stringify(cleanList));
         }
 
         function getCurrentUserSanctionForRoom(roomId) {
@@ -4393,7 +4529,7 @@
             }).join("");
         }
 
-        function adminCreateTipsterRoom() {
+        async function adminCreateTipsterRoom() {
             if (!isCurrentUserAdmin()) return;
             const badgeEl = document.getElementById("admin-tipster-room-badge");
             const titleEl = document.getElementById("admin-tipster-room-title");
@@ -4419,6 +4555,19 @@
             });
             saveTipsterRoomConfig(cfg);
 
+            if (sbClient && !isSandboxedPreview()) {
+                try {
+                    await sbClient.from("tipster_rooms").upsert({
+                        room_id: newId,
+                        category: "LEAGUES",
+                        badge,
+                        title,
+                        subtitle,
+                        is_deleted: false
+                    }, { onConflict: "room_id" });
+                } catch (e) {}
+            }
+
             if (badgeEl) badgeEl.value = "";
             if (titleEl) titleEl.value = "";
             if (subEl) subEl.value = "";
@@ -4426,10 +4575,10 @@
             ACTIVE_TIPSTER_ROOM_ID = newId;
             renderTipsterRoomList();
             renderTipsterChatMessages();
-            showToast(`Salon « ${title} » créé !`);
+            showToast(`Salon « ${title} » créé et synchronisé !`);
         }
 
-        function adminDeleteCurrentTipsterRoom() {
+        async function adminDeleteCurrentTipsterRoom() {
             if (!isCurrentUserAdmin()) return;
             const roomId = Number(ACTIVE_TIPSTER_ROOM_ID);
             if (roomId === -100) {
@@ -4443,13 +4592,23 @@
             cfg.customRooms = cfg.customRooms.filter(r => Number(r.id) !== roomId);
             saveTipsterRoomConfig(cfg);
 
+            if (sbClient && !isSandboxedPreview()) {
+                try {
+                    await sbClient.from("tipster_rooms").upsert({
+                        room_id: roomId,
+                        title: "Salon supprimé",
+                        is_deleted: true
+                    }, { onConflict: "room_id" });
+                } catch (e) {}
+            }
+
             ACTIVE_TIPSTER_ROOM_ID = -100;
             renderTipsterRoomList();
             renderTipsterChatMessages();
-            showToast("Salon supprimé.");
+            showToast("Salon supprimé pour tous les membres.");
         }
 
-        function adminApplyTipsterSanction() {
+        async function adminApplyTipsterSanction() {
             if (!isCurrentUserAdmin()) return;
             const targetEl = document.getElementById("admin-mod-target");
             const actionEl = document.getElementById("admin-mod-action");
@@ -4463,32 +4622,45 @@
             const actionType = String((actionEl && actionEl.value) || "MUTE_ROOM");
             const hours = parseInt(String((durEl && durEl.value) || "24"), 10);
             const expiresAt = hours > 0 ? new Date(Date.now() + hours * 3600 * 1000).toISOString() : null;
-            const roomId = Number(ACTIVE_TIPSTER_ROOM_ID || -100);
+            const roomId = actionType === "BAN_GLOBAL" ? 0 : Number(ACTIVE_TIPSTER_ROOM_ID || -100);
 
             const sanctions = getTipsterSanctions().filter(s =>
-                !(String(s.target).toLowerCase() === target.toLowerCase() && s.type === actionType && Number(s.roomId || 0) === (actionType === "BAN_GLOBAL" ? 0 : roomId))
+                !(String(s.target).toLowerCase() === target.toLowerCase() && s.type === actionType && Number(s.roomId || 0) === roomId)
             );
-            sanctions.push({
+            const newSanc = {
                 target,
                 type: actionType,
-                roomId: actionType === "BAN_GLOBAL" ? 0 : roomId,
+                roomId,
                 expiresAt,
                 createdAt: new Date().toISOString()
-            });
+            };
+            sanctions.unshift(newSanc);
             saveTipsterSanctions(sanctions);
+
+            if (sbClient && !isSandboxedPreview()) {
+                try {
+                    await sbClient.from("tipster_sanctions").insert({
+                        target,
+                        type: actionType,
+                        room_id: roomId,
+                        expires_at: expiresAt
+                    });
+                    await loadTipsterModerationFromSupabase();
+                } catch (e) {}
+            }
 
             if (targetEl) targetEl.value = "";
             renderAdminTipsterModeration();
             renderTipsterChatMessages();
-            showToast(`Sanction appliquée à ${target}.`);
+            showToast(`Sanction appliquée globalement à ${target}.`);
         }
 
-        function adminQuickModerateAuthor(authorName, actionType) {
+        async function adminQuickModerateAuthor(authorName, actionType) {
             if (!isCurrentUserAdmin() || !authorName) return;
             const roomId = Number(ACTIVE_TIPSTER_ROOM_ID || -100);
             const expiresAt = new Date(Date.now() + 24 * 3600 * 1000).toISOString();
             const sanctions = getTipsterSanctions();
-            sanctions.push({
+            sanctions.unshift({
                 target: authorName,
                 type: actionType,
                 roomId,
@@ -4496,15 +4668,37 @@
                 createdAt: new Date().toISOString()
             });
             saveTipsterSanctions(sanctions);
+            if (sbClient && !isSandboxedPreview()) {
+                try {
+                    await sbClient.from("tipster_sanctions").insert({
+                        target: authorName,
+                        type: actionType,
+                        room_id: roomId,
+                        expires_at: expiresAt
+                    });
+                    await loadTipsterModerationFromSupabase();
+                } catch (e) {}
+            }
             renderAdminTipsterModeration();
             showToast(`${authorName} : ${actionType === "MUTE_ROOM" ? "Mute 24h sur ce salon" : "Banni de ce salon"}.`);
         }
 
-        function adminRevokeTipsterSanction(idx) {
+        async function adminRevokeTipsterSanction(idx) {
             if (!isCurrentUserAdmin()) return;
             const sanctions = getTipsterSanctions();
+            const removed = sanctions[idx];
             sanctions.splice(idx, 1);
             saveTipsterSanctions(sanctions);
+            if (removed && sbClient && !isSandboxedPreview()) {
+                try {
+                    if (removed.id) {
+                        await sbClient.from("tipster_sanctions").delete().eq("id", removed.id);
+                    } else {
+                        await sbClient.from("tipster_sanctions").delete().eq("target", removed.target).eq("type", removed.type);
+                    }
+                    await loadTipsterModerationFromSupabase();
+                } catch (e) {}
+            }
             renderAdminTipsterModeration();
             renderTipsterChatMessages();
             showToast("Sanction levée.");
@@ -4604,12 +4798,13 @@
             renderTipsterChatMessages();
         }
 
-        function renderTipsterTab() {
+        async function renderTipsterTab() {
             const hasVip = isUserVip();
             document.getElementById("tipster-paywall-gate")?.classList.toggle("hidden", hasVip);
             document.getElementById("tipster-content-wrap")?.classList.toggle("hidden", !hasVip);
             if (!hasVip) return;
 
+            await loadTipsterModerationFromSupabase();
             renderAdminTipsterModeration();
             renderTipsterRoomList();
             renderTipsterChatMessages();
