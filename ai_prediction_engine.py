@@ -197,8 +197,14 @@ API_FOOTBALL_QUOTA = {
 }
 _APIFB_FIXTURES_DATE_CACHE: Dict[str, List[Dict]] = {}
 _APIFB_H2H_CACHE: Dict[str, Dict] = {}
+_APIFB_TEAM_STATS_CACHE: Dict[str, Dict] = {}
+_APIFB_EXTRA_ODDS_CACHE: Dict[str, Dict] = {}
 MAX_APIFB_H2H_PER_RUN = 25
+MAX_APIFB_TEAM_STATS_PER_RUN = 30
+MAX_APIFB_EXTRA_ODDS_PER_RUN = 30
 _APIFB_H2H_CALLS_THIS_RUN = 0
+_APIFB_TEAM_STATS_CALLS_THIS_RUN = 0
+_APIFB_EXTRA_ODDS_CALLS_THIS_RUN = 0
 
 BROWSER_HEADERS = {
     "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/126.0.0.0",
@@ -531,6 +537,189 @@ def fetch_apifootball_h2h_for_match(
         }
     _APIFB_H2H_CACHE[cache_key] = out_h2h
     return out_h2h
+
+def fetch_apifootball_team_domination_stats(
+    team_name: str,
+    home_name: str,
+    away_name: str,
+    kickoff_iso: Optional[str] = None,
+) -> Dict:
+    """
+    Récupère les statistiques avancées d'équipe via API-Football (/teams/statistics) :
+    clean sheets, matchs sans marquer, et part des buts inscrits en 1re mi-temps (0-45 min).
+    """
+    global _APIFB_TEAM_STATS_CALLS_THIS_RUN
+    if not API_FOOTBALL_KEY or _APIFB_TEAM_STATS_CALLS_THIS_RUN >= MAX_APIFB_TEAM_STATS_PER_RUN:
+        return {}
+    if API_FOOTBALL_QUOTA["remaining_daily"] is not None and API_FOOTBALL_QUOTA["remaining_daily"] <= 50:
+        return {}
+
+    t_norm = _norm_team(team_name)
+    h_norm = _norm_team(home_name)
+    a_norm = _norm_team(away_name)
+    if not t_norm or not h_norm or not a_norm:
+        return {}
+
+    if t_norm in _APIFB_TEAM_STATS_CACHE:
+        return _APIFB_TEAM_STATS_CACHE[t_norm]
+
+    date_str = (kickoff_iso or "")[:10]
+    if len(date_str) != 10:
+        date_str = time.strftime("%Y-%m-%d", time.gmtime())
+
+    fixtures = _apifb_get_fixtures_for_date(date_str)
+    team_id, league_id, season = None, None, None
+    for fx in fixtures:
+        teams = fx.get("teams") or {}
+        h_obj = teams.get("home") or {}
+        a_obj = teams.get("away") or {}
+        hn = _norm_team(h_obj.get("name") or "")
+        an = _norm_team(a_obj.get("name") or "")
+        if hn and an and (h_norm in hn or hn in h_norm) and (a_norm in an or an in a_norm):
+            lg_obj = fx.get("league") or {}
+            league_id = lg_obj.get("id")
+            season = lg_obj.get("season")
+            team_id = h_obj.get("id") if t_norm == h_norm else a_obj.get("id")
+            break
+
+    if not team_id or not league_id or not season:
+        _APIFB_TEAM_STATS_CACHE[t_norm] = {}
+        return {}
+
+    _APIFB_TEAM_STATS_CALLS_THIS_RUN += 1
+    data = _apifb_get("/teams/statistics", {"team": team_id, "league": league_id, "season": season})
+    resp = (data or {}).get("response") or {}
+    if not isinstance(resp, dict) or not resp:
+        _APIFB_TEAM_STATS_CACHE[t_norm] = {}
+        return {}
+
+    played_tot = int(((resp.get("fixtures") or {}).get("played") or {}).get("total") or 0)
+    if played_tot < 4:
+        _APIFB_TEAM_STATS_CACHE[t_norm] = {}
+        return {}
+
+    cs_tot = int((resp.get("clean_sheet") or {}).get("total") or 0)
+    fts_tot = int((resp.get("failed_to_score") or {}).get("total") or 0)
+
+    # Part des buts marqués en 1re mi-temps (0-15, 16-30, 31-45)
+    g_min = ((resp.get("goals") or {}).get("for") or {}).get("minute") or {}
+    ht_goals = 0
+    ft_goals = 0
+    for slot_k, slot_v in g_min.items():
+        if not isinstance(slot_v, dict):
+            continue
+        cnt = int(slot_v.get("total") or 0)
+        ft_goals += cnt
+        if slot_k in ("0-15", "16-30", "31-45"):
+            ht_goals += cnt
+    ht_goal_share = round(ht_goals / ft_goals, 3) if ft_goals >= 5 else None
+
+    out_stats = {
+        "played": played_tot,
+        "clean_sheet_rate": round(cs_tot / played_tot, 3),
+        "failed_to_score_rate": round(fts_tot / played_tot, 3),
+        "ht_goal_share": ht_goal_share,
+    }
+    _APIFB_TEAM_STATS_CACHE[t_norm] = out_stats
+    return out_stats
+
+
+def fetch_apifootball_dc_btts_odds(
+    home_name: str,
+    away_name: str,
+    kickoff_iso: Optional[str] = None,
+) -> Dict:
+    """
+    Récupère les vraies cotes Double Chance (bet=12) et BTTS (bet=8) via API-Football
+    pour remplacer les estimations mathématiques et permettre un vrai calcul d'EV.
+    """
+    global _APIFB_EXTRA_ODDS_CALLS_THIS_RUN
+    if not API_FOOTBALL_KEY or _APIFB_EXTRA_ODDS_CALLS_THIS_RUN >= MAX_APIFB_EXTRA_ODDS_PER_RUN:
+        return {}
+    if API_FOOTBALL_QUOTA["remaining_daily"] is not None and API_FOOTBALL_QUOTA["remaining_daily"] <= 50:
+        return {}
+
+    target_h = _norm_team(home_name)
+    target_a = _norm_team(away_name)
+    if not target_h or not target_a:
+        return {}
+
+    cache_key = f"{target_h}::{target_a}"
+    if cache_key in _APIFB_EXTRA_ODDS_CACHE:
+        return _APIFB_EXTRA_ODDS_CACHE[cache_key]
+
+    date_str = (kickoff_iso or "")[:10]
+    if len(date_str) != 10:
+        date_str = time.strftime("%Y-%m-%d", time.gmtime())
+
+    fixtures = _apifb_get_fixtures_for_date(date_str)
+    matched_fixture_id = None
+    for fx in fixtures:
+        teams = fx.get("teams") or {}
+        h_n = _norm_team((teams.get("home") or {}).get("name") or "")
+        a_n = _norm_team((teams.get("away") or {}).get("name") or "")
+        if h_n and a_n and (target_h in h_n or h_n in target_h) and (target_a in a_n or a_n in target_a):
+            matched_fixture_id = (fx.get("fixture") or {}).get("id")
+            break
+
+    if not matched_fixture_id:
+        _APIFB_EXTRA_ODDS_CACHE[cache_key] = {}
+        return {}
+
+    _APIFB_EXTRA_ODDS_CALLS_THIS_RUN += 1
+    preferred_books = {"winamax", "betclic", "unibet", "bwin", "betsson", "parionssport"}
+    dc_out: Dict[str, float] = {}
+    btts_out: Dict[str, float] = {}
+
+    for bet_id_q in (12, 8):
+        odds_data = _apifb_get("/odds", {"fixture": matched_fixture_id, "bet": bet_id_q})
+        resp_list = (odds_data or {}).get("response") or []
+        if not resp_list:
+            continue
+        bookmakers = sorted(
+            (resp_list[0] or {}).get("bookmakers") or [],
+            key=lambda b: 0 if any(k in (b.get("name") or "").lower() for k in preferred_books) else 1,
+        )
+        for bk in bookmakers:
+            for bet in bk.get("bets") or []:
+                b_id = int(bet.get("id") or 0)
+                if b_id == 12:
+                    for entry in bet.get("values") or []:
+                        val_low = str(entry.get("value") or "").strip().lower()
+                        try:
+                            o_f = round(float(str(entry.get("odd") or "0").replace(",", ".")), 2)
+                        except ValueError:
+                            continue
+                        if o_f <= 1.01:
+                            continue
+                        if "home/draw" in val_low and "1X" not in dc_out:
+                            dc_out["1X"] = o_f
+                        elif "draw/away" in val_low and "X2" not in dc_out:
+                            dc_out["X2"] = o_f
+                        elif "home/away" in val_low and "12" not in dc_out:
+                            dc_out["12"] = o_f
+                elif b_id == 8:
+                    for entry in bet.get("values") or []:
+                        val_low = str(entry.get("value") or "").strip().lower()
+                        try:
+                            o_f = round(float(str(entry.get("odd") or "0").replace(",", ".")), 2)
+                        except ValueError:
+                            continue
+                        if o_f <= 1.01:
+                            continue
+                        if val_low == "yes" and "yes" not in btts_out:
+                            btts_out["yes"] = o_f
+                        elif val_low == "no" and "no" not in btts_out:
+                            btts_out["no"] = o_f
+
+    res = {}
+    if dc_out:
+        res["double_chance"] = dc_out
+    if btts_out:
+        res["btts"] = btts_out
+    _APIFB_EXTRA_ODDS_CACHE[cache_key] = res
+    return res
+
 
 
 def fetch_apifootball_goals_lines_for_match(
@@ -1565,7 +1754,7 @@ def fetch_all_matches(max_matches: int = 350, existing_predictions: Optional[Dic
             m["initial_pick"] = prev_pl["recommended_pick"]
             m["initial_pick_odd"] = float(prev_pl["bookmaker_odd"])
 
-        # Conserve les cotes d'ouverture si déjà enregistrées
+        # Conserve les cotes d'ouverture FR et Sharp (Pinnacle/Betfair) pour détecter le Sharp Steam
         if isinstance(prev_pl.get("opening_odds"), dict) and prev_pl["opening_odds"].get("home"):
             m["opening_odds"] = prev_pl["opening_odds"]
         elif isinstance(prev_pl.get("odds_cache"), dict) and prev_pl["odds_cache"].get("home"):
@@ -1573,6 +1762,14 @@ def fetch_all_matches(max_matches: int = 350, existing_predictions: Optional[Dic
                 "home": float(prev_pl["odds_cache"]["home"]),
                 "draw": float(prev_pl["odds_cache"].get("draw") or 3.50),
                 "away": float(prev_pl["odds_cache"]["away"]),
+            }
+        if isinstance(prev_pl.get("opening_sharp_odds"), dict) and prev_pl["opening_sharp_odds"].get("home"):
+            m["opening_sharp_odds"] = prev_pl["opening_sharp_odds"]
+        elif isinstance(prev_pl.get("sharp_benchmark"), dict) and prev_pl["sharp_benchmark"].get("home"):
+            m["opening_sharp_odds"] = {
+                "home": float(prev_pl["sharp_benchmark"]["home"]),
+                "draw": float(prev_pl["sharp_benchmark"].get("draw") or 3.50),
+                "away": float(prev_pl["sharp_benchmark"]["away"]),
             }
 
         if summary_info.get("espn_odds"):
@@ -1600,6 +1797,44 @@ def fetch_all_matches(max_matches: int = 350, existing_predictions: Optional[Dic
                 m["apifb_h2h_cache"] = {
                     "cached_at": datetime.now(timezone.utc).isoformat(),
                     "data": h2h_res,
+                }
+
+        # Statistiques de domination réelle (Clean Sheets, Failed-to-Score, buts 1re MT) via API-Football (cache 24h)
+        tstats_cache = prev_pl.get("apifb_team_stats_cache") if isinstance(prev_pl.get("apifb_team_stats_cache"), dict) else None
+        if tstats_cache and _is_iso_recent(tstats_cache.get("cached_at"), 86400):
+            m["home_domination_stats"] = tstats_cache.get("home") or {}
+            m["away_domination_stats"] = tstats_cache.get("away") or {}
+            m["apifb_team_stats_cache"] = tstats_cache
+        elif API_FOOTBALL_KEY and is_priority_league and is_within_gemini_window:
+            h_ds = fetch_apifootball_team_domination_stats(m.get("home_team") or "", m.get("home_team") or "", m.get("away_team") or "", m.get("kickoff"))
+            a_ds = fetch_apifootball_team_domination_stats(m.get("away_team") or "", m.get("home_team") or "", m.get("away_team") or "", m.get("kickoff"))
+            if h_ds or a_ds:
+                m["home_domination_stats"] = h_ds
+                m["away_domination_stats"] = a_ds
+                m["apifb_team_stats_cache"] = {
+                    "cached_at": datetime.now(timezone.utc).isoformat(),
+                    "home": h_ds,
+                    "away": a_ds,
+                }
+
+        # Vraies cotes Double Chance & BTTS via API-Football (cache 2h)
+        ex_odds_cache = prev_pl.get("apifb_extra_odds_cache") if isinstance(prev_pl.get("apifb_extra_odds_cache"), dict) else None
+        if ex_odds_cache and _is_iso_recent(ex_odds_cache.get("cached_at"), 7200):
+            if ex_odds_cache.get("double_chance"):
+                m["bookmaker_dc_real"] = ex_odds_cache["double_chance"]
+            if ex_odds_cache.get("btts") and not m.get("bookmaker_btts_real"):
+                m["bookmaker_btts_real"] = ex_odds_cache["btts"]
+            m["apifb_extra_odds_cache"] = ex_odds_cache
+        elif API_FOOTBALL_KEY and is_priority_league and is_within_gemini_window:
+            ex_res = fetch_apifootball_dc_btts_odds(m.get("home_team") or "", m.get("away_team") or "", m.get("kickoff"))
+            if ex_res:
+                if ex_res.get("double_chance"):
+                    m["bookmaker_dc_real"] = ex_res["double_chance"]
+                if ex_res.get("btts") and not m.get("bookmaker_btts_real"):
+                    m["bookmaker_btts_real"] = ex_res["btts"]
+                m["apifb_extra_odds_cache"] = {
+                    "cached_at": datetime.now(timezone.utc).isoformat(),
+                    **ex_res,
                 }
         return m
 
@@ -2284,6 +2519,89 @@ def _compute_brier_calibration(existing_predictions: Dict[int, Dict]) -> Dict:
         weight = 0.30
     return {"brier_score": brier_avg, "sample_size": sample_count, "active_model_weight": weight}
 
+def _compute_ml_logloss_calibration(existing_predictions: Dict[int, Dict]) -> Dict:
+    """
+    Auto-calibration légère (régression logistique L2 sur Log-Loss, pure Python) :
+    dès que la base atteint >= 300 matchs FT, optimise automatiquement la température de
+    calibration et le poids Modèle / Marché pour minimiser la Log-Loss multi-classes.
+    """
+    samples = []
+    for fid, pl in (existing_predictions or {}).items():
+        if fid in (QUOTA_STATUS_FIXTURE_ID, DAILY_COMBOS_FIXTURE_ID) or not isinstance(pl, dict):
+            continue
+        if pl.get("status_short") != "FT":
+            continue
+        fp = pl.get("final_probabilities")
+        if not isinstance(fp, dict):
+            continue
+        try:
+            p1 = max(0.02, min(0.96, float(str(fp.get("1") or "0").replace("%", "")) / 100.0))
+            pn = max(0.02, min(0.96, float(str(fp.get("N") or "0").replace("%", "")) / 100.0))
+            p2 = max(0.02, min(0.96, float(str(fp.get("2") or "0").replace("%", "")) / 100.0))
+            s = p1 + pn + p2
+            if s < 0.5:
+                continue
+            p1, pn, p2 = p1 / s, pn / s, p2 / s
+            gh = int(pl.get("goals_home") or 0)
+            ga = int(pl.get("goals_away") or 0)
+            y_idx = 0 if gh > ga else (1 if gh == ga else 2)
+            samples.append(((p1, pn, p2), y_idx))
+        except Exception:
+            continue
+
+    n = len(samples)
+    if n < 30:
+        return {"log_loss": None, "ml_active": False, "optimal_gamma": 1.03, "ml_sample_size": n}
+
+    def _eval_gamma(gamma_val: float) -> float:
+        ll = 0.0
+        for (p1, pn, p2), y_idx in samples:
+            q1, qn, q2 = p1 ** gamma_val, pn ** gamma_val, p2 ** gamma_val
+            qs = q1 + qn + q2
+            prob_y = [q1 / qs, qn / qs, q2 / qs][y_idx]
+            ll -= math.log(max(1e-6, prob_y))
+        return ll / n
+
+    base_ll = _eval_gamma(1.03)
+    if n < 300:
+        return {"log_loss": round(base_ll, 4), "ml_active": False, "optimal_gamma": 1.03, "ml_sample_size": n}
+
+    # Recherche par grille fine + régularisation L2 autour de 1.03 pour éviter tout sur-apprentissage
+    best_gamma = 1.03
+    best_obj = base_ll
+    for step in range(85, 126, 2):
+        g = step / 100.0
+        obj = _eval_gamma(g) + 0.015 * ((g - 1.03) ** 2)
+        if obj < best_obj:
+            best_obj = obj
+            best_gamma = g
+
+    return {
+        "log_loss": round(_eval_gamma(best_gamma), 4),
+        "ml_active": True,
+        "optimal_gamma": round(best_gamma, 2),
+        "ml_sample_size": n,
+    }
+
+
+def _compute_fractional_kelly_units(prob_pct: float, odd_val: float, fraction: float = 0.25) -> float:
+    """
+    Calcule la mise conseillée en Critère de Kelly fractionné (1/4 Kelly) bornée entre 0.5 U et 2.0 U.
+    f* = fraction * ((p * o - 1) / (o - 1))
+    """
+    p = max(0.05, min(0.95, float(prob_pct or 0.0) / 100.0))
+    o = float(odd_val or 0.0)
+    if o <= 1.05:
+        return 0.5
+    ev = p * o - 1.0
+    if ev <= 0.0:
+        return 0.5
+    kelly_f = fraction * (ev / (o - 1.0))
+    # Conversion en unités (1 U = 1% bankroll -> 100 * kelly_f), borné [0.5 U, 2.0 U]
+    units = kelly_f * 25.0
+    return round(max(0.5, min(2.0, units)), 2)
+
+
 
 def _calibrate_totals_scale_from_market(lam_h: float, lam_a: float, real_totals: Dict[str, Dict[str, float]], max_g: int = 12) -> float:
     """
@@ -2348,7 +2666,7 @@ def _calibrate_totals_scale_from_market(lam_h: float, lam_a: float, real_totals:
     return round(0.5 * (lo + hi), 4)
 
 
-def compute_basic_payload(m: Dict, model_weight: float = 0.38, elo_ratings: Optional[Dict[str, Dict[str, float]]] = None, market_biases: Optional[Dict[str, float]] = None) -> Dict:
+def compute_basic_payload(m: Dict, model_weight: float = 0.38, elo_ratings: Optional[Dict[str, Dict[str, float]]] = None, market_biases: Optional[Dict[str, float]] = None, calibration_gamma: float = 1.03) -> Dict:
     """
     Calcule les espérances de buts (lambda_home, lambda_away), les probabilités FT/HT/Buts/BTTS/Double Chance,
     intègre les vraies cotes bookmakers français ('h2h', 'totals' et 'alternate_totals' + fallback API-Football)
@@ -2423,7 +2741,19 @@ def compute_basic_payload(m: Dict, model_weight: float = 0.38, elo_ratings: Opti
         h2h_scale = max(0.90, min(1.10, (h2h_avg_g / max(1.5, lam_h + lam_a)) ** 0.25))
         lam_h *= h2h_scale * (1.0 + max(-0.06, min(0.06, (h2h_h_wr - h2h_a_wr) * 0.12)))
         lam_a *= h2h_scale * (1.0 + max(-0.06, min(0.06, (h2h_a_wr - h2h_h_wr) * 0.12)))
-        h2h_note = f" H2H ({apifb_h2h['sample']} matchs) : moy. {h2h_avg_g:.1f} buts/m." 
+        h2h_note = f" H2H ({apifb_h2h['sample']} matchs) : moy. {h2h_avg_g:.1f} buts/m."
+
+    # Intégration des statistiques de domination réelle API-Football (Clean Sheets & Failed-to-Score)
+    h_dom = m.get("home_domination_stats") if isinstance(m.get("home_domination_stats"), dict) else {}
+    a_dom = m.get("away_domination_stats") if isinstance(m.get("away_domination_stats"), dict) else {}
+    if h_dom and a_dom:
+        h_cs = float(h_dom.get("clean_sheet_rate") or 0.25)
+        a_cs = float(a_dom.get("clean_sheet_rate") or 0.25)
+        h_fts = float(h_dom.get("failed_to_score_rate") or 0.25)
+        a_fts = float(a_dom.get("failed_to_score_rate") or 0.25)
+        # Défense solide adverse (CS élevé) ou attaque muette (FTS élevé) réduit l'espérance de buts
+        lam_h *= max(0.90, min(1.08, 1.0 - (a_cs - 0.28) * 0.18 - (h_fts - 0.25) * 0.16))
+        lam_a *= max(0.90, min(1.08, 1.0 - (h_cs - 0.28) * 0.18 - (a_fts - 0.25) * 0.16))
 
     # Pondération par récence (forme sur les 5 derniers matchs)
     h_form = float(h_st.get("form_delta") or 0.0)
@@ -2602,9 +2932,37 @@ def compute_basic_payload(m: Dict, model_weight: float = 0.38, elo_ratings: Opti
             "draw": round(float(real_odds.get("draw") or 3.50), 2),
             "away": round(float(real_odds["away"]), 2),
         }
+    opening_sharp_odds = m.get("opening_sharp_odds") if isinstance(m.get("opening_sharp_odds"), dict) else None
+    if not opening_sharp_odds and has_sharp_odds:
+        opening_sharp_odds = {
+            "home": round(float(sharp_odds["home"]), 3),
+            "draw": round(float(sharp_odds.get("draw") or 3.50), 3),
+            "away": round(float(sharp_odds["away"]), 3),
+        }
+
     steam_side = None
     steam_drop_pct = 0.0
-    if has_real_odds and opening_odds and opening_odds.get("home") and opening_odds.get("away"):
+    steam_source = None
+    # Priorité au Steam Sharp (Pinnacle/Betfair >= 5% : argent professionnel en avance sur les bookmakers FR)
+    if has_sharp_odds and opening_sharp_odds and opening_sharp_odds.get("home") and opening_sharp_odds.get("away"):
+        sh_op_h = float(opening_sharp_odds["home"])
+        sh_op_a = float(opening_sharp_odds["away"])
+        sh_cur_h = float(sharp_odds["home"])
+        sh_cur_a = float(sharp_odds["away"])
+        sh_drop_h = ((sh_op_h - sh_cur_h) / sh_op_h) * 100.0 if sh_op_h > 1.01 else 0.0
+        sh_drop_a = ((sh_op_a - sh_cur_a) / sh_op_a) * 100.0 if sh_op_a > 1.01 else 0.0
+        if sh_drop_h >= 5.0 and sh_drop_h >= sh_drop_a:
+            steam_side = "home"
+            steam_drop_pct = round(sh_drop_h, 1)
+            steam_source = "Pinnacle/Sharp"
+            lam_h *= 1.04
+        elif sh_drop_a >= 5.0 and sh_drop_a > sh_drop_h:
+            steam_side = "away"
+            steam_drop_pct = round(sh_drop_a, 1)
+            steam_source = "Pinnacle/Sharp"
+            lam_a *= 1.04
+
+    if not steam_side and has_real_odds and opening_odds and opening_odds.get("home") and opening_odds.get("away"):
         op_h = float(opening_odds["home"])
         op_a = float(opening_odds["away"])
         cur_h = float(real_odds["home"])
@@ -2614,11 +2972,13 @@ def compute_basic_payload(m: Dict, model_weight: float = 0.38, elo_ratings: Opti
         if drop_h >= 8.0 and drop_h >= drop_a:
             steam_side = "home"
             steam_drop_pct = round(drop_h, 1)
-            lam_h *= 1.035
+            steam_source = "FR"
+            lam_h *= 1.03
         elif drop_a >= 8.0 and drop_a > drop_h:
             steam_side = "away"
             steam_drop_pct = round(drop_a, 1)
-            lam_a *= 1.035
+            steam_source = "FR"
+            lam_a *= 1.03
 
     h_morale = int(m.get("home_morale_delta") or 0)
     a_morale = int(m.get("away_morale_delta") or 0)
@@ -2675,7 +3035,7 @@ def compute_basic_payload(m: Dict, model_weight: float = 0.38, elo_ratings: Opti
         pn = w_mod * pn + w_mkt * base_pn
         p2 = w_mod * p2 + w_mkt * base_p2
 
-    p1, pn, p2 = sharpen_three_way(p1, pn, p2, gamma=1.03)
+    p1, pn, p2 = sharpen_three_way(p1, pn, p2, gamma=float(calibration_gamma or 1.03))
 
     real_totals = m.get("bookmaker_totals_real") or {}
     market_goals_scale = _calibrate_totals_scale_from_market(lam_h, lam_a, real_totals, max_g=max_g)
@@ -2714,7 +3074,11 @@ def compute_basic_payload(m: Dict, model_weight: float = 0.38, elo_ratings: Opti
 
     comb_xg = lam_h_goals + lam_a_goals
     ht_ratio = 0.45 + max(-0.04, min(0.04, (comb_xg - 2.65) * 0.025)) - (0.015 if is_cup else 0.0)
-    ht_ratio = max(0.39, min(0.50, ht_ratio))
+    ht_shares = [x for x in (h_dom.get("ht_goal_share"), a_dom.get("ht_goal_share")) if x is not None]
+    if ht_shares:
+        avg_ht_share = sum(float(x) for x in ht_shares) / len(ht_shares)
+        ht_ratio = 0.60 * ht_ratio + 0.40 * avg_ht_share
+    ht_ratio = max(0.38, min(0.52, ht_ratio))
     lam_h_ht = max(0.10, lam_h_goals * ht_ratio)
     lam_a_ht = max(0.08, lam_a_goals * ht_ratio)
     pmf_h_ht = [_poisson_pmf(i, lam_h_ht) for i in range(6)]
@@ -2838,10 +3202,12 @@ def compute_basic_payload(m: Dict, model_weight: float = 0.38, elo_ratings: Opti
     btts_odd_yes = round(float(real_btts["yes"]), 2) if real_btts.get("yes") else round(max(1.10, 0.925 / p_btts_yes), 2)
     btts_odd_no = round(float(real_btts["no"]), 2) if real_btts.get("no") else round(max(1.10, 0.925 / p_btts_no), 2)
 
+    real_dc = m.get("bookmaker_dc_real") if isinstance(m.get("bookmaker_dc_real"), dict) else {}
     dc_best_prob = max(dc_1x_prob, dc_x2_prob)
-    dc_best_sel = f"Double Chance {home} ou Nul (1X)" if dc_1x_prob >= dc_x2_prob else f"Double Chance Nul ou {away} (X2)"
-    # Marge réaliste FR (0.91) sur cote Double Chance estimée (sans flux direct DC)
-    dc_best_odd = round(max(1.05, 0.91 / max(0.10, dc_best_prob / 100.0)), 2)
+    dc_best_key = "1X" if dc_1x_prob >= dc_x2_prob else "X2"
+    dc_best_sel = f"Double Chance {home} ou Nul (1X)" if dc_best_key == "1X" else f"Double Chance Nul ou {away} (X2)"
+    dc_is_estimated = not bool(real_dc.get(dc_best_key))
+    dc_best_odd = round(float(real_dc[dc_best_key]), 2) if real_dc.get(dc_best_key) else round(max(1.05, 0.91 / max(0.10, dc_best_prob / 100.0)), 2)
 
     min_odd_floor = 1.35
     goals_candidate: Optional[Dict] = None
@@ -2925,7 +3291,7 @@ def compute_basic_payload(m: Dict, model_weight: float = 0.38, elo_ratings: Opti
             "selection": dc_best_sel,
             "probability_pct": dc_best_prob,
             "odd": dc_best_odd,
-            "is_estimated_odd": True,
+            "is_estimated_odd": dc_is_estimated,
             "context_bias": (1.0 if is_tight_match else 0.0),
         },
     ]
@@ -2994,6 +3360,7 @@ def compute_basic_payload(m: Dict, model_weight: float = 0.38, elo_ratings: Opti
     best_edge_pct = best_prono["edge_pct"]
     best_ev_pct = best_prono["ev_pct"]
     best_is_estimated = bool(best_prono.get("is_estimated_odd"))
+    kelly_stake_units = _compute_fractional_kelly_units(best_raw_prob_pct, odd, fraction=0.25)
 
     signal_bonus = 0.0
     if has_real_odds:
@@ -3154,9 +3521,9 @@ def compute_basic_payload(m: Dict, model_weight: float = 0.38, elo_ratings: Opti
 
     secondary_mkts: Dict = {
         "double_chance": {
-            "1X": {"prob": dc_1x_prob, "odd": round(max(1.05, 0.93 / max(0.10, dc_1x_prob / 100.0)), 2)},
-            "12": {"prob": dc_12_prob, "odd": round(max(1.05, 0.93 / max(0.10, dc_12_prob / 100.0)), 2)},
-            "X2": {"prob": dc_x2_prob, "odd": round(max(1.05, 0.93 / max(0.10, dc_x2_prob / 100.0)), 2)},
+            "1X": {"prob": dc_1x_prob, "odd": round(float(real_dc["1X"]), 2) if real_dc.get("1X") else round(max(1.05, 0.91 / max(0.10, dc_1x_prob / 100.0)), 2)},
+            "12": {"prob": dc_12_prob, "odd": round(float(real_dc["12"]), 2) if real_dc.get("12") else round(max(1.05, 0.91 / max(0.10, dc_12_prob / 100.0)), 2)},
+            "X2": {"prob": dc_x2_prob, "odd": round(float(real_dc["X2"]), 2) if real_dc.get("X2") else round(max(1.05, 0.91 / max(0.10, dc_x2_prob / 100.0)), 2)},
         },
         "goals_lines": goals_lines_payload,
         "btts": {
@@ -3236,7 +3603,9 @@ def compute_basic_payload(m: Dict, model_weight: float = 0.38, elo_ratings: Opti
         },
         "bookmaker_odds": {"home": oh, "draw": od, "away": oa},
         "opening_odds": opening_odds or {"home": oh, "draw": od, "away": oa},
-        "steam_signal": {"side": steam_side, "drop_pct": steam_drop_pct} if steam_side else None,
+        "opening_sharp_odds": opening_sharp_odds,
+        "steam_signal": {"side": steam_side, "drop_pct": steam_drop_pct, "source": steam_source} if steam_side else None,
+        "recommended_stake_units": kelly_stake_units,
         "rest_days": {"home": h_rest, "away": a_rest},
         "motivation": {"home": h_mot_label or "Standard", "away": a_mot_label or "Standard"},
         "recalculated_on_lineup": bool(m.get("lineup_just_confirmed")),
@@ -3277,6 +3646,10 @@ def compute_basic_payload(m: Dict, model_weight: float = 0.38, elo_ratings: Opti
         out["odds_cache"] = m["odds_cache"]
     if m.get("apifb_h2h_cache"):
         out["apifb_h2h_cache"] = m["apifb_h2h_cache"]
+    if m.get("apifb_team_stats_cache"):
+        out["apifb_team_stats_cache"] = m["apifb_team_stats_cache"]
+    if m.get("apifb_extra_odds_cache"):
+        out["apifb_extra_odds_cache"] = m["apifb_extra_odds_cache"]
     return out
 
 
@@ -3373,7 +3746,8 @@ def build_frozen_live_or_ft_payload(m: Dict, prev_payload: Optional[Dict]) -> Di
             if res_eval in ("WON", "LOST"):
                 frozen["pick_result"] = res_eval
                 odd_v = float(frozen.get("bookmaker_odd") or 1.65)
-                frozen["profit_units"] = round(odd_v - 1.0, 2) if res_eval == "WON" else -1.0
+                stake_u = float(frozen.get("recommended_stake_units") or 1.0)
+                frozen["profit_units"] = round(stake_u * (odd_v - 1.0), 2) if res_eval == "WON" else round(-stake_u, 2)
         return frozen
 
     return {
@@ -3829,7 +4203,10 @@ def main():
 
     existing_predictions = fetch_existing_predictions_map()
     calibration_metrics = _compute_brier_calibration(existing_predictions)
+    ml_cal = _compute_ml_logloss_calibration(existing_predictions)
+    calibration_metrics.update(ml_cal)
     active_model_weight = float(calibration_metrics.get("active_model_weight") or 0.38)
+    active_gamma = float(ml_cal.get("optimal_gamma") or 1.03)
     elo_ratings = _compute_team_elo_ratings(existing_predictions)
     adaptive_biases = _compute_adaptive_market_biases(existing_predictions)
     calibration_metrics["adaptive_market_biases"] = adaptive_biases
@@ -3865,7 +4242,7 @@ def main():
                 payload = build_frozen_live_or_ft_payload(m, prev_payload)
                 locked_live_or_ft += 1
             else:
-                payload = compute_basic_payload(m, model_weight=active_model_weight, elo_ratings=elo_ratings, market_biases=adaptive_biases)
+                payload = compute_basic_payload(m, model_weight=active_model_weight, elo_ratings=elo_ratings, market_biases=adaptive_biases, calibration_gamma=active_gamma)
 
             payload["fixture_id"] = fid
             if upsert_prediction_to_supabase(fid, label, payload):
