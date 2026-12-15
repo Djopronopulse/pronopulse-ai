@@ -3123,22 +3123,23 @@
             const filteredArchivedCombos = archivedCombos.filter(c => {
                 const cMs = Date.parse(c.date + "T09:00:00Z");
                 if (maxAgeMs !== Infinity && !isNaN(cMs) && (nowMs - cMs) > maxAgeMs) return false;
-                if (c.status === "PENDING") return true;
-                if (resetMs <= 0) return true;
-                return isNaN(cMs) || cMs >= resetMs;
+                if (resetMs > 0 && !isNaN(cMs) && cMs < resetMs) return false;
+                return true;
             });
 
             const fallbackConfEval = evaluateComboTicket(GENERATED_COMBOS.conf || []);
-            const fallbackCombos = [
-                {
-                    date: new Date().toISOString().slice(0, 10),
-                    title: "🛡️ Combiné Confiance IA (09h00)",
-                    legs: fallbackConfEval.evaluatedLegs,
-                    totalOdd: (GENERATED_COMBOS.conf || []).reduce((acc, l) => acc * Number(l.odd || 1), 1) || 2.35,
-                    stakeUnits: 1.0,
-                    status: fallbackConfEval.status
-                }
-            ];
+            const fallbackCombos = (resetMs <= 0 && Array.isArray(GENERATED_COMBOS.conf) && GENERATED_COMBOS.conf.length > 0)
+                ? [
+                    {
+                        date: new Date().toISOString().slice(0, 10),
+                        title: "🛡️ Combiné Confiance IA (09h00)",
+                        legs: fallbackConfEval.evaluatedLegs,
+                        totalOdd: (GENERATED_COMBOS.conf || []).reduce((acc, l) => acc * Number(l.odd || 1), 1) || 2.35,
+                        stakeUnits: 1.0,
+                        status: fallbackConfEval.status
+                    }
+                ]
+                : [];
 
             const displayCombos = filteredArchivedCombos.length > 0 ? filteredArchivedCombos : fallbackCombos;
 
