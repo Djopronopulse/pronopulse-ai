@@ -7,7 +7,7 @@ les résultats à la mi-temps (HT), un score de confiance sur 100 et une note en
 une analyse détaillée et les 3 paris les plus sûrs par match.
 Bascule automatiquement le pronostic principal sur l'option ayant le plus fort taux de confiance
 (Double Chance, buts, BTTS, HT ou 1N2) avec plancher de cote à @1.30 et poids renforcé sur la value (edge).
-Fige les combinés quotidiens de 09h00 dans Supabase (-999998), évalue les résultats FT (WON/LOST),
+Fige les combinés quotidiens de 11h00 dans Supabase (-999998), évalue les résultats FT (WON/LOST),
 enregistre les quotas & statistiques par marché (-999999), gère le rafraîchissement ponctuel des cotes demandé
 par l'Admin, et fige strictement LIVE / FT.
 """
@@ -256,7 +256,7 @@ _FAILED_GEMINI_MODELS: set = set()
 
 # Économie stricte Gemini :
 # - Plafond strict par run (ex. 12 appels max)
-# - Google Search activé UNIQUEMENT sur le créneau matinal (06h30–09h30 Europe/Paris) ET sur les ligues/coupes majeures
+# - Google Search activé UNIQUEMENT sur le créneau matinal (08h30–11h15 Europe/Paris) ET sur les ligues/coupes majeures
 MAX_GEMINI_CALLS_PER_RUN = int(os.environ.get("MAX_GEMINI_CALLS_PER_RUN", "12") or "12")
 GEMINI_PRIORITY_SLUGS = {
     "fra.1",
@@ -1111,16 +1111,16 @@ def fetch_event_injuries_and_lineups(slug: str, event_id: str, home_team: str, a
 
 
 def _is_morning_search_window_utc(now_utc: Optional[datetime] = None) -> bool:
-    """Fenêtre matinale Europe/Paris dédiée au briefing avant publication à 09h00 (06h30 à 09h15 Paris)."""
+    """Fenêtre matinale Europe/Paris dédiée au briefing avant publication à 11h00 (08h30 à 11h15 Paris)."""
     dt = (now_utc or datetime.now(timezone.utc)).astimezone(PARIS_TZ)
     mins = dt.hour * 60 + dt.minute
-    return (6 * 60 + 30) <= mins <= (9 * 60 + 15)
+    return (8 * 60 + 30) <= mins <= (11 * 60 + 15)
 
 
 def enrich_match_with_gemini_search(m: Dict) -> Dict:
     """
     Interroge Gemini avec plafond par run, sans Google Search par défaut (activé uniquement
-    sur le créneau matinal 08h00 pour les ligues/coupes majeures) et sans thinking coûteux.
+    sur le créneau matinal 08h30–11h15 pour les ligues/coupes majeures) et sans thinking coûteux.
     """
     global GEMINI_QUOTA_EXHAUSTED, _RESOLVED_GEMINI_MODEL
     if m.get("status_short") != "NS":
@@ -3780,12 +3780,12 @@ def build_frozen_live_or_ft_payload(m: Dict, prev_payload: Optional[Dict]) -> Di
     }
 
 
-def _get_daily_9am_cycle_info(now_utc: datetime) -> Tuple[str, str]:
-    """Retourne (cycle_key, cycle_date_iso) aligné sur 09h00 Europe/Paris (été/hiver automatique)."""
+def _get_daily_11am_cycle_info(now_utc: datetime) -> Tuple[str, str]:
+    """Retourne (cycle_key, cycle_date_iso) aligné sur 11h00 Europe/Paris (été/hiver automatique)."""
     paris_dt = now_utc.astimezone(PARIS_TZ)
-    cycle_dt = paris_dt if paris_dt.hour >= 9 else (paris_dt - timedelta(days=1))
+    cycle_dt = paris_dt if paris_dt.hour >= 11 else (paris_dt - timedelta(days=1))
     date_iso = cycle_dt.strftime("%Y-%m-%d")
-    return f"{date_iso}_09h00", date_iso
+    return f"{date_iso}_11h00", date_iso
 
 
 def _select_official_top_10(ns_payloads: List[Dict], max_picks: int = 10) -> List[Dict]:
@@ -3915,10 +3915,10 @@ def _compute_combos_for_legs(ns_payloads: List[Dict], legs_count: int) -> Dict[s
 def sync_daily_combos_to_supabase(existing_predictions: Dict[int, Dict], synced_payloads: List[Dict]) -> None:
     """
     Fige les 4 combinés quotidiens ET le Top 10 des Sélections Officielles du Jour dans Supabase (-999998)
-    une fois par cycle de 09h00 (Europe/Paris), tout en conservant un historique glissant sur 30 jours.
+    une fois par cycle de 11h00 (Europe/Paris), tout en conservant un historique glissant sur 30 jours.
     """
     now_utc = datetime.now(timezone.utc)
-    cycle_key, cycle_date = _get_daily_9am_cycle_info(now_utc)
+    cycle_key, cycle_date = _get_daily_11am_cycle_info(now_utc)
     prev_combos = existing_predictions.get(DAILY_COMBOS_FIXTURE_ID) or {}
 
     if prev_combos.get("cycle_key") == cycle_key and isinstance(prev_combos.get("by_legs"), dict):
