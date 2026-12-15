@@ -63,9 +63,13 @@
         html.theme-light .bg-gradient-to-br,
         html.theme-light .bg-gradient-to-r,
         html.theme-light .bg-gradient-to-b {
-            --tw-gradient-from: #ffffff !important;
-            --tw-gradient-via: #f8fafc !important;
-            --tw-gradient-to: #f1f5f9 !important;
+            background-image: none !important;
+            background-color: #ffffff !important;
+        }
+        html.theme-light .bg-purple-500,
+        html.theme-light .bg-purple-500.text-white {
+            background-color: #6d28d9 !important;
+            color: #ffffff !important;
         }
         html.theme-light button.bg-emerald-500,
         html.theme-light a.bg-emerald-500,
@@ -3680,7 +3684,7 @@
                         .select("id, email, username, role, vip_plan, is_vip, vip_expires_at, created_at")
                         .order("created_at", { ascending: false })
                         .limit(100);
-                    if (!error && Array.isArray(data) && data.length > 0) {
+                    if (!error && Array.isArray(data)) {
                         const seenEmails = new Set(data.map(u => String(u.email || "").toLowerCase()));
                         const merged = [...data];
                         localCustom.forEach(lu => {
@@ -4823,23 +4827,30 @@
                 created_at: new Date().toISOString()
             };
 
+            if (sbClient && !isSandboxedPreview()) {
+                try {
+                    const { data: insertedRow, error: insErr } = await sbClient
+                        .from("match_tipster_chats")
+                        .insert({
+                            fixture_id: roomId,
+                            author: authorName,
+                            pick: pickVal || null,
+                            odd: oddClean ? Number(oddClean) : null,
+                            message: msgVal || null
+                        })
+                        .select("id")
+                        .single();
+                    if (!insErr && insertedRow && insertedRow.id !== undefined && insertedRow.id !== null) {
+                        newMsg.id = insertedRow.id;
+                    }
+                } catch (e) {}
+            }
+
             const localChats = getLocalTipsterChats();
             const key = String(roomId);
             const curList = Array.isArray(localChats[key]) ? localChats[key] : [];
             localChats[key] = [...curList, newMsg];
             saveLocalTipsterChats(localChats);
-
-            if (sbClient && !isSandboxedPreview()) {
-                try {
-                    await sbClient.from("match_tipster_chats").insert({
-                        fixture_id: roomId,
-                        author: authorName,
-                        pick: pickVal || null,
-                        odd: oddClean ? Number(oddClean) : null,
-                        message: msgVal || null
-                    });
-                } catch (e) {}
-            }
 
             if (pickEl) pickEl.value = "";
             if (oddEl) oddEl.value = "";
@@ -5103,10 +5114,12 @@
             if (sbClient && !isSandboxedPreview()) {
                 try {
                     const numId = Number(msgId);
-                    if (Number.isFinite(numId) && numId > 0) {
-                        await sbClient.from("match_tipster_chats").delete().eq("id", numId);
-                    } else {
-                        await sbClient.from("match_tipster_chats").delete().eq("id", String(msgId));
+                    const idVal = (Number.isFinite(numId) && numId > 0) ? numId : String(msgId);
+                    const { error: delErr } = await sbClient.from("match_tipster_chats").delete().eq("id", idVal);
+                    if (delErr) {
+                        showToast("Erreur suppression Supabase : " + delErr.message);
+                        await refreshTipsterMessages(true);
+                        return;
                     }
                 } catch (e) {}
             }
