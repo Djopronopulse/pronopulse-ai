@@ -2,15 +2,16 @@ name: ScoreMind AI Cron
 
 on:
   schedule:
-    # 08h00 CET (07:00 UTC) : briefing matinal avec Google Search avant publication des combinés à 09h00
+    # Briefing matinal avec Google Search (07:00 UTC = 08h00 hiver / 09h00 été)
     - cron: "0 7 * * *"
-    # 09h05 CET (08:05 UTC) : publication et figeage officiel des 4 combinés du jour
-    - cron: "5 8 * * *"
-    # 11h00, 13h00, 15h00, 17h00 CET (10h, 12h, 14h, 16h UTC) : passage toutes les 2h en journée
+    # Publication et figeage officiel des 4 combinés + Top 10 Sélections Officielles
+    # (07:05 UTC pour 09h05 été CEST + 08:05 UTC pour 09h05 hiver CET ; le moteur vérifie l'heure Europe/Paris)
+    - cron: "5 7,8 * * *"
+    # Passage toutes les 2h en journée (10h, 12h, 14h, 16h UTC)
     - cron: "0 10,12,14,16 * * *"
-    # 18h30 à 23h30 CET (17h30 à 22h30 UTC) : suivi toutes les 1h30 sur la soirée (compos & scores FT)
+    # Suivi rapproché en soirée (compos officielles & scores FT)
     - cron: "30 17,19,21,22 * * *"
-    # 01h30 CET (00:30 UTC) : clôture nocturne (MLS / Liga MX / Brésil)
+    # Clôture nocturne (MLS / Liga MX / Brésil)
     - cron: "30 0 * * *"
   workflow_dispatch:
 
