@@ -2278,6 +2278,54 @@
             return { mainSummary, tactical };
         }
 
+        function getMatchRefinementStatus(m) {
+            if (!m || m.status_short === "FT" || m.status_short === "LIVE") {
+                return {
+                    isProvisional: false,
+                    badgeHtml: `<span class="px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-[10px] font-extrabold">✅ Pronostic Final Figé</span>`,
+                    bannerHtml: ""
+                };
+            }
+            const hasLineups = (Array.isArray(m.home_lineup) && m.home_lineup.length > 0)
+                || (Array.isArray(m.away_lineup) && m.away_lineup.length > 0);
+            const koMs = m.kickoff ? Date.parse(m.kickoff) : NaN;
+            const nowMs = Date.now();
+            const minsToKo = !isNaN(koMs) ? Math.round((koMs - nowMs) / 60000) : 999;
+
+            if (hasLineups || minsToKo <= 45) {
+                return {
+                    isProvisional: false,
+                    badgeHtml: `<span class="px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-[10px] font-extrabold">✅ Pronostic Final Affiné</span>`,
+                    bannerHtml: `
+                        <div class="bg-emerald-500/10 border border-emerald-500/30 rounded-xl px-3.5 py-2.5 text-[11px] flex flex-wrap items-center justify-between gap-2">
+                            <span class="font-extrabold text-emerald-300">✅ Pronostic Final Affiné</span>
+                            <span class="text-slate-300">Compositions officielles / dernières cotes FR intégrées avant coup d'envoi.</span>
+                        </div>`
+                };
+            }
+
+            let refineTimeStr = "45 min avant le match";
+            if (!isNaN(koMs)) {
+                const refineDate = new Date(koMs - 45 * 60 * 1000);
+                const hh = String(refineDate.getHours()).padStart(2, "0");
+                const mm = String(refineDate.getMinutes()).padStart(2, "0");
+                const isToday = refineDate.toDateString() === new Date().toDateString();
+                const dayPrefix = isToday ? "" : (refineDate.toLocaleDateString("fr-FR", { day: "2-digit", month: "2-digit" }) + " à ");
+                refineTimeStr = `${dayPrefix}${hh}h${mm}`;
+            }
+
+            return {
+                isProvisional: true,
+                refineTimeStr,
+                badgeHtml: `<span class="px-2 py-0.5 rounded-full bg-amber-500/15 border border-amber-500/35 text-amber-300 text-[10px] font-extrabold">⏳ Provisoire • Affinage ${escapeHtml(refineTimeStr)}</span>`,
+                bannerHtml: `
+                    <div class="bg-amber-500/15 border border-amber-500/40 rounded-xl px-3.5 py-2.5 text-[11px] space-y-0.5">
+                        <p class="font-black text-amber-300">⏳ Pronostic Provisoire — Affinage final prévu vers ${escapeHtml(refineTimeStr)}</p>
+                        <p class="text-slate-300">Ce pronostic sera automatiquement affiné dès la sortie des compositions officielles (~45 min avant le coup d'envoi) et des dernières cotes FR.</p>
+                    </div>`
+            };
+        }
+
         function formatMatchScheduleText(m) {
             if (!m || !m.kickoff) return "--:--";
             const koDate = new Date(m.kickoff);
@@ -2449,6 +2497,7 @@
                                 <span>Mise Kelly 1/4 (${kellyU.toFixed(2)} U) : <strong class="text-emerald-400">${stake} €</strong></span>
                                 ${sharpSteamBadge}
                             </div>
+                            <div class="pt-0.5">${getMatchRefinementStatus(m).badgeHtml}</div>
                         </div>
                         <div class="bg-slate-950/70 border border-slate-800/90 rounded-xl p-2.5 space-y-1 text-[11px]">
                             <div class="flex items-center justify-between text-rose-300 font-bold">
@@ -2566,6 +2615,7 @@
                         </div>
                         <span class="px-3 py-1 rounded-xl bg-emerald-500 text-slate-950 font-black text-sm">@${Number(m.bookmaker_odd || odds1n2.home || 1.65).toFixed(2)}</span>
                     </div>
+                    ${getMatchRefinementStatus(m).bannerHtml}
                     ${(m.no_bet_warning && m.no_bet_warning.is_trap) || String(m.confidence_grade || "").toUpperCase() === "C" ? `
                     <div class="bg-rose-500/15 border border-rose-500/40 rounded-xl px-3.5 py-2.5 text-rose-200 text-[11px] space-y-1">
                         <p class="font-black text-rose-300">⚠️ Match Piège / No-Bet conseillé (Note C)</p>
@@ -5142,7 +5192,7 @@
                         .eq("fixture_id", roomId)
                         .order("created_at", { ascending: true })
                         .limit(60);
-                    if (!error && Array.isArray(data) && data.length > 0) {
+                    if (!error && Array.isArray(data)) {
                         const localChats = getLocalTipsterChats();
                         localChats[String(roomId)] = data.map(r => ({
                             id: r.id,
