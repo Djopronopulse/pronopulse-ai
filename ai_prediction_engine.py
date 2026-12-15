@@ -46,6 +46,48 @@ FRENCH_BOOKMAKER_KEYS = {
     "netbet_fr",
 }
 
+FRENCH_BOOKMAKER_LABELS = {
+    "winamax_fr": "Winamax",
+    "betclic_fr": "Betclic",
+    "unibet_fr": "Unibet",
+    "parionssport_fr": "Parions Sport",
+    "pmu_fr": "PMU Sport",
+    "zebet_fr": "ZEbet",
+    "netbet_fr": "NetBet",
+}
+
+def _resolve_best_bookmaker_for_pick(bms: Dict, pick_str: str, home_name: str, away_name: str) -> Tuple[Optional[str], Optional[float]]:
+    if not isinstance(bms, dict) or not bms or not pick_str:
+        return None, None
+    p_low = str(pick_str).lower()
+    entry = None
+    if f"victoire {home_name}".lower() in p_low:
+        entry = bms.get("home")
+    elif f"victoire {away_name}".lower() in p_low:
+        entry = bms.get("away")
+    elif "match nul" in p_low:
+        entry = bms.get("draw")
+    elif "plus de" in p_low:
+        m_num = re.search(r"([0-9]+\.[0-9]+)", p_low)
+        if m_num:
+            entry = bms.get("over_" + m_num.group(1))
+    elif "moins de" in p_low:
+        m_num = re.search(r"([0-9]+\.[0-9]+)", p_low)
+        if m_num:
+            entry = bms.get("under_" + m_num.group(1))
+    if isinstance(entry, dict) and entry.get("bookmaker") and entry.get("odd"):
+        return str(entry["bookmaker"]), float(entry["odd"])
+    return None, None
+
+
+def _format_bookmaker_label(bm: Dict) -> str:
+    key = (bm.get("key") or "").lower().strip()
+    if key in FRENCH_BOOKMAKER_LABELS:
+        return FRENCH_BOOKMAKER_LABELS[key]
+    title = (bm.get("title") or key or "").strip()
+    return title.replace(" (FR)", "").strip() or "Bookmaker FR"
+
+
 # Bookmakers internationaux "Sharp" utilisés uniquement comme référence de probabilité réelle (jamais affichés)
 SHARP_BOOKMAKER_KEYS = {
     "pinnacle",
@@ -1996,6 +2038,8 @@ def fetch_all_matches(max_matches: int = 350, existing_predictions: Optional[Dic
                     m["sharp_odds_real"] = cached_odds["sharp_odds"]
                 if isinstance(cached_odds.get("btts"), dict) and cached_odds["btts"]:
                     m["bookmaker_btts_real"] = cached_odds["btts"]
+                if isinstance(cached_odds.get("best_bookmakers"), dict):
+                    m["best_bookmakers_real"] = cached_odds["best_bookmakers"]
                 m["odds_cache"] = cached_odds
                 API_USAGE_STATS["odds_cache_hits"] += 1
                 real_odds_applied += 1
@@ -2087,7 +2131,15 @@ def fetch_all_matches(max_matches: int = 350, existing_predictions: Optional[Dic
 
                     h_list, d_list, a_list = [], [], []
                     totals_buckets: Dict[str, Dict[str, List[float]]] = {}
+                    best_bms: Dict[str, Dict] = {}
+
+                    def _track_best(k_slot: str, pr_val: float, bm_lbl: str):
+                        cur_b = best_bms.get(k_slot)
+                        if not cur_b or pr_val > float(cur_b.get("odd") or 0.0):
+                            best_bms[k_slot] = {"odd": round(pr_val, 2), "bookmaker": bm_lbl}
+
                     for bm in selected_bms:
+                        bm_lbl = _format_bookmaker_label(bm)
                         for mkt in bm.get("markets") or []:
                             m_key = mkt.get("key")
                             if m_key == "h2h":
@@ -2097,12 +2149,16 @@ def fetch_all_matches(max_matches: int = 350, existing_predictions: Optional[Dic
                                     price = oc.get("price")
                                     if not isinstance(price, (int, float)) or price <= 1.01:
                                         continue
+                                    pf = float(price)
                                     if oc_norm == "draw" or "nul" in oc_raw or "draw" in oc_raw:
-                                        d_list.append(float(price))
+                                        d_list.append(pf)
+                                        _track_best("draw", pf, bm_lbl)
                                     elif (h_full and (h_full in oc_raw or oc_raw in h_full)) or (len(h_n) >= 3 and (oc_norm in h_n or h_n in oc_norm)):
-                                        h_list.append(float(price))
+                                        h_list.append(pf)
+                                        _track_best("home", pf, bm_lbl)
                                     elif (a_full and (a_full in oc_raw or oc_raw in a_full)) or (len(a_n) >= 3 and (oc_norm in a_n or a_n in oc_norm)):
-                                        a_list.append(float(price))
+                                        a_list.append(pf)
+                                        _track_best("away", pf, bm_lbl)
                             elif m_key == "totals":
                                 for oc in mkt.get("outcomes") or []:
                                     pt = oc.get("point")
@@ -2114,10 +2170,13 @@ def fetch_all_matches(max_matches: int = 350, existing_predictions: Optional[Dic
                                         continue
                                     side = (oc.get("name") or "").strip().lower()
                                     slot = totals_buckets.setdefault(pt_key, {"over": [], "under": []})
+                                    pf = float(price)
                                     if side == "over":
-                                        slot["over"].append(float(price))
+                                        slot["over"].append(pf)
+                                        _track_best(f"over_{pt_key}", pf, bm_lbl)
                                     elif side == "under":
-                                        slot["under"].append(float(price))
+                                        slot["under"].append(pf)
+                                        _track_best(f"under_{pt_key}", pf, bm_lbl)
 
                     totals_real: Dict[str, Dict[str, float]] = {}
                     for pt_key, sides in totals_buckets.items():
@@ -2168,6 +2227,8 @@ def fetch_all_matches(max_matches: int = 350, existing_predictions: Optional[Dic
                         m["bookmaker_totals_real"] = totals_real
                         if btts_real:
                             m["bookmaker_btts_real"] = btts_real
+                        if best_bms:
+                            m["best_bookmakers_real"] = best_bms
                         if totals_real:
                             totals_applied += 1
                         m["odds_cache"] = {
@@ -2179,6 +2240,7 @@ def fetch_all_matches(max_matches: int = 350, existing_predictions: Optional[Dic
                             "bookmaker_count": len(selected_bms),
                             "totals": totals_real,
                             "btts": btts_real,
+                            "best_bookmakers": best_bms,
                         }
                         real_odds_applied += 1
                     break
@@ -3628,6 +3690,9 @@ def compute_basic_payload(m: Dict, model_weight: float = 0.38, elo_ratings: Opti
         "data_completeness": round(data_completeness_factor, 2),
         "recommended_pick": pick,
         "bookmaker_odd": odd,
+        "best_bookmakers": m.get("best_bookmakers_real") or {},
+        "best_bookmaker_name": _resolve_best_bookmaker_for_pick(m.get("best_bookmakers_real") or {}, str(pick or ""), home, away)[0],
+        "best_bookmaker_odd": _resolve_best_bookmaker_for_pick(m.get("best_bookmakers_real") or {}, str(pick or ""), home, away)[1],
         "ai_reasoning": detailed_reasoning,
         "tactical_context": tactical_txt,
         "weather_details": weather_details,
