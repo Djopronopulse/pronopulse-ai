@@ -736,12 +736,17 @@
                     <div class="flex flex-wrap items-center justify-between gap-2">
                         <div>
                             <h3 class="font-extrabold text-sm text-emerald-300">➕ Ajouter un Membre / Accorder un Accès VIP</h3>
-                            <p class="text-[11px] text-slate-400">Ajoute un utilisateur à la liste admin et tente l'enregistrement en base (`profiles` / `admin_manage_vip`) si disponible.</p>
+                            <p class="text-[11px] text-slate-400">Crée un véritable compte membre avec mot de passe dans Supabase Auth (sans vous déconnecter) et attribue son plan VIP.</p>
                         </div>
                     </div>
-                    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5">
+                    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-2.5">
                         <input id="admin-new-email" type="email" placeholder="email@membre.fr" class="bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-white placeholder-slate-400">
                         <input id="admin-new-username" type="text" placeholder="Pseudo (optionnel)" class="bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-white placeholder-slate-400">
+                        <div class="relative flex items-center gap-1">
+                            <input id="admin-new-password" type="password" placeholder="Mot de passe (min 6 car.)" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 pr-14 text-white placeholder-slate-400">
+                            <button type="button" onclick="toggleAdminNewPasswordVisibility()" title="Afficher / masquer" class="absolute right-8 text-slate-400 hover:text-white text-xs px-1 cursor-pointer">👁️</button>
+                            <button type="button" onclick="generateAdminPassword()" title="Générer un mot de passe" class="absolute right-2 text-amber-300 hover:text-amber-200 text-xs px-1 cursor-pointer">🎲</button>
+                        </div>
                         <select id="admin-new-plan" class="bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-white font-semibold">
                             <option value="Gratuit|0">Gratuit (0j)</option>
                             <option value="VIP 7 Jours|7">VIP 7 Jours (+7j)</option>
@@ -754,7 +759,7 @@
                             <option value="admin">Rôle : Admin</option>
                         </select>
                         <button type="button" onclick="adminAddUser()" class="py-2 px-3.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black cursor-pointer">
-                            ➕ Ajouter l'utilisateur
+                            ➕ Créer le compte
                         </button>
                     </div>
                 </div>
@@ -3455,9 +3460,29 @@
             renderAdminTab();
         }
 
+        function toggleAdminNewPasswordVisibility() {
+            const pwdEl = document.getElementById("admin-new-password");
+            if (!pwdEl) return;
+            pwdEl.type = pwdEl.type === "password" ? "text" : "password";
+        }
+
+        function generateAdminPassword() {
+            const pwdEl = document.getElementById("admin-new-password");
+            if (!pwdEl) return;
+            const chars = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789!@#$";
+            let out = "";
+            for (let i = 0; i < 10; i++) {
+                out += chars.charAt(Math.floor(Math.random() * chars.length));
+            }
+            pwdEl.value = out;
+            pwdEl.type = "text";
+            showToast("Mot de passe généré (pensez à le copier pour le membre).");
+        }
+
         async function adminAddUser() {
             const emailEl = document.getElementById("admin-new-email");
             const userEl = document.getElementById("admin-new-username");
+            const pwdEl = document.getElementById("admin-new-password");
             const planEl = document.getElementById("admin-new-plan");
             const roleEl = document.getElementById("admin-new-role");
 
@@ -3466,6 +3491,12 @@
                 showToast("Veuillez saisir une adresse e-mail valide.");
                 return;
             }
+            const password = String((pwdEl && pwdEl.value) || "").trim();
+            if (!password || password.length < 6) {
+                showToast("Veuillez saisir un mot de passe d'au moins 6 caractères (ou cliquez sur 🎲).");
+                return;
+            }
+
             const rawUsername = String((userEl && userEl.value) || "").trim();
             const username = rawUsername || email.split("@")[0];
             const planSpec = String((planEl && planEl.value) || "VIP 1 Mois|30");
@@ -3473,55 +3504,80 @@
             const daysToAdd = Math.max(0, parseInt(daysStr || "0", 10) || 0);
             const roleVal = String((roleEl && roleEl.value) || "member").trim();
             const isVip = daysToAdd > 0 || roleVal === "admin";
+            const finalPlanName = isVip ? (planName || "VIP") : "Gratuit";
             const expiresAt = daysToAdd > 0 ? new Date(Date.now() + daysToAdd * 86400 * 1000).toISOString() : null;
 
+            if (sbClient && !isSandboxedPreview() && window.supabase) {
+                try {
+                    // Client Supabase isolé (persistSession: false) pour créer le compte sans déconnecter l'Admin
+                    const tempSb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
+                        auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false }
+                    });
+                    const { data: signData, error: signErr } = await tempSb.auth.signUp({
+                        email,
+                        password,
+                        options: { data: { username } }
+                    });
+                    if (signErr) {
+                        showToast("Erreur création compte : " + signErr.message);
+                        return;
+                    }
+                    const createdUserId = signData && signData.user && signData.user.id;
+                    if (!createdUserId) {
+                        showToast("Compte créé mais identifiant introuvable. Vérifiez Supabase Auth.");
+                        return;
+                    }
+
+                    // Finalise le profil (auto-confirmation e-mail + rôle + plan VIP) via RPC SQL admin
+                    const { error: finErr } = await sbClient.rpc("admin_finalize_new_user", {
+                        target_user_id: createdUserId,
+                        target_email: email,
+                        target_username: username,
+                        target_role: roleVal,
+                        days_to_add: daysToAdd,
+                        new_plan: finalPlanName
+                    });
+                    if (finErr) {
+                        showToast("Compte Auth créé, mais erreur profil SQL : " + finErr.message);
+                        return;
+                    }
+
+                    if (emailEl) emailEl.value = "";
+                    if (userEl) userEl.value = "";
+                    if (pwdEl) { pwdEl.value = ""; pwdEl.type = "password"; }
+                    await loadAdminUsers();
+                    showToast(`Compte ${email} créé (${finalPlanName}) avec son mot de passe !`);
+                    return;
+                } catch (e) {
+                    showToast("Erreur réseau lors de la création du compte.");
+                    return;
+                }
+            }
+
+            // Mode Aperçu local uniquement
             const newEntry = {
                 id: "manual-" + Date.now(),
                 email,
                 username,
                 role: roleVal,
                 is_vip: isVip,
-                vip_plan: isVip ? (planName || "VIP") : "Gratuit",
+                vip_plan: finalPlanName,
                 vip_expires_at: expiresAt,
                 created_at: new Date().toISOString()
             };
-
             const nextLocal = [newEntry, ...getLocalAdminAddedUsers().filter(u => String(u.email || "").toLowerCase() !== email)];
             saveLocalAdminAddedUsers(nextLocal);
-
             const idxExisting = ADMIN_USERS.findIndex(u => String(u.email || "").toLowerCase() === email);
             if (idxExisting >= 0) {
                 ADMIN_USERS[idxExisting] = { ...ADMIN_USERS[idxExisting], ...newEntry };
             } else {
                 ADMIN_USERS.unshift(newEntry);
             }
-
-            if (sbClient && !isSandboxedPreview()) {
-                try {
-                    await sbClient.from("profiles").upsert({
-                        email,
-                        username,
-                        role: roleVal,
-                        is_vip: isVip,
-                        vip_plan: newEntry.vip_plan,
-                        vip_expires_at: expiresAt
-                    }, { onConflict: "email" });
-                } catch (e) {}
-                if (daysToAdd > 0) {
-                    try {
-                        await sbClient.rpc("admin_manage_vip", {
-                            target_email: email,
-                            days_to_add: daysToAdd,
-                            new_plan: newEntry.vip_plan
-                        });
-                    } catch (e) {}
-                }
-            }
-
             if (emailEl) emailEl.value = "";
             if (userEl) userEl.value = "";
+            if (pwdEl) { pwdEl.value = ""; pwdEl.type = "password"; }
             renderAdminTab();
-            showToast(`Utilisateur ${email} ajouté (${newEntry.vip_plan}).`);
+            showToast(`Utilisateur ${email} ajouté en mode aperçu (${finalPlanName}).`);
         }
 
         async function adminForceOddsRefresh() {
@@ -3573,20 +3629,39 @@
         }
 
         async function adminDeleteUser(userId, targetEmail) {
-            if (!userId) return;
-            if (sbClient && !isSandboxedPreview()) {
+            if (!userId && !targetEmail) return;
+            const emLow = String(targetEmail || "").trim().toLowerCase();
+            if (!window.confirm(`Confirmer la suppression définitive du compte ${targetEmail || userId} ?`)) {
+                return;
+            }
+
+            // Nettoyage systématique des anciens comptes manuels stockés en localStorage
+            const cleanedLocal = getLocalAdminAddedUsers().filter(
+                u => String(u.id) !== String(userId) && String(u.email || "").toLowerCase() !== emLow
+            );
+            saveLocalAdminAddedUsers(cleanedLocal);
+
+            const isValidUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(userId || ""));
+            if (sbClient && !isSandboxedPreview() && isValidUuid) {
                 try {
                     const { error } = await sbClient.rpc("admin_delete_user", { target_user_id: userId });
                     if (error) {
                         showToast("Erreur suppression : " + error.message);
                         return;
                     }
-                    showToast(`Compte ${targetEmail} supprimé.`);
+                    ADMIN_USERS = ADMIN_USERS.filter(u => String(u.id) !== String(userId));
+                    showToast(`Compte ${targetEmail} supprimé définitivement.`);
                     await loadAdminUsers();
                     return;
-                } catch (e) {}
+                } catch (e) {
+                    showToast("Erreur réseau lors de la suppression.");
+                    return;
+                }
             }
-            ADMIN_USERS = ADMIN_USERS.filter(u => u.id !== userId);
+
+            ADMIN_USERS = ADMIN_USERS.filter(
+                u => String(u.id) !== String(userId) && String(u.email || "").toLowerCase() !== emLow
+            );
             renderAdminTab();
             showToast(`Compte ${targetEmail} retiré.`);
         }
