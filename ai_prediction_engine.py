@@ -402,17 +402,60 @@ def is_bettable_in_france(slug: str, league_label: str, event_name: str = "", st
     return True
 
 
+TEAM_ALIASES: Dict[str, str] = {
+    "paris saint germain": "psg",
+    "paris sg": "psg",
+    "olympique de marseille": "marseille",
+    "olympique marseille": "marseille",
+    "olympique lyonnais": "lyon",
+    "olympique de lyon": "lyon",
+    "as monaco": "monaco",
+    "losc lille": "lille",
+    "stade rennais": "rennes",
+    "ogc nice": "nice",
+    "rc lens": "lens",
+    "stade brestois": "brest",
+    "inter milan": "intermilan",
+    "fc internazionale": "intermilan",
+    "internazionale": "intermilan",
+    "ac milan": "acmilan",
+    "manchester united": "manutd",
+    "manchester city": "mancity",
+    "tottenham hotspur": "tottenham",
+    "newcastle united": "newcastle",
+    "west ham united": "westham",
+    "wolverhampton wanderers": "wolves",
+    "nottingham forest": "nottingham",
+    "atletico madrid": "atleticomadrid",
+    "atlético madrid": "atleticomadrid",
+    "atletico de madrid": "atleticomadrid",
+    "athletic bilbao": "athleticbilbao",
+    "athletic club": "athleticbilbao",
+    "real betis": "betis",
+    "real sociedad": "realsociedad",
+    "bayern munich": "bayern",
+    "bayern munchen": "bayern",
+    "bayern münchen": "bayern",
+    "borussia dortmund": "dortmund",
+    "bayer leverkusen": "leverkusen",
+    "rb leipzig": "leipzig",
+    "eintracht frankfurt": "frankfurt",
+    "sporting cp": "sportingportugal",
+    "sporting lisbon": "sportingportugal",
+}
+
 def _norm_team(name: str) -> str:
-    txt = (name or "").lower()
+    raw_clean = re.sub(r"[^a-z0-9àâäéèêëîïôöùûüçñ]+", " ", (name or "").lower()).strip()
+    if raw_clean in TEAM_ALIASES:
+        return TEAM_ALIASES[raw_clean]
+    txt = f" {raw_clean} "
     for token in (
-        "fc ", "cf ", "sc ", "ac ", "as ", "rc ", "cd ", "ud ", "sd ", "bv ",
-        "afc ", "bfc ", "vfb ", "vfl ", "rb ", "1. ", "real ", "club ",
-        "united", "city", "athletic", "atletico", "atlético", "deportivo",
-        "olympique", "sporting", "inter", "saint-germain", "saint etienne",
-        "saint-étienne", "borussia", " eintracht", "fk ", "sk ", "nk "
+        " fc ", " cf ", " sc ", " ac ", " as ", " rc ", " cd ", " ud ", " sd ", " bv ",
+        " afc ", " bfc ", " vfb ", " vfl ", " rb ", " 1 ", " club ", " fk ", " sk ", " nk "
     ):
         txt = txt.replace(token, " ")
-    return re.sub(r"[^a-z0-9]+", "", txt)
+    compact = re.sub(r"[^a-z0-9]+", "", txt)
+    return compact
 
 
 def _norm_player(name: str) -> str:
@@ -4202,10 +4245,10 @@ def save_api_quota_telemetry(existing_predictions: Dict[int, Dict], synced_count
         "alerts": alerts,
         "market_performance": _compute_market_performance_summary(all_payloads or []),
         "calibration_metrics": calibration_metrics or {},
-        "clv_summary": (lambda pls: {
-            "tracked_matches": len([x for x in pls if x.get("clv_pct") is not None]),
-            "avg_clv_pct": round(sum(float(x.get("clv_pct") or 0.0) for x in pls if x.get("clv_pct") is not None) / max(1, len([x for x in pls if x.get("clv_pct") is not None])), 2),
-        })(all_payloads or []),
+        "clv_summary": (lambda pls: (lambda moved: {
+            "tracked_matches": len(moved),
+            "avg_clv_pct": round(sum(float(x.get("clv_pct") or 0.0) for x in moved) / max(1, len(moved)), 2),
+        })([x for x in pls if x.get("clv_pct") is not None and abs(float(x.get("clv_pct") or 0.0)) > 0.001]))(all_payloads or []),
         "force_odds_refresh_until": None,
     }
     if prev_quota.get("bilan_reset_at"):
