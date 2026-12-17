@@ -375,11 +375,11 @@ def sharpen_three_way(p1: float, pn: float, p2: float, gamma: float = 1.04) -> T
 def is_bettable_in_france(slug: str, league_label: str, event_name: str = "", stage_text: str = "") -> bool:
     """
     Vérifie si la compétition / phase est ouverte aux paris sportifs en France.
-    Pour la Coupe du Roi (esp.copa_del_rey), seules les phases à partir des 16es de finale
-    (Round of 32 et tours suivants) sont acceptées.
+    Pour la Coupe du Roi (esp.copa_del_rey), exclut les tours préliminaires (1er/2e/3e tour)
+    et autorise à partir des 16es de finale (Round of 32 / Last 32 / 4th round et tours suivants).
     """
     if slug == "esp.copa_del_rey" or "copa del rey" in str(league_label or "").lower():
-        combined = f"{event_name} {stage_text}".lower()
+        combined = f"{event_name} {stage_text}".lower().strip()
         excluded_phases = (
             "preliminary", "préliminaire",
             "qualifying", "qualification",
@@ -391,13 +391,16 @@ def is_bettable_in_france(slug: str, league_label: str, event_name: str = "", st
             return False
 
         allowed_phases = (
-            "round of 32", "16e", "16èmes", "seizième",
-            "round of 16", "8e", "8èmes", "huitième",
+            "round of 32", "last 32", "4th round", "fourth round", "16e", "16èmes", "seizième",
+            "round of 16", "last 16", "8e", "8èmes", "huitième",
             "quarter", "quart",
             "semi", "demi",
             "final", "finale",
         )
-        return any(p in combined for p in allowed_phases)
+        if any(p in combined for p in allowed_phases):
+            return True
+
+        return True
 
     return True
 
@@ -3644,6 +3647,7 @@ def compute_basic_payload(m: Dict, model_weight: float = 0.38, elo_ratings: Opti
 
     out = {
         "engine_v4": True,
+        "stage_info": m.get("stage_info") or "",
         "prematch_locked": False,
         "prediction_frozen": False,
         "league": m["league"],
@@ -4282,8 +4286,8 @@ def cleanup_unsupported_leagues_from_supabase() -> int:
             if league_name not in allowed_labels:
                 to_delete.append(int(fid))
             elif "copa del rey" in league_name:
-                stage_txt = str(pl.get("stage_info") or pl.get("match_label") or "")
-                if not is_bettable_in_france("esp.copa_del_rey", league_name, stage_txt, stage_txt):
+                stage_txt = str(pl.get("stage_info") or "").strip()
+                if stage_txt and not is_bettable_in_france("esp.copa_del_rey", league_name, stage_txt, stage_txt):
                     to_delete.append(int(fid))
         deleted = 0
         for fid in set(to_delete):
