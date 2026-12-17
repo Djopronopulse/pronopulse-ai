@@ -4257,6 +4257,23 @@ def save_api_quota_telemetry(existing_predictions: Dict[int, Dict], synced_count
     if API_FOOTBALL_QUOTA["last_error"]:
         alerts.append(f"API-Football : {API_FOOTBALL_QUOTA['last_error']}")
 
+    prev_history = prev_quota.get("daily_history") if isinstance(prev_quota.get("daily_history"), list) else []
+    history_map = {
+        str(item.get("date")): dict(item)
+        for item in prev_history
+        if isinstance(item, dict) and item.get("date")
+    }
+    cur_day = history_map.setdefault(day_key, {
+        "date": day_key,
+        "odds_calls": 0,
+        "gemini_calls": 0,
+        "apifootball_calls": 0,
+    })
+    cur_day["odds_calls"] = int(cur_day.get("odds_calls") or 0) + int(API_USAGE_STATS["odds_api_calls"])
+    cur_day["gemini_calls"] = int(cur_day.get("gemini_calls") or 0) + int(API_USAGE_STATS["gemini_calls"])
+    cur_day["apifootball_calls"] = int(cur_day.get("apifootball_calls") or 0) + int(API_FOOTBALL_QUOTA["used_this_run"])
+    daily_history = sorted(history_map.values(), key=lambda x: x["date"])[-30:]
+
     telemetry_payload = {
         "system_telemetry": True,
         "league": "__SYSTEM_QUOTA__",
@@ -4292,6 +4309,7 @@ def save_api_quota_telemetry(existing_predictions: Dict[int, Dict], synced_count
             "tracked_matches": len(moved),
             "avg_clv_pct": round(sum(float(x.get("clv_pct") or 0.0) for x in moved) / max(1, len(moved)), 2),
         })([x for x in pls if x.get("clv_pct") is not None and abs(float(x.get("clv_pct") or 0.0)) > 0.001]))(all_payloads or []),
+        "daily_history": daily_history,
         "force_odds_refresh_until": None,
     }
     if prev_quota.get("bilan_reset_at"):
