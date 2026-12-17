@@ -329,7 +329,7 @@ ESPN_TO_ODDS_SPORT_KEY: Dict[str, str] = {
     "esp.copa_del_rey": "soccer_spain_copa_del_rey",
     "ita.1": "soccer_italy_serie_a",
     "ita.coppa_italia": "soccer_italy_coppa_italia",
-    "ger.1": "soccer_germany_bundliga",
+    "ger.1": "soccer_germany_bundesliga",
     "ger.dfb_pokal": "soccer_germany_dfb_pokal",
     "por.1": "soccer_portugal_primeira_liga",
     "ned.1": "soccer_netherlands_eredivisie",
