@@ -4,17 +4,17 @@ on:
   schedule:
     # Briefing matinal avec Google Search avant publication (08:30 UTC = 09h30 hiver / 10h30 été)
     - cron: "30 8 * * *"
-    # Publication et figeage officiel des 4 combinés + Top 10 Sélections Officielles (11h05 Paris été/hiver)
-    - cron: "5 9,10 * * *"
+    # Publication et figeage officiel des 4 combinés + Top 10 Sélections Officielles (11h05 été / 10h05 hiver)
+    - cron: "5 9 * * *"
     # Week-end uniquement (Sam/Dim) : affinage compos avant matchs de 12h30, 13h30, 14h et 15h
     - cron: "45 10,11,12,13 * * 6,0"
     # Semaine (Lun-Ven) : passage léger en milieu d'après-midi
     - cron: "0 14 * * 1-5"
-    # Affinage final avant les matchs de 17h, 18h, 18h45, 20h et 21h (tous les jours, été/hiver)
+    # Affinage final avant les matchs de soirée (16h10–20h10 UTC = 17h10–21h10 hiver)
     - cron: "10 15,16,17,18,19 * * *"
-    # Suivi scores FT fin de soirée Europe (22h30 / 23h30 hiver)
+    # Suivi scores FT fin de soirée Europe (21:30 / 22:30 UTC = 22h30 / 23h30 hiver)
     - cron: "30 21,22 * * *"
-    # Nuit : affinage & clôture MLS / Liga MX / Brasileirão (00h30, 02h30 et 05h30 hiver)
+    # Nuit : affinage & clôture MLS / Liga MX / Brasileirão (23:30, 01:30, 04:30 UTC)
     - cron: "30 23,1,4 * * *"
   workflow_dispatch:
 
