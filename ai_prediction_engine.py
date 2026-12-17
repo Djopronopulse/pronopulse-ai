@@ -26,7 +26,7 @@ try:
     PARIS_TZ = ZoneInfo("Europe/Paris")
 except Exception:
     PARIS_TZ = timezone(timedelta(hours=1))
-from threading import Semaphore
+from threading import Lock, Semaphore
 from typing import Dict, List, Optional, Tuple
 
 import requests
@@ -237,13 +237,15 @@ API_FOOTBALL_QUOTA = {
     "matches_enriched": 0,
     "last_error": None,
 }
+_APIFB_LOCK = Lock()
+_APIFB_RATE_LIMITED_THIS_RUN = False
 _APIFB_FIXTURES_DATE_CACHE: Dict[str, List[Dict]] = {}
 _APIFB_H2H_CACHE: Dict[str, Dict] = {}
 _APIFB_TEAM_STATS_CACHE: Dict[str, Dict] = {}
 _APIFB_EXTRA_ODDS_CACHE: Dict[str, Dict] = {}
-MAX_APIFB_H2H_PER_RUN = 25
-MAX_APIFB_TEAM_STATS_PER_RUN = 30
-MAX_APIFB_EXTRA_ODDS_PER_RUN = 30
+MAX_APIFB_H2H_PER_RUN = 15
+MAX_APIFB_TEAM_STATS_PER_RUN = 15
+MAX_APIFB_EXTRA_ODDS_PER_RUN = 15
 _APIFB_H2H_CALLS_THIS_RUN = 0
 _APIFB_TEAM_STATS_CALLS_THIS_RUN = 0
 _APIFB_EXTRA_ODDS_CALLS_THIS_RUN = 0
@@ -327,7 +329,7 @@ ESPN_TO_ODDS_SPORT_KEY: Dict[str, str] = {
     "esp.copa_del_rey": "soccer_spain_copa_del_rey",
     "ita.1": "soccer_italy_serie_a",
     "ita.coppa_italia": "soccer_italy_coppa_italia",
-    "ger.1": "soccer_germany_bundesliga",
+    "ger.1": "soccer_germany_bundliga",
     "ger.dfb_pokal": "soccer_germany_dfb_pokal",
     "por.1": "soccer_portugal_primeira_liga",
     "ned.1": "soccer_netherlands_eredivisie",
@@ -467,8 +469,9 @@ def _norm_player(name: str) -> str:
 
 
 def _apifb_get(path: str, params: Optional[Dict] = None) -> Optional[Dict]:
-    """Requête GET vers API-Football v3 avec suivi des quotas et limitation douce du débit."""
-    if not API_FOOTBALL_KEY:
+    """Requête GET vers API-Football v3 sérialisée par verrou avec arrêt immédiat sur rateLimit."""
+    global _APIFB_RATE_LIMITED_THIS_RUN
+    if not API_FOOTBALL_KEY or _APIFB_RATE_LIMITED_THIS_RUN:
         return None
     if API_FOOTBALL_QUOTA["remaining_daily"] is not None and API_FOOTBALL_QUOTA["remaining_daily"] <= 0:
         return None
@@ -484,33 +487,42 @@ def _apifb_get(path: str, params: Optional[Dict] = None) -> Optional[Dict]:
         method="GET",
     )
 
-    if API_FOOTBALL_QUOTA["used_this_run"] > 0:
-        time.sleep(0.35)
+    with _APIFB_LOCK:
+        if _APIFB_RATE_LIMITED_THIS_RUN:
+            return None
+        if API_FOOTBALL_QUOTA["used_this_run"] > 0:
+            time.sleep(0.75)
 
-    API_FOOTBALL_QUOTA["used_this_run"] += 1
-    try:
-        with urllib.request.urlopen(req, timeout=12) as resp:
-            hdrs = resp.headers
-            rem_day = hdrs.get("x-ratelimit-requests-remaining")
-            lim_min = hdrs.get("x-ratelimit-limit") or hdrs.get("X-RateLimit-Limit")
-            rem_min = hdrs.get("x-ratelimit-remaining") or hdrs.get("X-RateLimit-Remaining")
-            if rem_day is not None and str(rem_day).isdigit():
-                API_FOOTBALL_QUOTA["remaining_daily"] = int(rem_day)
-            if lim_min is not None and str(lim_min).isdigit():
-                API_FOOTBALL_QUOTA["limit_per_minute"] = int(lim_min)
-            if rem_min is not None and str(rem_min).isdigit():
-                API_FOOTBALL_QUOTA["remaining_per_minute"] = int(rem_min)
+        API_FOOTBALL_QUOTA["used_this_run"] += 1
+        try:
+            with urllib.request.urlopen(req, timeout=12) as resp:
+                hdrs = resp.headers
+                rem_day = hdrs.get("x-ratelimit-requests-remaining")
+                lim_min = hdrs.get("x-ratelimit-limit") or hdrs.get("X-RateLimit-Limit")
+                rem_min = hdrs.get("x-ratelimit-remaining") or hdrs.get("X-RateLimit-Remaining")
+                if rem_day is not None and str(rem_day).isdigit():
+                    API_FOOTBALL_QUOTA["remaining_daily"] = int(rem_day)
+                if lim_min is not None and str(lim_min).isdigit():
+                    API_FOOTBALL_QUOTA["limit_per_minute"] = int(lim_min)
+                if rem_min is not None and str(rem_min).isdigit():
+                    API_FOOTBALL_QUOTA["remaining_per_minute"] = int(rem_min)
 
-            raw = resp.read().decode("utf-8", errors="replace")
-            data = json.loads(raw) if raw else {}
-            errors = data.get("errors")
-            if errors:
-                API_FOOTBALL_QUOTA["last_error"] = str(errors)[:180]
-                return None
-            return data
-    except Exception as exc:
-        API_FOOTBALL_QUOTA["last_error"] = str(exc)[:180]
-        return None
+                raw = resp.read().decode("utf-8", errors="replace")
+                data = json.loads(raw) if raw else {}
+                errors = data.get("errors")
+                if errors:
+                    err_str = str(errors)
+                    API_FOOTBALL_QUOTA["last_error"] = err_str[:180]
+                    if "ratelimit" in err_str.lower() or "too many requests" in err_str.lower():
+                        _APIFB_RATE_LIMITED_THIS_RUN = True
+                    return None
+                return data
+        except Exception as exc:
+            err_str = str(exc)
+            API_FOOTBALL_QUOTA["last_error"] = err_str[:180]
+            if "429" in err_str or "ratelimit" in err_str.lower() or "too many requests" in err_str.lower():
+                _APIFB_RATE_LIMITED_THIS_RUN = True
+            return None
 
 
 def _apifb_parse_ou_label(label: str) -> Tuple[Optional[str], Optional[str]]:
@@ -1722,6 +1734,28 @@ def fetch_all_matches(max_matches: int = 350, existing_predictions: Optional[Dic
         key=lambda x: (0 if x["status_short"] == "LIVE" else (1 if x["status_short"] == "NS" else 2), x.get("kickoff") or "")
     )[:max_matches]
 
+    def _kickoff_delta_seconds(match_obj: Dict) -> float:
+        if match_obj.get("status_short") == "LIVE":
+            return -999999.0
+        ko_raw = str(match_obj.get("kickoff") or "").strip()
+        if not ko_raw:
+            return 999999.0
+        try:
+            ko_dt = datetime.fromisoformat(ko_raw.replace("Z", "+00:00"))
+            if ko_dt.tzinfo is None:
+                ko_dt = ko_dt.replace(tzinfo=timezone.utc)
+            return (ko_dt - datetime.now(timezone.utc)).total_seconds()
+        except Exception:
+            return 999999.0
+
+    ordered = sorted(
+        ordered,
+        key=lambda x: (
+            0 if x.get("status_short") == "LIVE" else (1 if x.get("status_short") == "NS" else 2),
+            _kickoff_delta_seconds(x),
+        ),
+    )
+
     def _attach_details(m: Dict) -> Dict:
         if m.get("status_short") != "NS":
             return m
@@ -1753,11 +1787,13 @@ def fetch_all_matches(max_matches: int = 350, existing_predictions: Optional[Dic
         a_abs = list(dict.fromkeys(away_roster_info["absents"] + summary_info["away_absents"]))
 
         is_within_gemini_window = True
+        is_within_apifb_window = True
         is_imminent_kickoff = False
         try:
             ko_dt = datetime.fromisoformat(str(m.get("kickoff") or "").replace("Z", "+00:00"))
             delta_sec = (ko_dt - datetime.now(timezone.utc)).total_seconds()
             is_within_gemini_window = delta_sec <= 18 * 3600
+            is_within_apifb_window = delta_sec <= 14 * 3600
             is_imminent_kickoff = -600 <= delta_sec <= 5400
         except Exception:
             pass
@@ -1874,7 +1910,7 @@ def fetch_all_matches(max_matches: int = 350, existing_predictions: Optional[Dic
         if h2h_cache and _is_iso_recent(h2h_cache.get("cached_at"), 86400):
             m["apifb_h2h"] = h2h_cache.get("data") or {}
             m["apifb_h2h_cache"] = h2h_cache
-        elif API_FOOTBALL_KEY and is_within_gemini_window:
+        elif API_FOOTBALL_KEY and is_within_apifb_window:
             h2h_res = fetch_apifootball_h2h_for_match(
                 m.get("home_team") or "",
                 m.get("away_team") or "",
@@ -1893,7 +1929,7 @@ def fetch_all_matches(max_matches: int = 350, existing_predictions: Optional[Dic
             m["home_domination_stats"] = tstats_cache.get("home") or {}
             m["away_domination_stats"] = tstats_cache.get("away") or {}
             m["apifb_team_stats_cache"] = tstats_cache
-        elif API_FOOTBALL_KEY and is_priority_league and is_within_gemini_window:
+        elif API_FOOTBALL_KEY and is_priority_league and is_within_apifb_window:
             h_ds = fetch_apifootball_team_domination_stats(m.get("home_team") or "", m.get("home_team") or "", m.get("away_team") or "", m.get("kickoff"))
             a_ds = fetch_apifootball_team_domination_stats(m.get("away_team") or "", m.get("home_team") or "", m.get("away_team") or "", m.get("kickoff"))
             if h_ds or a_ds:
@@ -1913,7 +1949,7 @@ def fetch_all_matches(max_matches: int = 350, existing_predictions: Optional[Dic
             if ex_odds_cache.get("btts") and not m.get("bookmaker_btts_real"):
                 m["bookmaker_btts_real"] = ex_odds_cache["btts"]
             m["apifb_extra_odds_cache"] = ex_odds_cache
-        elif API_FOOTBALL_KEY and is_priority_league and is_within_gemini_window:
+        elif API_FOOTBALL_KEY and is_priority_league and is_within_apifb_window:
             ex_res = fetch_apifootball_dc_btts_odds(m.get("home_team") or "", m.get("away_team") or "", m.get("kickoff"))
             if ex_res:
                 if ex_res.get("double_chance"):
@@ -2054,7 +2090,10 @@ def fetch_all_matches(max_matches: int = 350, existing_predictions: Optional[Dic
     if force_odds_now:
         print("[Odds API] ⚡ Rafraîchissement forcé demandé depuis le panel Admin (cache 3600s ignoré pour ce run).", flush=True)
 
-    prematch_matches = [m for m in ordered if m.get("status_short") == "NS"]
+    prematch_matches = sorted(
+        [m for m in ordered if m.get("status_short") == "NS"],
+        key=_kickoff_delta_seconds,
+    )
     real_odds_applied = 0
     totals_applied = 0
     if ODDS_API_KEY and prematch_matches:
