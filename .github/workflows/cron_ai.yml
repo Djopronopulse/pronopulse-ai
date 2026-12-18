@@ -15,6 +15,42 @@ jobs:
       - name: Installer les dépendances
         run: pip install -r requirements.txt
 
+      - name: Pré-contrôle matchs (0 quota Gemini/Odds)
+        id: precheck
+        run: |
+          python3 - <<'PY'
+          from datetime import datetime, timedelta, timezone
+          import requests
+
+          now = datetime.now(timezone.utc)
+          dates = [(now + timedelta(days=d)).strftime("%Y%m%d") for d in range(0, 3)]
+          slugs = [
+              "fra.1", "fra.coupe_de_france", "eng.1", "eng.fa", "eng.league_cup",
+              "esp.1", "esp.copa_del_rey", "ita.1", "ita.coppa_italia",
+              "ger.1", "ger.dfb_pokal", "por.1", "ned.1", "bel.1", "tur.1",
+              "bra.1", "usa.1", "mex.1", "uefa.champions", "uefa.europa", "uefa.europa.conf"
+          ]
+          found = 0
+          for slug in slugs:
+              for d in dates:
+                  try:
+                      r = requests.get(f"https://site.api.espn.com/apis/site/v2/sports/soccer/{slug}/scoreboard", params={"dates": d}, timeout=4)
+                      if r.status_code == 200:
+                          evs = (r.json() or {}).get("events") or []
+                          if any(((e.get("status") or {}).get("type") or {}).get("state") in ("pre", "in") for e in evs):
+                              found += 1
+                              break
+                  except Exception:
+                      pass
+              if found > 0:
+                  break
+          has_matches = "true" if found > 0 else "false"
+          print(f"has_matches={has_matches}")
+          import os
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as fh:
+              fh.write(f"has_matches={has_matches}\n")
+          PY
+
       - name: Exécuter le moteur PariClair IA
         run: python3 ai_prediction_engine.py
         env:
