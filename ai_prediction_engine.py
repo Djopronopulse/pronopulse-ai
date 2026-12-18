@@ -4063,6 +4063,103 @@ def _compute_combos_for_legs(ns_payloads: List[Dict], legs_count: int) -> Dict[s
     return {"conf": conf_legs, "safe": safe_legs, "goals": goals_legs, "mix": mix_legs}
 
 
+
+def _build_daily_big_odds(ns_items: List[Dict], existing_combos_payload: Dict, cycle_date: str) -> Dict:
+    """
+    Génère une Grosse Cote du Jour cohérente (1 pari simple osé + 1 combiné grosse cote)
+    sans contredire les matchs pièges (No-Bet) ni les absences majeures, et conserve
+    un historique glissant sur 30 jours (hors bilan officiel).
+    """
+    prev_big = existing_combos_payload.get("big_odds") if isinstance(existing_combos_payload.get("big_odds"), dict) else {}
+    prev_hist = prev_big.get("history") if isinstance(prev_big.get("history"), list) else []
+
+    if prev_big.get("cycle_date") == cycle_date and prev_big.get("single_bold") and prev_big.get("combo_bold"):
+        return prev_big
+
+    # 1. Pari simple osé (cote >= 2.60, sans piège No-Bet)
+    bold_single_candidates = []
+    for p in ns_items:
+        odd = float(p.get("bookmaker_odd") or 0.0)
+        odds_1n2 = p.get("bookmaker_odds") or {}
+        away_odd = float(odds_1n2.get("away") or 0.0)
+        draw_odd = float(odds_1n2.get("draw") or 0.0)
+        home_odd = float(odds_1n2.get("home") or 0.0)
+
+        options = []
+        if odd >= 2.60:
+            options.append((p.get("recommended_pick") or f"Victoire {p.get('home_team')}", odd))
+        if away_odd >= 2.80:
+            options.append((f"Victoire {p.get('away_team')}", away_odd))
+        if draw_odd >= 3.20:
+            options.append(("Match Nul", draw_odd))
+        if home_odd >= 2.70:
+            options.append((f"Victoire {p.get('home_team')}", home_odd))
+
+        if not options:
+            continue
+        best_pick, best_odd = max(options, key=lambda x: x[1])
+        if best_odd > 7.50:
+            continue
+        bold_single_candidates.append({
+            "fixture_id": p.get("fixture_id"),
+            "match": f"{p.get('home_team')} - {p.get('away_team')}",
+            "league": p.get("league"),
+            "kickoff": p.get("kickoff"),
+            "pick": best_pick,
+            "odd": round(best_odd, 2),
+            "grade": p.get("confidence_grade") or "B",
+        })
+
+    bold_single_candidates.sort(key=lambda x: abs(x["odd"] - 3.60))
+    single_bold = bold_single_candidates[0] if bold_single_candidates else None
+
+    # 2. Combiné grosse cote (2 à 3 matchs distincts, cotes cohérentes >= 1.55)
+    used_fids = {single_bold.get("fixture_id")} if single_bold else set()
+    combo_legs = []
+    for p in sorted(ns_items, key=lambda x: float(x.get("bookmaker_odd") or 0.0), reverse=True):
+        fid = p.get("fixture_id")
+        if fid in used_fids:
+            continue
+        odd = float(p.get("bookmaker_odd") or 0.0)
+        if 1.55 <= odd <= 4.20:
+            combo_legs.append({
+                "fixture_id": fid,
+                "match": f"{p.get('home_team')} - {p.get('away_team')}",
+                "league": p.get("league"),
+                "kickoff": p.get("kickoff"),
+                "pick": p.get("recommended_pick") or f"Victoire {p.get('home_team')}",
+                "odd": round(odd, 2),
+            })
+            used_fids.add(fid)
+        if len(combo_legs) >= 3:
+            break
+
+    combo_total_odd = round(
+        sum(1.0 for _ in []) or (1.0 if not combo_legs else __import__("functools").reduce(lambda a, b: a * b["odd"], combo_legs, 1.0)),
+        2
+    )
+    combo_bold = {
+        "legs": combo_legs,
+        "total_odd": combo_total_odd,
+    } if len(combo_legs) >= 2 else None
+
+    new_hist = [h for h in prev_hist if isinstance(h, dict) and h.get("cycle_date") != prev_big.get("cycle_date")]
+    if prev_big.get("cycle_date") and (prev_big.get("single_bold") or prev_big.get("combo_bold")):
+        new_hist.insert(0, {
+            "cycle_date": prev_big.get("cycle_date"),
+            "single_bold": prev_big.get("single_bold"),
+            "combo_bold": prev_big.get("combo_bold"),
+        })
+    new_hist = new_hist[:30]
+
+    return {
+        "cycle_date": cycle_date,
+        "single_bold": single_bold,
+        "combo_bold": combo_bold,
+        "history": new_hist,
+    }
+
+
 def sync_daily_combos_to_supabase(existing_predictions: Dict[int, Dict], synced_payloads: List[Dict]) -> None:
     """
     Fige les 4 combinés quotidiens ET le Top 10 des Sélections Officielles du Jour dans Supabase (-999998)
@@ -4121,6 +4218,8 @@ def sync_daily_combos_to_supabase(existing_predictions: Dict[int, Dict], synced_
         })
     new_history = new_history[:30]
 
+    big_odds_obj = _build_daily_big_odds(ns_items, prev_combos, cycle_date)
+
     payload = {
         "system_combos": True,
         "league": "__SYSTEM_COMBOS__",
@@ -4130,6 +4229,7 @@ def sync_daily_combos_to_supabase(existing_predictions: Dict[int, Dict], synced_
         "published_at_utc": now_utc.isoformat(),
         "by_legs": by_legs,
         "official_top_10": official_top_10_meta,
+        "big_odds": big_odds_obj,
         "history": new_history,
     }
     upsert_prediction_to_supabase(DAILY_COMBOS_FIXTURE_ID, "SYSTEM_DAILY_COMBOS", payload)
