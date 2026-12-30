@@ -246,9 +246,12 @@ _APIFB_EXTRA_ODDS_CACHE: Dict[str, Dict] = {}
 MAX_APIFB_H2H_PER_RUN = 15
 MAX_APIFB_TEAM_STATS_PER_RUN = 15
 MAX_APIFB_EXTRA_ODDS_PER_RUN = 15
+MAX_APIFB_LINEUPS_PER_RUN = 12
 _APIFB_H2H_CALLS_THIS_RUN = 0
 _APIFB_TEAM_STATS_CALLS_THIS_RUN = 0
 _APIFB_EXTRA_ODDS_CALLS_THIS_RUN = 0
+_APIFB_LINEUPS_CALLS_THIS_RUN = 0
+_APIFB_LINEUPS_CACHE: Dict[str, Dict] = {}
 
 BROWSER_HEADERS = {
     "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/126.0.0.0",
@@ -820,6 +823,82 @@ def fetch_apifootball_dc_btts_odds(
     _APIFB_EXTRA_ODDS_CACHE[cache_key] = res
     return res
 
+
+
+def fetch_apifootball_lineups_for_match(
+    home_name: str,
+    away_name: str,
+    kickoff_iso: Optional[str] = None,
+) -> Dict:
+    """
+    Fallback ponctuel API-Football (/fixtures/lineups) utilisé uniquement quand
+    ESPN n'a pas encore confirmé la compo dans la fenêtre d'affinage (<= 45 min).
+    """
+    global _APIFB_LINEUPS_CALLS_THIS_RUN
+    if not API_FOOTBALL_KEY or _APIFB_LINEUPS_CALLS_THIS_RUN >= MAX_APIFB_LINEUPS_PER_RUN:
+        return {}
+    rem_d = API_FOOTBALL_QUOTA.get("remaining_daily")
+    if rem_d is not None and int(rem_d) <= 500:
+        return {}
+
+    target_h = _norm_team(home_name)
+    target_a = _norm_team(away_name)
+    if not target_h or not target_a:
+        return {}
+
+    cache_key = f"{target_h}::{target_a}"
+    if cache_key in _APIFB_LINEUPS_CACHE:
+        return _APIFB_LINEUPS_CACHE[cache_key]
+
+    date_str = (kickoff_iso or "")[:10]
+    if len(date_str) != 10:
+        date_str = time.strftime("%Y-%m-%d", time.gmtime())
+
+    fixtures = _apifb_get_fixtures_for_date(date_str)
+    matched_fixture_id = None
+    for fx in fixtures:
+        teams = fx.get("teams") or {}
+        h_n = _norm_team((teams.get("home") or {}).get("name") or "")
+        a_n = _norm_team((teams.get("away") or {}).get("name") or "")
+        if h_n and a_n and (target_h in h_n or h_n in target_h) and (target_a in a_n or a_n in target_a):
+            matched_fixture_id = (fx.get("fixture") or {}).get("id")
+            break
+
+    if not matched_fixture_id:
+        _APIFB_LINEUPS_CACHE[cache_key] = {}
+        return {}
+
+    _APIFB_LINEUPS_CALLS_THIS_RUN += 1
+    data = _apifb_get("/fixtures/lineups", {"fixture": matched_fixture_id})
+    resp = (data or {}).get("response") or []
+    if not isinstance(resp, list) or len(resp) < 2:
+        _APIFB_LINEUPS_CACHE[cache_key] = {}
+        return {}
+
+    home_xi: List[str] = []
+    away_xi: List[str] = []
+    for idx_t, t_entry in enumerate(resp[:2]):
+        t_name = ((t_entry.get("team") or {}).get("name") or "")
+        t_norm = _norm_team(t_name)
+        xi = [
+            str(((p.get("player") or {}).get("name") or "")).strip()
+            for p in (t_entry.get("startXI") or [])
+            if ((p.get("player") or {}).get("name") or "").strip()
+        ][:11]
+        if (target_h and target_h in t_norm) or (idx_t == 0 and not away_xi):
+            home_xi = xi
+        else:
+            away_xi = xi
+
+    out = {}
+    if home_xi or away_xi:
+        out = {
+            "confirmed": bool(home_xi and away_xi),
+            "home_lineup": home_xi,
+            "away_lineup": away_xi,
+        }
+    _APIFB_LINEUPS_CACHE[cache_key] = out
+    return out
 
 
 def fetch_apifootball_goals_lines_for_match(
@@ -1817,7 +1896,7 @@ def fetch_all_matches(max_matches: int = 350, existing_predictions: Optional[Dic
             m["gemini_tactical_note"] = str(gemini_cache.get("tactical_note") or "").strip()
             m["gemini_lineup_note"] = str(gemini_cache.get("lineup_note") or "").strip()
             m["gemini_cache"] = gemini_cache
-        elif is_priority_league and is_within_gemini_window and GEMINI_API_KEY and HAS_GENAI_SDK and API_USAGE_STATS["gemini_calls"] < MAX_GEMINI_CALLS_PER_RUN:
+        elif (not is_imminent_kickoff) and is_priority_league and is_within_gemini_window and GEMINI_API_KEY and HAS_GENAI_SDK and API_USAGE_STATS["gemini_calls"] < MAX_GEMINI_CALLS_PER_RUN:
             try:
                 g_data = enrich_match_with_gemini_search(m)
                 if g_data:
@@ -1864,9 +1943,27 @@ def fetch_all_matches(max_matches: int = 350, existing_predictions: Optional[Dic
 
         m["home_absents"] = h_abs
         m["away_absents"] = a_abs
-        m["home_lineup"] = summary_info["home_lineup"]
-        m["away_lineup"] = summary_info["away_lineup"]
-        m["lineups_confirmed"] = summary_info["lineups_confirmed"]
+        home_xi_final = summary_info["home_lineup"]
+        away_xi_final = summary_info["away_lineup"]
+        lineups_ok_final = bool(summary_info["lineups_confirmed"])
+        lineup_src_final = "espn" if lineups_ok_final else "none"
+
+        if (not lineups_ok_final) and is_priority_league and is_imminent_kickoff and API_FOOTBALL_KEY:
+            fb_xi = fetch_apifootball_lineups_for_match(
+                m.get("home_team") or "",
+                m.get("away_team") or "",
+                m.get("kickoff"),
+            )
+            if fb_xi.get("home_lineup") or fb_xi.get("away_lineup"):
+                home_xi_final = fb_xi.get("home_lineup") or home_xi_final
+                away_xi_final = fb_xi.get("away_lineup") or away_xi_final
+                lineups_ok_final = bool(fb_xi.get("confirmed") or (home_xi_final and away_xi_final))
+                lineup_src_final = "api_football"
+
+        m["home_lineup"] = home_xi_final
+        m["away_lineup"] = away_xi_final
+        m["lineups_confirmed"] = lineups_ok_final
+        m["lineup_source"] = lineup_src_final
         if summary_info.get("referee"):
             m["referee"] = summary_info["referee"]
         prev_lineups_confirmed = bool(prev_pl.get("lineups_confirmed"))
@@ -3811,7 +3908,9 @@ def compute_basic_payload(m: Dict, model_weight: float = 0.38, elo_ratings: Opti
     if m.get("apifb_extra_odds_cache"):
         out["apifb_extra_odds_cache"] = m["apifb_extra_odds_cache"]
 
-    # Verrouillage définitif dès le 1er passage d'affinage (T-45 min, ou compos confirmées <= 60 min)
+    # Verrouillage conditionnel à l'affinage (sans changer le cron) :
+    # - Priorité : dès que les compos officielles sont confirmées dans la fenêtre <= 75 min
+    # - Filet de sécurité : à <= 15 min du coup d'envoi même si la compo est absente
     mins_to_ko = 9999.0
     try:
         ko_dt_lock = datetime.fromisoformat(str(m.get("kickoff") or "").replace("Z", "+00:00"))
@@ -3821,12 +3920,21 @@ def compute_basic_payload(m: Dict, model_weight: float = 0.38, elo_ratings: Opti
     except Exception:
         mins_to_ko = 9999.0
 
-    should_lock_refinement = bool(mins_to_ko <= 45.0 or (m.get("lineups_confirmed") and mins_to_ko <= 60.0))
+    has_lineups_now = bool(m.get("lineups_confirmed"))
+    lock_by_lineup = bool(has_lineups_now and mins_to_ko <= 75.0)
+    lock_by_timeout = bool(mins_to_ko <= 15.0)
+    should_lock_refinement = bool(lock_by_lineup or lock_by_timeout)
+
+    out["lineup_source"] = m.get("lineup_source") or ("espn" if has_lineups_now else "none")
     if should_lock_refinement:
         out["refined_locked"] = True
         out["refined_at_utc"] = datetime.now(timezone.utc).isoformat()
+        out["lock_reason"] = "lineups_confirmed" if lock_by_lineup else "timeout_15m"
+        out["lineup_missing_at_lock"] = not has_lineups_now
         out["prematch_locked"] = True
         out["prediction_frozen"] = True
+    else:
+        out["lineup_missing_at_lock"] = not has_lineups_now
 
     return out
 
