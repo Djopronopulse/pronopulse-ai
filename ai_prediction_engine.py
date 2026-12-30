@@ -100,7 +100,7 @@ SHARP_BOOKMAKER_KEYS = {
 MARKET_BIAS_OVERRIDES: Dict[str, float] = {
     "Issue du match (1N2)": -1.5,
     "Double Chance": 3.5,
-    "Nombre de buts (FT)": 2.5,
+    "Nombre de buts (FT)": 0.0,
     "Les 2 équipes marquent (BTTS)": 0.5,
     "Résultat Mi-Temps (HT)": -5.0,
 }
@@ -3149,8 +3149,8 @@ def compute_basic_payload(m: Dict, model_weight: float = 0.38, elo_ratings: Opti
     elif travel_km >= 450:
         away_travel_mult = 0.97
 
-    lam_h = max(0.25, min(3.85, lam_h * weather_mult))
-    lam_a = max(0.20, min(3.65, lam_a * weather_mult * away_travel_mult))
+    lam_h = max(0.25, min(3.40, lam_h * weather_mult))
+    lam_a = max(0.20, min(3.20, lam_a * weather_mult * away_travel_mult))
 
     max_g = 10
     eff_rho = max(-0.18, min(-0.04, league_rho + rho_style_adj))
@@ -3388,7 +3388,12 @@ def compute_basic_payload(m: Dict, model_weight: float = 0.38, elo_ratings: Opti
         pool_goals = eligible_goal_opts if eligible_goal_opts else fallback_goal_opts
         if pool_goals:
             # Privilégie le meilleur compromis EV + probabilité dans la zone rentable
-            best_goal_opt = max(pool_goals, key=lambda x: (x["ev"] * 100.0) * 1.8 + x["probability_pct"] * 0.55)
+            best_goal_opt = max(pool_goals, key=lambda x: (x["ev"] * 100.0) * 1.3 + x["probability_pct"] * 0.65)
+            # Évite de sur-sélectionner l'Over 2.5 sans avantage statistique net
+            if "plus de 2.5" in best_goal_opt["selection"].lower() and best_goal_opt["ev"] < 0.04:
+                alt_pool = [g for g in pool_goals if "plus de 2.5" not in g["selection"].lower()]
+                if alt_pool:
+                    best_goal_opt = max(alt_pool, key=lambda x: (x["ev"] * 100.0) * 1.3 + x["probability_pct"] * 0.65)
             goals_candidate = {
                 "market": "Nombre de buts (FT)",
                 "selection": best_goal_opt["selection"],
@@ -4313,80 +4318,6 @@ def _compute_market_performance_summary(all_payloads: List[Dict]) -> Dict[str, D
     return stats
 
 
-
-def find_next_scheduled_match_kickoff(now_utc: Optional[datetime] = None) -> Optional[str]:
-    """
-    Pré-contrôle léger (0 appel Gemini / Odds API / API-Football) :
-    cherche le prochain coup d'envoi (NS) sur les 14 prochains jours via ESPN.
-    """
-    ref_utc = now_utc or datetime.now(timezone.utc)
-    date_strs = [(ref_utc + timedelta(days=d)).strftime("%Y%m%d") for d in range(0, 15)]
-    earliest_iso: Optional[str] = None
-    earliest_dt: Optional[datetime] = None
-
-    def _check_slug(slug: str) -> Optional[datetime]:
-        url = f"https://site.api.espn.com/apis/site/v2/sports/soccer/{slug}/scoreboard"
-        best: Optional[datetime] = None
-        for d_str in date_strs:
-            try:
-                r = requests.get(url, params={"dates": d_str}, headers=BROWSER_HEADERS, timeout=4)
-                if r.status_code != 200:
-                    continue
-                for ev in (r.json() or {}).get("events") or []:
-                    st_obj = (ev.get("status") or {}).get("type") or {}
-                    state = (st_obj.get("state") or "").lower()
-                    if state not in ("pre", "in"):
-                        continue
-                    ko_raw = ev.get("date") or ""
-                    if not ko_raw:
-                        continue
-                    dt = datetime.fromisoformat(ko_raw.replace("Z", "+00:00"))
-                    if dt.tzinfo is None:
-                        dt = dt.replace(tzinfo=timezone.utc)
-                    if state == "in":
-                        return ref_utc
-                    if dt >= ref_utc and (best is None or dt < best):
-                        best = dt
-                if best is not None:
-                    return best
-            except Exception:
-                continue
-        return best
-
-    with ThreadPoolExecutor(max_workers=10) as pool:
-        slugs = [s for s, _ in ESPN_LEAGUES]
-        for dt in pool.map(_check_slug, slugs):
-            if dt is not None and (earliest_dt is None or dt < earliest_dt):
-                earliest_dt = dt
-
-    if earliest_dt is not None:
-        earliest_iso = earliest_dt.astimezone(timezone.utc).isoformat()
-    return earliest_iso
-
-
-def _compute_next_restart_cycle_info(next_match_iso: Optional[str], now_utc: datetime) -> Tuple[Optional[str], Optional[str]]:
-    """Calcule (next_cycle_date_iso, next_cycle_at_paris_iso) à partir du prochain match."""
-    if not next_match_iso:
-        return None, None
-    try:
-        m_dt = datetime.fromisoformat(str(next_match_iso).replace("Z", "+00:00"))
-        if m_dt.tzinfo is None:
-            m_dt = m_dt.replace(tzinfo=timezone.utc)
-        m_paris = m_dt.astimezone(PARIS_TZ)
-        # Publication quotidienne à 11h00 Europe/Paris : si le 1er match est avant 11h, le cycle est la veille à 11h
-        cycle_paris = m_paris.replace(hour=11, minute=0, second=0, microsecond=0)
-        if m_paris.hour < 11:
-            cycle_paris = cycle_paris - timedelta(days=1)
-        now_paris = now_utc.astimezone(PARIS_TZ)
-        if cycle_paris < now_paris:
-            cycle_paris = now_paris.replace(hour=11, minute=0, second=0, microsecond=0)
-            if now_paris.hour >= 11:
-                cycle_paris += timedelta(days=1)
-        return cycle_paris.strftime("%Y-%m-%d"), cycle_paris.isoformat()
-    except Exception:
-        return None, None
-
-
 def save_api_quota_telemetry(existing_predictions: Dict[int, Dict], synced_count: int, all_payloads: Optional[List[Dict]] = None, calibration_metrics: Optional[Dict] = None) -> None:
     now_utc = datetime.now(timezone.utc)
     month_key = now_utc.strftime("%Y-%m")
@@ -4455,10 +4386,6 @@ def save_api_quota_telemetry(existing_predictions: Dict[int, Dict], synced_count
         "month_key": month_key,
         "last_run_utc": now_utc.isoformat(),
         "synced_matches": synced_count,
-        "no_matches_mode": bool(synced_count == 0),
-        "next_match_kickoff": prev_quota.get("next_match_kickoff") if synced_count > 0 else None,
-        "next_cycle_date": prev_quota.get("next_cycle_date") if synced_count > 0 else None,
-        "next_cycle_at_paris": prev_quota.get("next_cycle_at_paris") if synced_count > 0 else None,
         "odds_monthly_limit": 20000,
         "odds_requests_remaining": rem_raw,
         "odds_calls_last_run": int(API_USAGE_STATS["odds_api_calls"]),
@@ -4572,25 +4499,8 @@ def main():
         return
 
     if not matches:
-        print("[Pause Trêve] Aucun match récupéré sur la fenêtre active — vérification du prochain coup d'envoi...", flush=True)
-        next_ko = find_next_scheduled_match_kickoff(now_utc)
-        next_cycle_date, next_cycle_paris = _compute_next_restart_cycle_info(next_ko, now_utc)
-        prev_q = dict(existing_predictions.get(QUOTA_STATUS_FIXTURE_ID) or {})
-        prev_q["next_match_kickoff"] = next_ko
-        prev_q["next_cycle_date"] = next_cycle_date
-        prev_q["next_cycle_at_paris"] = next_cycle_paris
-        existing_predictions[QUOTA_STATUS_FIXTURE_ID] = prev_q
+        print("[Info] Aucun match récupéré sur 48h.", flush=True)
         save_api_quota_telemetry(existing_predictions, 0, [], calibration_metrics)
-
-        prev_combos = existing_predictions.get(DAILY_COMBOS_FIXTURE_ID)
-        if isinstance(prev_combos, dict) and prev_combos:
-            paused_combos = dict(prev_combos)
-            paused_combos["no_matches_mode"] = True
-            paused_combos["next_match_kickoff"] = next_ko
-            paused_combos["next_cycle_date"] = next_cycle_date
-            paused_combos["next_cycle_at_paris"] = next_cycle_paris
-            upsert_prediction_to_supabase(DAILY_COMBOS_FIXTURE_ID, "SYSTEM_DAILY_COMBOS", paused_combos)
-        print(f"[Pause Trêve] Prochain match: {next_ko or 'inconnu'} | Reprise combinés: {next_cycle_paris or 'à déterminer'}.", flush=True)
         return
 
     synced = 0
