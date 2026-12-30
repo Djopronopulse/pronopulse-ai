@@ -246,7 +246,7 @@ _APIFB_EXTRA_ODDS_CACHE: Dict[str, Dict] = {}
 MAX_APIFB_H2H_PER_RUN = 15
 MAX_APIFB_TEAM_STATS_PER_RUN = 15
 MAX_APIFB_EXTRA_ODDS_PER_RUN = 15
-MAX_APIFB_LINEUPS_PER_RUN = 12
+MAX_APIFB_LINEUPS_PER_RUN = int(os.environ.get("MAX_APIFB_LINEUPS_PER_RUN", "60") or "60")
 _APIFB_H2H_CALLS_THIS_RUN = 0
 _APIFB_TEAM_STATS_CALLS_THIS_RUN = 0
 _APIFB_EXTRA_ODDS_CALLS_THIS_RUN = 0
@@ -1948,7 +1948,16 @@ def fetch_all_matches(max_matches: int = 350, existing_predictions: Optional[Dic
         lineups_ok_final = bool(summary_info["lineups_confirmed"])
         lineup_src_final = "espn" if lineups_ok_final else "none"
 
-        if (not lineups_ok_final) and is_priority_league and is_imminent_kickoff and API_FOOTBALL_KEY:
+        cached_xi = prev_pl.get("apifb_lineups_cache") if isinstance(prev_pl.get("apifb_lineups_cache"), dict) else None
+        if (not lineups_ok_final) and cached_xi and _is_iso_recent(cached_xi.get("cached_at"), 7200):
+            c_data = cached_xi.get("data") or {}
+            if c_data.get("home_lineup") or c_data.get("away_lineup"):
+                home_xi_final = c_data.get("home_lineup") or home_xi_final
+                away_xi_final = c_data.get("away_lineup") or away_xi_final
+                lineups_ok_final = bool(c_data.get("confirmed") or (home_xi_final and away_xi_final))
+                lineup_src_final = "api_football_cache"
+                m["apifb_lineups_cache"] = cached_xi
+        elif (not lineups_ok_final) and is_priority_league and is_imminent_kickoff and API_FOOTBALL_KEY:
             fb_xi = fetch_apifootball_lineups_for_match(
                 m.get("home_team") or "",
                 m.get("away_team") or "",
@@ -1959,6 +1968,10 @@ def fetch_all_matches(max_matches: int = 350, existing_predictions: Optional[Dic
                 away_xi_final = fb_xi.get("away_lineup") or away_xi_final
                 lineups_ok_final = bool(fb_xi.get("confirmed") or (home_xi_final and away_xi_final))
                 lineup_src_final = "api_football"
+                m["apifb_lineups_cache"] = {
+                    "cached_at": datetime.now(timezone.utc).isoformat(),
+                    "data": fb_xi,
+                }
 
         m["home_lineup"] = home_xi_final
         m["away_lineup"] = away_xi_final
@@ -3907,6 +3920,8 @@ def compute_basic_payload(m: Dict, model_weight: float = 0.38, elo_ratings: Opti
         out["apifb_team_stats_cache"] = m["apifb_team_stats_cache"]
     if m.get("apifb_extra_odds_cache"):
         out["apifb_extra_odds_cache"] = m["apifb_extra_odds_cache"]
+    if m.get("apifb_lineups_cache"):
+        out["apifb_lineups_cache"] = m["apifb_lineups_cache"]
 
     # Verrouillage conditionnel à l'affinage (sans changer le cron) :
     # - Priorité : dès que les compos officielles sont confirmées dans la fenêtre <= 75 min
