@@ -1762,6 +1762,8 @@ def fetch_all_matches(max_matches: int = 350, existing_predictions: Optional[Dic
 
         fid = int(m["fixture_id"])
         prev_pl = existing_map.get(fid) or {}
+        if prev_pl.get("refined_locked"):
+            return m
 
         dest = m.get("city") or m.get("venue") or ""
         m["weather_details"] = fetch_stadium_weather(dest, m.get("kickoff") or "")
@@ -2101,6 +2103,8 @@ def fetch_all_matches(max_matches: int = 350, existing_predictions: Optional[Dic
         for m in prematch_matches:
             fid = int(m["fixture_id"])
             prev_pl = existing_map.get(fid) or {}
+            if prev_pl.get("refined_locked"):
+                continue
             cached_odds = prev_pl.get("odds_cache") if isinstance(prev_pl.get("odds_cache"), dict) else None
             # Cache des cotes sur 2h (7200s) pour limiter la conso The Odds API, sauf si force_odds_now
             # ou si les compos viennent d'être confirmées dans les 90 min avant le coup d'envoi
@@ -3806,6 +3810,24 @@ def compute_basic_payload(m: Dict, model_weight: float = 0.38, elo_ratings: Opti
         out["apifb_team_stats_cache"] = m["apifb_team_stats_cache"]
     if m.get("apifb_extra_odds_cache"):
         out["apifb_extra_odds_cache"] = m["apifb_extra_odds_cache"]
+
+    # Verrouillage définitif dès le 1er passage d'affinage (T-45 min, ou compos confirmées <= 60 min)
+    mins_to_ko = 9999.0
+    try:
+        ko_dt_lock = datetime.fromisoformat(str(m.get("kickoff") or "").replace("Z", "+00:00"))
+        if ko_dt_lock.tzinfo is None:
+            ko_dt_lock = ko_dt_lock.replace(tzinfo=timezone.utc)
+        mins_to_ko = (ko_dt_lock - datetime.now(timezone.utc)).total_seconds() / 60.0
+    except Exception:
+        mins_to_ko = 9999.0
+
+    should_lock_refinement = bool(mins_to_ko <= 45.0 or (m.get("lineups_confirmed") and mins_to_ko <= 60.0))
+    if should_lock_refinement:
+        out["refined_locked"] = True
+        out["refined_at_utc"] = datetime.now(timezone.utc).isoformat()
+        out["prematch_locked"] = True
+        out["prediction_frozen"] = True
+
     return out
 
 
@@ -4514,6 +4536,11 @@ def main():
 
             if m.get("status_short") in ("LIVE", "FT"):
                 payload = build_frozen_live_or_ft_payload(m, prev_payload)
+                locked_live_or_ft += 1
+            elif isinstance(prev_payload, dict) and prev_payload.get("refined_locked"):
+                # Pronostic déjà affiné et figé : on ne recalcule plus rien avant le coup d'envoi
+                payload = dict(prev_payload)
+                payload["status_short"] = m.get("status_short", "NS")
                 locked_live_or_ft += 1
             else:
                 payload = compute_basic_payload(m, model_weight=active_model_weight, elo_ratings=elo_ratings, market_biases=adaptive_biases, calibration_gamma=active_gamma)
