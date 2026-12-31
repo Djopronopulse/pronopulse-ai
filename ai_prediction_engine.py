@@ -4486,9 +4486,19 @@ def _compute_market_performance_summary(all_payloads: List[Dict]) -> Dict[str, D
     return stats
 
 
-def _compute_14d_performance_summary(existing_predictions: Dict[int, Dict]) -> Dict:
-    """Agrège les performances des 14 derniers jours (grades, marchés, ROI & CLV par tranche de cote)."""
-    cutoff = datetime.now(timezone.utc) - timedelta(days=14)
+def _compute_14d_performance_summary(existing_predictions: Dict[int, Dict], reset_iso: Optional[str] = None) -> Dict:
+    """Agrège les performances des 14 derniers jours (grades, marchés, ROI & CLV par tranche de cote), en respectant bilan_reset_at."""
+    now_utc = datetime.now(timezone.utc)
+    cutoff = now_utc - timedelta(days=14)
+    if reset_iso:
+        try:
+            reset_dt = datetime.fromisoformat(str(reset_iso).replace("Z", "+00:00"))
+            if reset_dt.tzinfo is None:
+                reset_dt = reset_dt.replace(tzinfo=timezone.utc)
+            if reset_dt > cutoff:
+                cutoff = reset_dt
+        except Exception:
+            pass
     buckets = {
         "1.35-1.44": {"n": 0, "won": 0, "profit": 0.0, "clv": []},
         "1.45-1.85": {"n": 0, "won": 0, "profit": 0.0, "clv": []},
@@ -4651,7 +4661,7 @@ def save_api_quota_telemetry(existing_predictions: Dict[int, Dict], synced_count
         "apifootball_last_error": API_FOOTBALL_QUOTA["last_error"],
         "alerts": alerts,
         "market_performance": _compute_market_performance_summary(all_payloads or []),
-        "performance_14d": _compute_14d_performance_summary(existing_predictions),
+        "performance_14d": _compute_14d_performance_summary(existing_predictions, prev_quota.get("bilan_reset_at")),
         "calibration_metrics": calibration_metrics or {},
         "clv_summary": (lambda pls: (lambda moved: {
             "tracked_matches": len(moved),
