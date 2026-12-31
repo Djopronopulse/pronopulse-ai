@@ -2926,7 +2926,57 @@ def _calibrate_totals_scale_from_market(lam_h: float, lam_a: float, real_totals:
             hi = mid
     return round(0.5 * (lo + hi), 4)
 
+def _build_bettor_summary(
+    home: str,
+    away: str,
+    h_st: Dict,
+    a_st: Dict,
+    lam_h_goals: float,
+    lam_a_goals: float,
+    pick: str,
+    odd: float,
+    conf_grade: str,
+    is_no_bet_trap: bool,
+    h_xg_ov,
+    a_xg_ov,
+    h_rest,
+    a_rest,
+) -> str:
+    """Synthèse courte orientée décision pour guider les parieurs."""
+    if is_no_bet_trap:
+        return f"Prudence recommandée : match piégeux ou manque de lisibilité, privilégiez une mise réduite ou l'abstention sur {home} - {away}."
 
+    parts: List[str] = []
+    if lam_h_goals - lam_a_goals >= 0.45:
+        parts.append(f"{home} domine nettement le volume offensif attendu ({lam_h_goals:.2f} vs {lam_a_goals:.2f} xG)")
+    elif lam_a_goals - lam_h_goals >= 0.45:
+        parts.append(f"{away} prend l'ascendant offensif attendu ({lam_a_goals:.2f} vs {lam_h_goals:.2f} xG)")
+    else:
+        parts.append(f"Duel équilibré sur le papier ({lam_h_goals:.2f} vs {lam_a_goals:.2f} xG)")
+
+    h_form = float(h_st.get("form_delta") or 0.0)
+    a_form = float(a_st.get("form_delta") or 0.0)
+    if h_form >= 0.06:
+        parts.append(f"{home} en dynamique positive")
+    elif h_form <= -0.06:
+        parts.append(f"{home} en perte de vitesse")
+    if a_form >= 0.06:
+        parts.append(f"{away} en bonne dynamique")
+    elif a_form <= -0.06:
+        parts.append(f"{away} en difficulté")
+
+    if h_xg_ov is not None and float(h_xg_ov) >= 2.0:
+        parts.append(f"attention à une régression de {home} (sur-régime xG)")
+    elif a_xg_ov is not None and float(a_xg_ov) >= 2.0:
+        parts.append(f"attention à une régression de {away} (sur-régime xG)")
+
+    if h_rest is not None and float(h_rest) <= 3.2:
+        parts.append(f"repos court pour {home} ({h_rest}j)")
+    if a_rest is not None and float(a_rest) <= 3.2:
+        parts.append(f"repos court pour {away} ({a_rest}j)")
+
+    core = " ; ".join(parts[:3])
+    return f"En résumé ({conf_grade}) : {core}. Angle retenu : {pick} (@{odd:.2f})."
 def compute_basic_payload(m: Dict, model_weight: float = 0.38, elo_ratings: Optional[Dict[str, Dict[str, float]]] = None, market_biases: Optional[Dict[str, float]] = None, calibration_gamma: float = 1.03) -> Dict:
     """
     Calcule les espérances de buts (lambda_home, lambda_away), les probabilités FT/HT/Buts/BTTS/Double Chance,
@@ -3899,6 +3949,11 @@ def compute_basic_payload(m: Dict, model_weight: float = 0.38, elo_ratings: Opti
         "best_bookmakers": m.get("best_bookmakers_real") or {},
         "best_bookmaker_name": _resolve_best_bookmaker_for_pick(m.get("best_bookmakers_real") or {}, str(pick or ""), home, away)[0],
         "best_bookmaker_odd": _resolve_best_bookmaker_for_pick(m.get("best_bookmakers_real") or {}, str(pick or ""), home, away)[1],
+        "bettor_summary": _build_bettor_summary(
+            home, away, h_st, a_st, lam_h_goals, lam_a_goals,
+            pick, float(odd or 1.65), conf_grade, is_no_bet_trap,
+            h_xg_ov, a_xg_ov, h_rest, a_rest,
+        ),
         "ai_reasoning": detailed_reasoning,
         "tactical_context": tactical_txt,
         "weather_details": weather_details,
@@ -3941,8 +3996,10 @@ def compute_basic_payload(m: Dict, model_weight: float = 0.38, elo_ratings: Opti
     lock_by_timeout = bool(mins_to_ko <= 15.0)
     should_lock_refinement = bool(lock_by_lineup or lock_by_timeout)
 
-    out["lineup_source"] = m.get("lineup_source") or ("espn" if has_lineups_now else "none")
+out["lineup_source"] = m.get("lineup_source") or ("espn" if has_lineups_now else "none")
+    prev_summary_candidate = m.get("_prev_bettor_summary") or ""
     if should_lock_refinement:
+        out["pre_refinement_summary"] = prev_summary_candidate or (out.get("bettor_summary") or "")
         out["refined_locked"] = True
         out["refined_at_utc"] = datetime.now(timezone.utc).isoformat()
         out["lock_reason"] = "lineups_confirmed" if lock_by_lineup else "timeout_15m"
@@ -3951,7 +4008,7 @@ def compute_basic_payload(m: Dict, model_weight: float = 0.38, elo_ratings: Opti
         out["prediction_frozen"] = True
     else:
         out["lineup_missing_at_lock"] = not has_lineups_now
-
+        out["pre_refinement_summary"] = prev_summary_candidate or (out.get("bettor_summary") or "")
     return out
 
 
@@ -4966,12 +5023,16 @@ def main():
             if m.get("status_short") in ("LIVE", "FT"):
                 payload = build_frozen_live_or_ft_payload(m, prev_payload)
                 locked_live_or_ft += 1
-            elif isinstance(prev_payload, dict) and prev_payload.get("refined_locked"):
+elif isinstance(prev_payload, dict) and prev_payload.get("refined_locked"):
                 # Pronostic déjà affiné et figé : on ne recalcule plus rien avant le coup d'envoi
                 payload = dict(prev_payload)
                 payload["status_short"] = m.get("status_short", "NS")
+                if not payload.get("pre_refinement_summary") and payload.get("bettor_summary"):
+                    payload["pre_refinement_summary"] = payload.get("bettor_summary")
                 locked_live_or_ft += 1
             else:
+                if isinstance(prev_payload, dict) and prev_payload.get("bettor_summary"):
+                    m["_prev_bettor_summary"] = prev_payload.get("pre_refinement_summary") or prev_payload.get("bettor_summary")
                 payload = compute_basic_payload(m, model_weight=active_model_weight, elo_ratings=elo_ratings, market_biases=adaptive_biases, calibration_gamma=active_gamma)
 
             payload["fixture_id"] = fid
