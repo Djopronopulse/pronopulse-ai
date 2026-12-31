@@ -3998,7 +3998,7 @@ def compute_basic_payload(m: Dict, model_weight: float = 0.38, elo_ratings: Opti
 
 out["lineup_source"] = m.get("lineup_source") or ("espn" if has_lineups_now else "none")
 prev_summary_candidate = m.get("_prev_bettor_summary") or ""
-    if should_lock_refinement:
+        if should_lock_refinement:
         out["pre_refinement_summary"] = prev_summary_candidate or (out.get("bettor_summary") or "")
         out["refined_locked"] = True
         out["refined_at_utc"] = datetime.now(timezone.utc).isoformat()
