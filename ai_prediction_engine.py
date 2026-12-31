@@ -3997,8 +3997,8 @@ def compute_basic_payload(m: Dict, model_weight: float = 0.38, elo_ratings: Opti
     should_lock_refinement = bool(lock_by_lineup or lock_by_timeout)
 
 out["lineup_source"] = m.get("lineup_source") or ("espn" if has_lineups_now else "none")
-prev_summary_candidate = m.get("_prev_bettor_summary") or ""
-if should_lock_refinement:
+    prev_summary_candidate = m.get("_prev_bettor_summary") or ""
+    if should_lock_refinement:
         out["pre_refinement_summary"] = prev_summary_candidate or (out.get("bettor_summary") or "")
         out["refined_locked"] = True
         out["refined_at_utc"] = datetime.now(timezone.utc).isoformat()
@@ -4006,9 +4006,7 @@ if should_lock_refinement:
         out["lineup_missing_at_lock"] = not has_lineups_now
         out["prematch_locked"] = True
         out["prediction_frozen"] = True
-else:
-        out["lineup_missing_at_lock"] = not has_lineups_now
-        out["pre_refinement_summary"] = prev_summary_candidate or (out.get("bettor_summary") or "")
+    else:
         out["lineup_missing_at_lock"] = not has_lineups_now
         out["pre_refinement_summary"] = prev_summary_candidate or (out.get("bettor_summary") or "")
     return out
@@ -5022,10 +5020,10 @@ def main():
             label = f"{m['home_team']} vs {m['away_team']}"
             prev_payload = existing_predictions.get(fid)
 
-            if m.get("status_short") in ("LIVE", "FT"):
+if m.get("status_short") in ("LIVE", "FT"):
                 payload = build_frozen_live_or_ft_payload(m, prev_payload)
                 locked_live_or_ft += 1
-elif isinstance(prev_payload, dict) and prev_payload.get("refined_locked"):
+            elif isinstance(prev_payload, dict) and prev_payload.get("refined_locked"):
                 # Pronostic déjà affiné et figé : on ne recalcule plus rien avant le coup d'envoi
                 payload = dict(prev_payload)
                 payload["status_short"] = m.get("status_short", "NS")
