@@ -3601,7 +3601,7 @@ def compute_basic_payload(m: Dict, model_weight: float = 0.38, elo_ratings: Opti
             odd_zone_adj = -4.5
         else:
             odd_zone_adj = -2.0
-        ev_score = max(-6.0, min(14.0, ev_pct * 1.4)) if not is_est else -1.5
+        ev_score = max(-6.0, min(14.0, ev_pct * 1.4)) if not is_est else -3.0
         prob_floor_pen = -5.0 if c["probability_pct"] < 50.0 else 0.0
         trust_score = round(
             (c["probability_pct"] * 0.65) + ev_score + c["context_bias"] + m_bias + v_bon + odd_zone_adj + prob_floor_pen,
@@ -3853,6 +3853,7 @@ def compute_basic_payload(m: Dict, model_weight: float = 0.38, elo_ratings: Opti
             and 1.45 <= float(odd or 0.0) <= 2.35
             and best_ev_pct >= -1.0
             and best_raw_prob_pct >= 50.0
+            and bool(m.get("lineups_confirmed"))
             and not (is_cup and not m.get("lineups_confirmed"))
         ),
         "is_official_selection": bool(m.get("is_official_selection")),
@@ -4091,44 +4092,55 @@ def _get_daily_11am_cycle_info(now_utc: datetime) -> Tuple[str, str]:
 
 def _select_official_top_10(ns_payloads: List[Dict], max_picks: int = 10) -> List[Dict]:
     """
-    Sélectionne jusqu'à 10 pronostics officiels du jour (mix Sécurité @1.45-1.70 et Value @1.71-2.35)
-    parmi les matchs éligibles (Note A+/A, hors No-Bet, cotes réelles FR, EV positif ou neutre).
+    Sélectionne jusqu'à 10 pronostics officiels du jour (mix Sécurité @1.45-1.70 et Value @1.71-2.35),
+    puis complète automatiquement par paliers dégressifs si les matchs haute confiance manquent,
+    afin d'éviter une liste Top 10 incomplète.
     """
-    eligible = [p for p in ns_payloads if p.get("official_selection_eligible")]
-    if not eligible:
-        # Fallback mesuré si moins de matchs répondent au critère strict (uniquement A+/A hors piège, cote >= 1.40)
-        eligible = [
-            p for p in ns_payloads
-            if p.get("confidence_grade") in ("A+", "A")
-            and not ((p.get("no_bet_warning") or {}).get("is_trap"))
-            and not p.get("is_estimated_odd")
-            and 1.40 <= float(p.get("bookmaker_odd") or 0.0) <= 2.40
-        ]
-
     def _rank_key(p: Dict) -> float:
-        grade_b = 20.0 if p.get("confidence_grade") == "A+" else 10.0
+        grade_map = {"A+": 20.0, "A": 10.0, "B": 2.0, "C": -10.0}
+        grade_b = grade_map.get(p.get("confidence_grade") or "", 0.0)
         ev_v = float(p.get("expected_value_pct") or 0.0)
-        conf_v = float(p.get("confidence_score") or 60.0)
-        return grade_b + ev_v * 2.5 + conf_v * 0.6
+        conf_v = float(p.get("confidence_score") or 50.0)
+        lineup_b = 4.0 if p.get("lineups_confirmed") else 0.0
+        est_pen = -3.0 if p.get("is_estimated_odd") else 0.0
+        return grade_b + ev_v * 2.5 + conf_v * 0.6 + lineup_b + est_pen
 
-    eligible.sort(key=_rank_key, reverse=True)
-    safe_bucket = [p for p in eligible if float(p.get("bookmaker_odd") or 0.0) <= 1.70][:5]
-    value_bucket = [p for p in eligible if float(p.get("bookmaker_odd") or 0.0) > 1.70][:5]
+    tier_1 = [p for p in ns_payloads if p.get("official_selection_eligible")]
+    tier_2 = [
+        p for p in ns_payloads
+        if p.get("confidence_grade") in ("A+", "A")
+        and not ((p.get("no_bet_warning") or {}).get("is_trap"))
+        and not p.get("is_estimated_odd")
+        and 1.35 <= float(p.get("bookmaker_odd") or 0.0) <= 2.60
+    ]
+    tier_3 = [
+        p for p in ns_payloads
+        if not ((p.get("no_bet_warning") or {}).get("is_trap"))
+        and float(p.get("bookmaker_odd") or 0.0) >= 1.30
+    ]
+    tier_4 = [p for p in ns_payloads if p.get("recommended_pick")]
 
     chosen_ids = set()
     chosen: List[Dict] = []
-    for p in safe_bucket + value_bucket:
-        fid = p.get("fixture_id")
-        if fid not in chosen_ids:
-            chosen_ids.add(fid)
-            chosen.append(p)
-    for p in eligible:
+
+    for pool in (tier_1, tier_2, tier_3, tier_4):
+        ranked = sorted(pool, key=_rank_key, reverse=True)
+        if pool is tier_1 and len(ranked) >= 4:
+            safe_bucket = [p for p in ranked if float(p.get("bookmaker_odd") or 0.0) <= 1.70][:5]
+            value_bucket = [p for p in ranked if float(p.get("bookmaker_odd") or 0.0) > 1.70][:5]
+            ordered_pool = safe_bucket + value_bucket + ranked
+        else:
+            ordered_pool = ranked
+        for p in ordered_pool:
+            if len(chosen) >= max_picks:
+                break
+            fid = p.get("fixture_id")
+            if fid not in chosen_ids:
+                chosen_ids.add(fid)
+                chosen.append(p)
         if len(chosen) >= max_picks:
             break
-        fid = p.get("fixture_id")
-        if fid not in chosen_ids:
-            chosen_ids.add(fid)
-            chosen.append(p)
+
     return chosen[:max_picks]
 
 
@@ -4194,7 +4206,18 @@ def _compute_combos_for_legs(ns_payloads: List[Dict], legs_count: int) -> Dict[s
             "odd": float(g_entry.get("over") or 1.78) if use_ov else float(btts_y.get("odd") or 1.75),
             "grade": pl.get("confidence_grade") or "B",
         })
-    goals_legs = goals_legs[:legs_count]
+    # Anti-bruit : privilégie 1 pick buts par tranche horaire (HH:MM) si assez de candidats
+    seen_slots = set()
+    diversified_goals = []
+    deferred_goals = []
+    for gl in goals_legs:
+        slot_k = str(gl.get("kickoff") or "")[:13]
+        if slot_k and slot_k not in seen_slots:
+            seen_slots.add(slot_k)
+            diversified_goals.append(gl)
+        else:
+            deferred_goals.append(gl)
+    goals_legs = (diversified_goals + deferred_goals)[:legs_count]
 
     mix_legs = []
     for pl in ns_payloads:
@@ -4463,6 +4486,80 @@ def _compute_market_performance_summary(all_payloads: List[Dict]) -> Dict[str, D
     return stats
 
 
+def _compute_14d_performance_summary(existing_predictions: Dict[int, Dict]) -> Dict:
+    """Agrège les performances des 14 derniers jours (grades, marchés, ROI & CLV par tranche de cote)."""
+    cutoff = datetime.now(timezone.utc) - timedelta(days=14)
+    buckets = {
+        "1.35-1.44": {"n": 0, "won": 0, "profit": 0.0, "clv": []},
+        "1.45-1.85": {"n": 0, "won": 0, "profit": 0.0, "clv": []},
+        ">1.85":     {"n": 0, "won": 0, "profit": 0.0, "clv": []},
+    }
+    markets: Dict[str, int] = {}
+    grades: Dict[str, int] = {}
+    total_ft = 0
+
+    for fid, pl in (existing_predictions or {}).items():
+        if fid in (QUOTA_STATUS_FIXTURE_ID, DAILY_COMBOS_FIXTURE_ID) or not isinstance(pl, dict):
+            continue
+        if pl.get("status_short") != "FT" or not pl.get("recommended_pick"):
+            continue
+        ko_raw = str(pl.get("kickoff") or "").replace("Z", "+00:00")
+        try:
+            ko_dt = datetime.fromisoformat(ko_raw)
+            if ko_dt.tzinfo is None:
+                ko_dt = ko_dt.replace(tzinfo=timezone.utc)
+            if ko_dt < cutoff:
+                continue
+        except Exception:
+            continue
+
+        total_ft += 1
+        g = str(pl.get("confidence_grade") or "?")
+        grades[g] = grades.get(g, 0) + 1
+
+        pick = str(pl.get("recommended_pick") or "").lower()
+        m_key = "Double Chance" if ("double chance" in pick or " ou nul" in pick) else (
+            "Buts" if ("buts" in pick or "over" in pick or "under" in pick) else (
+                "BTTS" if ("btts" in pick or "équipes marquent" in pick) else (
+                    "HT" if pick.startswith("mt ") else "1N2"
+                )
+            )
+        )
+        markets[m_key] = markets.get(m_key, 0) + 1
+
+        odd = float(pl.get("bookmaker_odd") or 0.0)
+        b_key = "1.35-1.44" if 1.35 <= odd < 1.45 else ("1.45-1.85" if 1.45 <= odd <= 1.85 else (">1.85" if odd > 1.85 else None))
+        if b_key:
+            b = buckets[b_key]
+            b["n"] += 1
+            res = pl.get("pick_result")
+            stake = float(pl.get("recommended_stake_units") or 1.0)
+            if res == "WON":
+                b["won"] += 1
+                b["profit"] += stake * (odd - 1.0)
+            elif res == "LOST":
+                b["profit"] -= stake
+            if pl.get("clv_pct") is not None:
+                b["clv"].append(float(pl["clv_pct"]))
+
+    summary_buckets = {}
+    for k, b in buckets.items():
+        n = max(1, b["n"])
+        summary_buckets[k] = {
+            "n": b["n"],
+            "win_rate_pct": round((b["won"] / n) * 100.0, 1) if b["n"] else 0.0,
+            "roi_pct": round((b["profit"] / n) * 100.0, 1) if b["n"] else 0.0,
+            "avg_clv_pct": round(sum(b["clv"]) / len(b["clv"]), 2) if b["clv"] else 0.0,
+        }
+
+    return {
+        "total_ft": total_ft,
+        "grades": grades,
+        "markets": markets,
+        "odds_buckets": summary_buckets,
+    }
+
+
 def save_api_quota_telemetry(existing_predictions: Dict[int, Dict], synced_count: int, all_payloads: Optional[List[Dict]] = None, calibration_metrics: Optional[Dict] = None) -> None:
     now_utc = datetime.now(timezone.utc)
     month_key = now_utc.strftime("%Y-%m")
@@ -4554,6 +4651,7 @@ def save_api_quota_telemetry(existing_predictions: Dict[int, Dict], synced_count
         "apifootball_last_error": API_FOOTBALL_QUOTA["last_error"],
         "alerts": alerts,
         "market_performance": _compute_market_performance_summary(all_payloads or []),
+        "performance_14d": _compute_14d_performance_summary(existing_predictions),
         "calibration_metrics": calibration_metrics or {},
         "clv_summary": (lambda pls: (lambda moved: {
             "tracked_matches": len(moved),
