@@ -4145,97 +4145,232 @@ def _select_official_top_10(ns_payloads: List[Dict], max_picks: int = 10) -> Lis
 
 
 def _compute_combos_for_legs(ns_payloads: List[Dict], legs_count: int) -> Dict[str, List[Dict]]:
-    def _best_prob(pl: Dict) -> float:
+    """
+    Construit jusqu'à 3 combinés dynamiques & viables (ouverts au multi-marchés : 1N2, Double Chance, Buts O/U, BTTS) :
+    - 'conf' : Combiné Safe #1 — sélectionne les jambes les plus sûres TOUS marchés confondus (1 seule jambe max par match).
+               Si seuls les BTTS sont fiables ce jour-là, ce combiné sera naturellement 100% BTTS ; sinon il mixe au mieux.
+    - 'safe' : Combiné Double Chance uniquement (1X / X2 les plus probables, ≥ 66%).
+    - 'goals': Combiné BTTS uniquement (Oui / Non les plus fiables, ≥ 62%).
+    - 'mix'  : Combiné Safe #2 (Multi-marchés alternatif sur d'autres matchs distincts si disponibles).
+    """
+    def _best_1n2_info(pl: Dict) -> Tuple[str, float, float]:
         fp = pl.get("final_probabilities") or {}
-        vals = [float(str(fp.get(k) or "0").replace("%", "") or 0.0) for k in ("1", "N", "2")]
-        return max(vals + [0.0])
+        odds = pl.get("bookmaker_odds") or {}
+        opts = [
+            (f"Victoire {pl.get('home_team')}", float(str(fp.get("1") or "0").replace("%", "") or 0.0), float(odds.get("home") or 0.0)),
+            ("Match Nul", float(str(fp.get("N") or "0").replace("%", "") or 0.0), float(odds.get("draw") or 0.0)),
+            (f"Victoire {pl.get('away_team')}", float(str(fp.get("2") or "0").replace("%", "") or 0.0), float(odds.get("away") or 0.0)),
+        ]
+        opts.sort(key=lambda x: x[1], reverse=True)
+        return opts[0]
 
-    conf_cands = []
-    for pl in ns_payloads:
-        odd = float(pl.get("bookmaker_odd") or 0.0)
-        best_p = _best_prob(pl)
-        is_high = pl.get("confidence_grade") in ("A+", "A") or best_p >= 58.0
-        if is_high and 1.18 <= odd <= 1.90:
-            g_bon = 30.0 if pl.get("confidence_grade") == "A+" else (18.0 if pl.get("confidence_grade") == "A" else 0.0)
-            v_bon = 6.0 if 1.35 <= odd <= 1.85 else 0.0
-            conf_cands.append({
-                "fixture_id": pl.get("fixture_id"),
-                "kickoff": pl.get("kickoff") or "",
-                "match": f"{pl.get('home_team')} - {pl.get('away_team')}",
-                "pick": pl.get("recommended_pick") or f"Victoire {pl.get('home_team')}",
-                "odd": odd,
-                "grade": pl.get("confidence_grade") or "A",
-                "score": g_bon + best_p + v_bon,
-            })
-    conf_cands.sort(key=lambda x: x["score"], reverse=True)
-    conf_legs = conf_cands[:legs_count]
+    def _safe_score(prob_pct: float, odd_val: float, pl: Dict) -> float:
+        g_bon = 6.0 if pl.get("confidence_grade") == "A+" else (3.0 if pl.get("confidence_grade") == "A" else 0.0)
+        lineup_bon = 4.0 if pl.get("lineups_confirmed") else 0.0
+        est_pen = -6.0 if pl.get("is_estimated_odd") else 0.0
+        return prob_pct + g_bon + lineup_bon + est_pen + (1.5 if 1.25 <= odd_val <= 1.75 else 0.0)
 
-    safe_legs = []
-    for pl in ns_payloads:
-        dc = ((pl.get("secondary_markets") or {}).get("double_chance") or {})
-        dc1x = float((dc.get("1X") or {}).get("odd") or 1.25)
-        dcx2 = float((dc.get("X2") or {}).get("odd") or 1.35)
-        pick_home = dc1x <= dcx2
-        chosen_odd = dc1x if pick_home else dcx2
-        if 1.15 <= chosen_odd <= 1.75:
-            safe_legs.append({
-                "fixture_id": pl.get("fixture_id"),
-                "kickoff": pl.get("kickoff") or "",
-                "match": f"{pl.get('home_team')} - {pl.get('away_team')}",
-                "pick": f"Double Chance {pl.get('home_team')} ou Nul" if pick_home else f"Double Chance Nul ou {pl.get('away_team')}",
-                "odd": chosen_odd,
-                "grade": pl.get("confidence_grade") or "A",
-            })
-    safe_legs = safe_legs[:legs_count]
+    # Pool propre : exclut les matchs sans compo au verrouillage et les pièges No-Bet si assez d'options
+    clean_pool = [
+        pl for pl in ns_payloads
+        if not pl.get("lineup_missing_at_lock")
+        and not ((pl.get("no_bet_warning") or {}).get("is_trap"))
+    ]
+    pool = clean_pool if len(clean_pool) >= legs_count else ns_payloads
 
-    goals_legs = []
-    for pl in ns_payloads:
+    # 1. Pour chaque match, on extrait la meilleure option SAFE de chaque marché (1N2, DC, O/U, BTTS)
+    all_safe_legs_best_per_match: List[Dict] = []
+    dc_cands: List[Dict] = []
+    btts_cands: List[Dict] = []
+
+    for pl in pool:
+        fid = pl.get("fixture_id")
+        match_lbl = f"{pl.get('home_team')} - {pl.get('away_team')}"
+        ko_str = pl.get("kickoff") or ""
+        grade = pl.get("confidence_grade") or "B"
         sec = pl.get("secondary_markets") or {}
-        g_lines = sec.get("goals_lines") or {}
-        if not g_lines:
-            continue
-        first_pt = sorted(g_lines.keys(), key=lambda x: float(x))[0]
-        g_entry = g_lines.get(first_pt) or {}
-        btts_y = (sec.get("btts") or {}).get("yes") or {}
-        use_ov = float(g_entry.get("over_prob") or 55.0) >= float(btts_y.get("prob") or 54.0)
-        goals_legs.append({
-            "fixture_id": pl.get("fixture_id"),
-            "kickoff": pl.get("kickoff") or "",
-            "match": f"{pl.get('home_team')} - {pl.get('away_team')}",
-            "pick": f"Plus de {first_pt} buts" if use_ov else "Les 2 équipes marquent : Oui",
-            "odd": float(g_entry.get("over") or 1.78) if use_ov else float(btts_y.get("odd") or 1.75),
-            "grade": pl.get("confidence_grade") or "B",
-        })
-    # Anti-bruit : privilégie 1 pick buts par tranche horaire (HH:MM) si assez de candidats
-    seen_slots = set()
-    diversified_goals = []
-    deferred_goals = []
-    for gl in goals_legs:
-        slot_k = str(gl.get("kickoff") or "")[:13]
-        if slot_k and slot_k not in seen_slots:
-            seen_slots.add(slot_k)
-            diversified_goals.append(gl)
-        else:
-            deferred_goals.append(gl)
-    goals_legs = (diversified_goals + deferred_goals)[:legs_count]
+        per_match_options: List[Dict] = []
 
-    mix_legs = []
+        # a) 1N2 (ou recommended_pick si fiable)
+        rec_p_lbl, rec_p_prob, rec_p_odd = _best_1n2_info(pl)
+        if 1.18 <= rec_p_odd <= 1.85 and rec_p_prob >= 56.0:
+            per_match_options.append({
+                "fixture_id": fid,
+                "kickoff": ko_str,
+                "match": match_lbl,
+                "pick": rec_p_lbl,
+                "odd": round(rec_p_odd, 2),
+                "grade": grade,
+                "market": "1N2",
+                "prob": round(rec_p_prob, 1),
+                "score": _safe_score(rec_p_prob, rec_p_odd, pl),
+            })
+
+        # b) Double Chance (1X / X2)
+        dc = sec.get("double_chance") or {}
+        dc1x_obj = dc.get("1X") or {}
+        dcx2_obj = dc.get("X2") or {}
+        p1x = float(dc1x_obj.get("prob") or 0.0)
+        px2 = float(dcx2_obj.get("prob") or 0.0)
+        dc1x_o = float(dc1x_obj.get("odd") or 0.0)
+        dcx2_o = float(dcx2_obj.get("odd") or 0.0)
+        if p1x >= px2 and p1x >= 66.0 and 1.15 <= dc1x_o <= 1.65:
+            dc_item = {
+                "fixture_id": fid,
+                "kickoff": ko_str,
+                "match": match_lbl,
+                "pick": f"Double Chance {pl.get('home_team')} ou Nul",
+                "odd": round(dc1x_o, 2),
+                "grade": grade,
+                "market": "DC",
+                "prob": round(p1x, 1),
+                "score": _safe_score(p1x, dc1x_o, pl),
+            }
+            per_match_options.append(dc_item)
+            dc_cands.append(dc_item)
+        elif px2 > p1x and px2 >= 66.0 and 1.15 <= dcx2_o <= 1.65:
+            dc_item = {
+                "fixture_id": fid,
+                "kickoff": ko_str,
+                "match": match_lbl,
+                "pick": f"Double Chance Nul ou {pl.get('away_team')}",
+                "odd": round(dcx2_o, 2),
+                "grade": grade,
+                "market": "DC",
+                "prob": round(px2, 1),
+                "score": _safe_score(px2, dcx2_o, pl),
+            }
+            per_match_options.append(dc_item)
+            dc_cands.append(dc_item)
+
+        # c) Buts Over / Under (privilégie ligne 1.5, 2.5 ou 3.5 la plus safe)
+        g_lines = sec.get("goals_lines") or {}
+        for pt_k in ("1.5", "3.5", "2.5"):
+            g_entry = g_lines.get(pt_k) or {}
+            if g_entry.get("over"):
+                ov_p = float(g_entry.get("over_prob") or 0.0)
+                ov_o = float(g_entry["over"])
+                if ov_p >= 63.0 and 1.18 <= ov_o <= 1.80:
+                    per_match_options.append({
+                        "fixture_id": fid,
+                        "kickoff": ko_str,
+                        "match": match_lbl,
+                        "pick": f"Plus de {pt_k} buts",
+                        "odd": round(ov_o, 2),
+                        "grade": grade,
+                        "market": "GOALS",
+                        "prob": round(ov_p, 1),
+                        "score": _safe_score(ov_p, ov_o, pl),
+                    })
+            if g_entry.get("under"):
+                un_p = float(g_entry.get("under_prob") or 0.0)
+                un_o = float(g_entry["under"])
+                if un_p >= 64.0 and 1.18 <= un_o <= 1.80:
+                    per_match_options.append({
+                        "fixture_id": fid,
+                        "kickoff": ko_str,
+                        "match": match_lbl,
+                        "pick": f"Moins de {pt_k} buts",
+                        "odd": round(un_o, 2),
+                        "grade": grade,
+                        "market": "GOALS",
+                        "prob": round(un_p, 1),
+                        "score": _safe_score(un_p, un_o, pl),
+                    })
+
+        # d) BTTS (Oui / Non)
+        btts_obj = sec.get("btts") or {}
+        b_yes = btts_obj.get("yes") or {}
+        b_no = btts_obj.get("no") or {}
+        by_p = float(b_yes.get("prob") or 0.0)
+        bn_p = float(b_no.get("prob") or 0.0)
+        by_o = float(b_yes.get("odd") or 0.0)
+        bn_o = float(b_no.get("odd") or 0.0)
+        if by_p >= bn_p and by_p >= 62.0 and 1.30 <= by_o <= 1.90:
+            b_item = {
+                "fixture_id": fid,
+                "kickoff": ko_str,
+                "match": match_lbl,
+                "pick": "Les 2 équipes marquent : Oui",
+                "odd": round(by_o, 2),
+                "grade": grade,
+                "market": "BTTS",
+                "prob": round(by_p, 1),
+                "score": _safe_score(by_p, by_o, pl),
+            }
+            per_match_options.append(b_item)
+            btts_cands.append(b_item)
+        elif bn_p > by_p and bn_p >= 62.0 and 1.30 <= bn_o <= 1.90:
+            b_item = {
+                "fixture_id": fid,
+                "kickoff": ko_str,
+                "match": match_lbl,
+                "pick": "Les 2 équipes marquent : Non",
+                "odd": round(bn_o, 2),
+                "grade": grade,
+                "market": "BTTS",
+                "prob": round(bn_p, 1),
+                "score": _safe_score(bn_p, bn_o, pl),
+            }
+            per_match_options.append(b_item)
+            btts_cands.append(b_item)
+
+        if per_match_options:
+            best_for_match = max(per_match_options, key=lambda x: x["score"])
+            all_safe_legs_best_per_match.append(best_for_match)
+
+    def _clean_legs(items: List[Dict]) -> List[Dict]:
+        return [{k: v for k, v in x.items() if k not in ("score", "prob")} for x in items]
+
+    # Combiné #1 ('conf') : Les jambes les plus SAFE tous marchés confondus (multi-marchés ou pur si 1 seul marché domine)
+    all_safe_legs_best_per_match.sort(key=lambda x: x["score"], reverse=True)
+    conf_raw = all_safe_legs_best_per_match[:legs_count]
+    used_conf_ids = {x["fixture_id"] for x in conf_raw}
+
+    # Combiné #2 ('safe') : Spécial Double Chance uniquement (si suffisamment de jambes)
+    dc_cands.sort(key=lambda x: x["score"], reverse=True)
+    safe_raw = dc_cands[:legs_count] if len(dc_cands) >= min(2, legs_count) else []
+
+    # Combiné #3 ('goals') : Spécial BTTS uniquement (Oui / Non les plus sûrs)
+    btts_cands.sort(key=lambda x: x["score"], reverse=True)
+    goals_raw = btts_cands[:legs_count] if len(btts_cands) >= min(2, legs_count) else []
+
+    # Combiné #4 ('mix') : Multi-marchés Safe #2 (matchs distincts non utilisés dans le Combiné #1)
+    remaining_safe = [x for x in all_safe_legs_best_per_match if x["fixture_id"] not in used_conf_ids]
+    mix_raw = remaining_safe[:legs_count] if len(remaining_safe) >= min(2, legs_count) else []
+
+    # Combiné 'sec_1n2' : 100% 1N2 sec (sans attendre les compos officielles, basé sur absences connues & cotes/probabilités)
+    sec_1n2_cands: List[Dict] = []
+    seen_1n2_fids = set()
     for pl in ns_payloads:
-        odd = float(pl.get("bookmaker_odd") or 1.80)
-        if 1.55 <= odd <= 2.50:
-            mix_legs.append({
-                "fixture_id": pl.get("fixture_id"),
+        if (pl.get("no_bet_warning") or {}).get("is_trap"):
+            continue
+        fid = pl.get("fixture_id")
+        if fid in seen_1n2_fids:
+            continue
+        rec_p_lbl, rec_p_prob, rec_p_odd = _best_1n2_info(pl)
+        if rec_p_prob >= 58.0 and 1.25 <= rec_p_odd <= 2.10 and not pl.get("is_estimated_odd"):
+            seen_1n2_fids.add(fid)
+            sec_1n2_cands.append({
+                "fixture_id": fid,
                 "kickoff": pl.get("kickoff") or "",
                 "match": f"{pl.get('home_team')} - {pl.get('away_team')}",
-                "pick": pl.get("recommended_pick") or f"Victoire {pl.get('home_team')}",
-                "odd": odd,
+                "pick": rec_p_lbl,
+                "odd": round(rec_p_odd, 2),
                 "grade": pl.get("confidence_grade") or "B",
+                "market": "1N2_SEC",
+                "score": _safe_score(rec_p_prob, rec_p_odd, pl),
             })
-    mix_legs = mix_legs[:legs_count]
+    sec_1n2_cands.sort(key=lambda x: x["score"], reverse=True)
+    sec_1n2_legs = _clean_legs(sec_1n2_cands[:legs_count]) if len(sec_1n2_cands) >= min(2, legs_count) else []
 
-    return {"conf": conf_legs, "safe": safe_legs, "goals": goals_legs, "mix": mix_legs}
-
-
+    return {
+        "conf": _clean_legs(conf_raw),
+        "safe": _clean_legs(safe_raw),
+        "goals": _clean_legs(goals_raw),
+        "mix": _clean_legs(mix_raw),
+        "sec_1n2": sec_1n2_legs,
+    }
 
 def _build_daily_big_odds(ns_items: List[Dict], existing_combos_payload: Dict, cycle_date: str) -> Dict:
     """
@@ -4333,6 +4468,68 @@ def _build_daily_big_odds(ns_items: List[Dict], existing_combos_payload: Dict, c
     }
 
 
+def _build_euro_special_combos(ns_payloads: List[Dict], now_utc: datetime, prev_combos: Dict) -> Dict:
+    """
+    Construit :
+    - 't45_combos' : combinés spéciaux Coupes d'Europe (uefa.*) dans la fenêtre 30 à 60 min avant le 1er match.
+    - 'tue_thu_mix' : combiné spécial du mardi mixant LDC / Europa / Conference sur la fenêtre mardi–jeudi (Europe/Paris).
+    """
+    prev_euro = prev_combos.get("euro_specials") if isinstance(prev_combos.get("euro_specials"), dict) else {}
+    euro_matches = [
+        p for p in ns_payloads
+        if "uefa" in str(p.get("league") or "").lower()
+        and not ((p.get("no_bet_warning") or {}).get("is_trap"))
+    ]
+
+    # Fenêtre T-45 min (30 à 60 min avant le coup d'envoi le plus proche)
+    t45_legs: List[Dict] = []
+    if euro_matches:
+        dated_euro = []
+        for p in euro_matches:
+            try:
+                ko_dt = datetime.fromisoformat(str(p.get("kickoff") or "").replace("Z", "+00:00"))
+                if ko_dt.tzinfo is None:
+                    ko_dt = ko_dt.replace(tzinfo=timezone.utc)
+                mins_to_ko = (ko_dt - now_utc).total_seconds() / 60.0
+                dated_euro.append((mins_to_ko, p))
+            except Exception:
+                continue
+        if dated_euro:
+            min_mins = min(x[0] for x in dated_euro)
+            if 25.0 <= min_mins <= 65.0:
+                combos_t45 = _compute_combos_for_legs(euro_matches, 3)
+                t45_legs = combos_t45.get("conf") or combos_t45.get("mix") or []
+
+    # Fenêtre Mardi–Jeudi (Europe/Paris) pour le combiné mix européen
+    paris_now = now_utc.astimezone(PARIS_TZ)
+    tue_thu_legs: List[Dict] = []
+    week_key = f"{paris_now.isocalendar().year}-W{paris_now.isocalendar().week:02d}_tue_thu"
+    if paris_now.weekday() in (1, 2, 3) and len(euro_matches) >= 2:
+        # Garde les matchs européens de la semaine calendaire courante (mardi=1 à jeudi=3)
+        wk_euro = []
+        for p in euro_matches:
+            try:
+                ko_p = datetime.fromisoformat(str(p.get("kickoff") or "").replace("Z", "+00:00")).astimezone(PARIS_TZ)
+                if ko_p.isocalendar()[:2] == paris_now.isocalendar()[:2] and ko_p.weekday() in (1, 2, 3):
+                    wk_euro.append(p)
+            except Exception:
+                continue
+        if len(wk_euro) >= 2:
+            c_wk = _compute_combos_for_legs(wk_euro, 3)
+            tue_thu_legs = c_wk.get("conf") or c_wk.get("mix") or []
+
+    out_t45 = prev_euro.get("t45_combos") if (not t45_legs and isinstance(prev_euro.get("t45_combos"), dict)) else (
+        {"updated_at_utc": now_utc.isoformat(), "legs": t45_legs} if len(t45_legs) >= 2 else prev_euro.get("t45_combos")
+    )
+    out_tue_thu = prev_euro.get("tue_thu_mix") if (not tue_thu_legs and isinstance(prev_euro.get("tue_thu_mix"), dict)) else (
+        {"week_key": week_key, "updated_at_utc": now_utc.isoformat(), "legs": tue_thu_legs} if len(tue_thu_legs) >= 2 else prev_euro.get("tue_thu_mix")
+    )
+    return {
+        "t45_combos": out_t45,
+        "tue_thu_mix": out_tue_thu,
+    }
+
+
 def sync_daily_combos_to_supabase(existing_predictions: Dict[int, Dict], synced_payloads: List[Dict]) -> None:
     """
     Fige les 4 combinés quotidiens ET le Top 10 des Sélections Officielles du Jour dans Supabase (-999998)
@@ -4403,6 +4600,7 @@ def sync_daily_combos_to_supabase(existing_predictions: Dict[int, Dict], synced_
         "by_legs": by_legs,
         "official_top_10": official_top_10_meta,
         "big_odds": big_odds_obj,
+        "euro_specials": _build_euro_special_combos(ns_items, now_utc, prev_combos),
         "history": new_history,
     }
     upsert_prediction_to_supabase(DAILY_COMBOS_FIXTURE_ID, "SYSTEM_DAILY_COMBOS", payload)
